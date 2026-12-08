@@ -2,7 +2,7 @@
 
 /** Parse CSV text into rows of cells. Strips a UTF-8 BOM and skips fully empty lines. */
 export function parseCsv(input: string): string[][] {
-  const text = (input || '').replace(/^﻿/, '');
+  const text = (input || '').replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';

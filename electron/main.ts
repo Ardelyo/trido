@@ -147,6 +147,7 @@ function startServer(): void {
   process.env.ROOMS_FILE_PATH = path.join(app.getPath('userData'), 'rooms.json');
   process.env.NODE_ENV = 'production';
   process.env.SERVER_PORT = String(PORT);
+  process.env.PORT = String(PORT); // server.ts reads PORT first; keep it in sync with the port Electron picked
 
   // Apply any saved API key
   const savedKey = loadSavedApiKey();
