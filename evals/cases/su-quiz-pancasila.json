@@ -1,0 +1,29 @@
+{
+  "id": "su-quiz-pancasila",
+  "lang": "jv-su",
+  "prompt": "Hayu urang jieun kuis pilihan ganda ngeunaan sila kahiji Pancasila",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 2,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^QUIZ_MULTIPLE_CHOICE$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.correctIndex",
+        "type": "number"
+      }
+    ]
+  }
+}

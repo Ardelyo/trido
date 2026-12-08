@@ -1,0 +1,27 @@
+{
+  "id": "id-attendance-mark",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "mark_attendance",
+      "args": {
+        "studentName": "Budi",
+        "status": "H"
+      }
+    },
+    {
+      "name": "mark_attendance",
+      "args": {
+        "studentName": "Siti",
+        "status": "S"
+      }
+    },
+    {
+      "name": "mark_attendance",
+      "args": {
+        "studentName": "Dewi",
+        "status": "I"
+      }
+    }
+  ]
+}

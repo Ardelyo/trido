@@ -1,0 +1,14 @@
+{
+  "id": "jv-ambiguous-apik",
+  "lang": "jv-su",
+  "prompt": "Gawekke sing apik",
+  "expect": {
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 0
+  }
+}

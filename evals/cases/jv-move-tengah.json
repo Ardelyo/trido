@@ -1,0 +1,48 @@
+{
+  "id": "jv-move-tengah",
+  "lang": "jv-su",
+  "prompt": "Geser kotak Pendahuluan menyang tengah layar",
+  "expect": {
+    "toolsAnyOf": [
+      "drag_element"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "drag_element",
+        "path": "objectId",
+        "regex": "^shape_1$"
+      }
+    ]
+  },
+  "context": {
+    "canvasObjects": [
+      {
+        "id": "shape_1",
+        "type": "rect",
+        "left": 120,
+        "top": 140,
+        "width": 200,
+        "height": 100,
+        "fill": "#ffffff",
+        "textContent": "Pendahuluan"
+      },
+      {
+        "id": "text_1",
+        "type": "i-text",
+        "left": 400,
+        "top": 60,
+        "width": 220,
+        "height": 40,
+        "fill": "#111111",
+        "textContent": "Judul Pelajaran"
+      }
+    ],
+    "domElements": {}
+  }
+}

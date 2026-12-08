@@ -1,0 +1,53 @@
+{
+  "id": "id-attendance-mark",
+  "lang": "id",
+  "prompt": "Budi hadir, Siti sakit, Dewi izin",
+  "expect": {
+    "toolsAnyOf": [
+      "mark_attendance"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "add_component"
+    ],
+    "maxCalls": 3,
+    "argChecks": [
+      {
+        "tool": "mark_attendance",
+        "path": "status",
+        "regex": "^S$"
+      },
+      {
+        "tool": "mark_attendance",
+        "path": "studentName",
+        "regex": "Siti"
+      }
+    ]
+  },
+  "context": {
+    "canvasObjects": [],
+    "domElements": {
+      "widget_att_1": {
+        "title": "Presensi Siswa",
+        "componentType": "ATTENDANCE",
+        "config": {
+          "students": [
+            {
+              "name": "Budi",
+              "status": "H"
+            },
+            {
+              "name": "Siti",
+              "status": "H"
+            },
+            {
+              "name": "Dewi",
+              "status": "H"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

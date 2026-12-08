@@ -1,0 +1,13 @@
+{
+  "id": "id-scoreboard-add",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "update_scoreboard",
+      "args": {
+        "teamName": "Elang",
+        "deltaScore": 10
+      }
+    }
+  ]
+}

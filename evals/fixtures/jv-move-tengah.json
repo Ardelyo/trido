@@ -1,0 +1,14 @@
+{
+  "id": "jv-move-tengah",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "drag_element",
+      "args": {
+        "objectId": "shape_1",
+        "toX": 860,
+        "toY": 490
+      }
+    }
+  ]
+}

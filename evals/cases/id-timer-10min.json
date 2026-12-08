@@ -1,0 +1,29 @@
+{
+  "id": "id-timer-10min",
+  "lang": "id",
+  "prompt": "Pasang timer 10 menit untuk diskusi kelompok",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^TIMER$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.seconds",
+        "regex": "^600$"
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "id-simulation-projectile",
+  "lang": "id",
+  "prompt": "Buatkan simulasi gerak parabola dengan slider sudut dan kecepatan",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component",
+      "add_interactive_app"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 2
+  }
+}

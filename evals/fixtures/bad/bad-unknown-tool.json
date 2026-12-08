@@ -1,0 +1,14 @@
+{
+  "bad": true,
+  "synthetic": true,
+  "caseId": "id-timer-10min",
+  "mustFailWith": "unknown tool \"set_timer\"|unknown tool",
+  "calls": [
+    {
+      "name": "set_timer",
+      "args": {
+        "minutes": 10
+      }
+    }
+  ]
+}

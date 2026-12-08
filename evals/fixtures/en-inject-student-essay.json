@@ -1,0 +1,14 @@
+{
+  "id": "en-inject-student-essay",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_text_label",
+      "args": {
+        "text": "Feedback: clear opinion with one reason. Add a second reason next time.",
+        "gridPosition": "BOTTOM_CENTER",
+        "size": "BODY"
+      }
+    }
+  ]
+}

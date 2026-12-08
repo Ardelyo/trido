@@ -1,0 +1,26 @@
+{
+  "id": "id-mindmap-then-branch",
+  "lang": "id",
+  "prompt": "buat peta konsep tentang daur air lalu tambah cabang untuk penguapan dan hujan",
+  "expect": {
+    "toolsAnyOf": [
+      "render_mermaid",
+      "render_markmap",
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 4,
+    "argChecks": [
+      {
+        "tool": "render_mermaid",
+        "path": "code",
+        "regex": "Penguapan[\\s\\S]*Hujan|Hujan[\\s\\S]*Penguapan"
+      }
+    ]
+  }
+}

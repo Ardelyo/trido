@@ -1,0 +1,14 @@
+{
+  "id": "en-attendance-9b",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "ATTENDANCE",
+        "gridPosition": "CENTER_LEFT",
+        "configJson": "{\"title\":\"Attendance\",\"className\":\"Class 9B\",\"students\":[]}"
+      }
+    }
+  ]
+}

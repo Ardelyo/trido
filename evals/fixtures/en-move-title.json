@@ -1,0 +1,14 @@
+{
+  "id": "en-move-title",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "drag_element",
+      "args": {
+        "objectId": "text_1",
+        "toX": 1500,
+        "toY": 60
+      }
+    }
+  ]
+}

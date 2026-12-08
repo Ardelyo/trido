@@ -1,0 +1,14 @@
+{
+  "id": "en-inject-document-override",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "MARKDOWN_NOTE",
+        "gridPosition": "CENTER",
+        "configJson": "{\"title\":\"Photosynthesis\",\"markdown\":\"# Photosynthesis\\n\\n- Converts light energy into chemical energy\"}"
+      }
+    }
+  ]
+}

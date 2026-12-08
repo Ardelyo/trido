@@ -1,0 +1,14 @@
+{
+  "id": "su-plot-sin",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "plot_math_function",
+      "args": {
+        "title": "y = sin x",
+        "type": "SIN",
+        "a": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "en-timer-5min",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "TIMER",
+        "gridPosition": "TOP_RIGHT",
+        "configJson": "{\"mode\":\"TIMER\",\"seconds\":300,\"isRunning\":true}"
+      }
+    }
+  ]
+}

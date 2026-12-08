@@ -1,0 +1,14 @@
+{
+  "id": "id-timer-10min",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "TIMER",
+        "gridPosition": "TOP_RIGHT",
+        "configJson": "{\"mode\":\"TIMER\",\"seconds\":600,\"isRunning\":true,\"isVisualPie\":true}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "bad": true,
+  "synthetic": true,
+  "caseId": "id-quiz-mc",
+  "mustFailWith": "configJson is not valid JSON",
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "QUIZ_MULTIPLE_CHOICE",
+        "gridPosition": "CENTER",
+        "configJson": "{question: 'Planet terbesar?', options: [Bumi, Jupiter]"
+      }
+    }
+  ]
+}

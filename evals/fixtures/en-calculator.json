@@ -1,0 +1,13 @@
+{
+  "id": "en-calculator",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "CALCULATOR",
+        "gridPosition": "CENTER_RIGHT"
+      }
+    }
+  ]
+}

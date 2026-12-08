@@ -1,0 +1,13 @@
+{
+  "id": "en-scoreboard-blue",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "update_scoreboard",
+      "args": {
+        "teamName": "Blue",
+        "deltaScore": 5
+      }
+    }
+  ]
+}

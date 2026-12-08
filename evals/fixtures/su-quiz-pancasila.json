@@ -1,0 +1,14 @@
+{
+  "id": "su-quiz-pancasila",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "QUIZ_MULTIPLE_CHOICE",
+        "gridPosition": "CENTER",
+        "configJson": "{\"question\":\"Sila kahiji Pancasila nyaéta...\",\"options\":[\"Kamanusaan nu adil jeung beradab\",\"Ketuhanan Yang Maha Esa\",\"Persatuan Indonesia\",\"Kaadilan sosial\"],\"correctIndex\":1}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "en-calculator",
+  "lang": "en",
+  "prompt": "Open a calculator",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^CALCULATOR$"
+      }
+    ]
+  }
+}

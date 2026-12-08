@@ -1,0 +1,14 @@
+{
+  "id": "id-mindmap-fotosintesis",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "render_mermaid",
+      "args": {
+        "title": "Fotosintesis",
+        "gridPosition": "CENTER",
+        "code": "mindmap\n  root((Fotosintesis))\n    Bahan\n      Air\n      CO2\n    Hasil\n      Glukosa\n      Oksigen\n    Tempat\n      Kloroplas"
+      }
+    }
+  ]
+}

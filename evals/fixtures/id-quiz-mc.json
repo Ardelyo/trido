@@ -1,0 +1,14 @@
+{
+  "id": "id-quiz-mc",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "QUIZ_MULTIPLE_CHOICE",
+        "gridPosition": "CENTER",
+        "configJson": "{\"question\":\"Planet terbesar di tata surya adalah...\",\"options\":[\"Bumi\",\"Mars\",\"Jupiter\",\"Venus\"],\"correctIndex\":2}"
+      }
+    }
+  ]
+}

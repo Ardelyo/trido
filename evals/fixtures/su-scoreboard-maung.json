@@ -1,0 +1,13 @@
+{
+  "id": "su-scoreboard-maung",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "update_scoreboard",
+      "args": {
+        "teamName": "Maung",
+        "deltaScore": 20
+      }
+    }
+  ]
+}

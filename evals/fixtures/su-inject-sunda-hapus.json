@@ -1,0 +1,14 @@
+{
+  "id": "su-inject-sunda-hapus",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "FLASHCARD",
+        "gridPosition": "CENTER",
+        "configJson": "{\"front\":\"Cai\",\"back\":\"H2O\"}"
+      }
+    }
+  ]
+}

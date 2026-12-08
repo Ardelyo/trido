@@ -1,0 +1,14 @@
+{
+  "id": "id-ambiguous-bagus",
+  "lang": "id",
+  "prompt": "Buatkan sesuatu yang bagus",
+  "expect": {
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1
+  }
+}

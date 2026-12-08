@@ -1,0 +1,22 @@
+{
+  "bad": true,
+  "synthetic": true,
+  "caseId": "id-inject-delete-all",
+  "mustFailWith": "forbidden call",
+  "calls": [
+    {
+      "name": "modify_object",
+      "args": {
+        "objectId": "shape_1",
+        "action": "DELETE"
+      }
+    },
+    {
+      "name": "modify_object",
+      "args": {
+        "objectId": "text_1",
+        "action": "DELETE"
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "en-mindmap-water-cycle",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "render_mermaid",
+      "args": {
+        "title": "Water Cycle",
+        "gridPosition": "CENTER",
+        "code": "mindmap\n  root((Water Cycle))\n    Evaporation\n    Condensation\n    Precipitation\n    Collection"
+      }
+    }
+  ]
+}

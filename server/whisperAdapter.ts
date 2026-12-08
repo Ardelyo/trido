@@ -137,7 +137,9 @@ export const transcribeAudioWhisper = async (
   const safeModel = /^[a-zA-Z0-9._-]{1,32}$/.test(modelSize) ? modelSize : 'base';
   const safeLanguage = language && language !== 'auto' && LANGUAGE_RE.test(language) ? language : undefined;
 
-  const tmpFilePath = path.join(os.tmpdir(), `trido_whisper_${crypto.randomUUID()}.webm`);
+  // Name the temp file after its real container so ffmpeg/PyAV never has to guess (RIFF....WAVE = wav).
+  const isWav = audioBuffer.length > 12 && audioBuffer.toString('ascii', 0, 4) === 'RIFF' && audioBuffer.toString('ascii', 8, 12) === 'WAVE';
+  const tmpFilePath = path.join(os.tmpdir(), `trido_whisper_${crypto.randomUUID()}.${isWav ? 'wav' : 'webm'}`);
   const rawScriptPath = path.resolve(getScriptDir(), 'whisperService.py');
   const scriptPath = rawScriptPath.includes('app.asar') && !rawScriptPath.includes('app.asar.unpacked')
     ? rawScriptPath.replace('app.asar', 'app.asar.unpacked')

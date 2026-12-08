@@ -1,0 +1,29 @@
+{
+  "id": "jv-timer-5menit",
+  "lang": "jv-su",
+  "prompt": "Tulung pasangke timer 5 menit ya, kanggo ngerjake soal",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^TIMER$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.seconds",
+        "regex": "^300$"
+      }
+    ]
+  }
+}

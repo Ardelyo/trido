@@ -1,0 +1,14 @@
+{
+  "id": "jv-absen-7b",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "ATTENDANCE",
+        "gridPosition": "CENTER_LEFT",
+        "configJson": "{\"title\":\"Presensi Siswa\",\"className\":\"Kelas 7B\",\"students\":[{\"name\":\"Dewi\",\"status\":\"A\"}]}"
+      }
+    }
+  ]
+}

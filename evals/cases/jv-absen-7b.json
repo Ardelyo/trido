@@ -1,0 +1,24 @@
+{
+  "id": "jv-absen-7b",
+  "lang": "jv-su",
+  "prompt": "Absen kelas 7B dibukak, Dewi ora mlebu dina iki",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component",
+      "mark_attendance"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas"
+    ],
+    "maxCalls": 2,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "configJson.className",
+        "regex": "7B"
+      }
+    ]
+  }
+}

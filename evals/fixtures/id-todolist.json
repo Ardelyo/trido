@@ -1,0 +1,14 @@
+{
+  "id": "id-todolist",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "TODOLIST",
+        "gridPosition": "TOP_LEFT",
+        "configJson": "{\"tasks\":[{\"text\":\"Kerjakan LKS\",\"completed\":false},{\"text\":\"Bawa buku gambar\",\"completed\":false}]}"
+      }
+    }
+  ]
+}

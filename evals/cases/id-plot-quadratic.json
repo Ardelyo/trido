@@ -1,0 +1,29 @@
+{
+  "id": "id-plot-quadratic",
+  "lang": "id",
+  "prompt": "Gambarkan grafik fungsi y = x^2 - 4",
+  "expect": {
+    "toolsAnyOf": [
+      "plot_math_function"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "plot_math_function",
+        "path": "type",
+        "regex": "^QUADRATIC$"
+      },
+      {
+        "tool": "plot_math_function",
+        "path": "c",
+        "regex": "^-4$"
+      }
+    ]
+  }
+}

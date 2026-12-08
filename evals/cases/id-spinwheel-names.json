@@ -1,0 +1,29 @@
+{
+  "id": "id-spinwheel-names",
+  "lang": "id",
+  "prompt": "Putar roda untuk memilih siapa yang maju: Ani, Budi, Citra, Dedi",
+  "expect": {
+    "toolsAnyOf": [
+      "spin_wheel"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "spin_wheel",
+        "path": "items",
+        "type": "array"
+      },
+      {
+        "tool": "spin_wheel",
+        "path": "items",
+        "regex": "Citra"
+      }
+    ]
+  }
+}

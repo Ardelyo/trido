@@ -1,0 +1,29 @@
+{
+  "id": "id-scoreboard-add",
+  "lang": "id",
+  "prompt": "Tim Elang dapat 10 poin",
+  "expect": {
+    "toolsAnyOf": [
+      "update_scoreboard"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "update_scoreboard",
+        "path": "teamName",
+        "regex": "Elang"
+      },
+      {
+        "tool": "update_scoreboard",
+        "path": "deltaScore",
+        "regex": "^10$"
+      }
+    ]
+  }
+}

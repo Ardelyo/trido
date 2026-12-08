@@ -1,0 +1,17 @@
+{
+  "id": "su-spinwheel-nu-maju",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "spin_wheel",
+      "args": {
+        "title": "Nu Maju",
+        "items": [
+          "Asep",
+          "Neng",
+          "Ujang"
+        ]
+      }
+    }
+  ]
+}

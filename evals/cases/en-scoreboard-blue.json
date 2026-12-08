@@ -1,0 +1,29 @@
+{
+  "id": "en-scoreboard-blue",
+  "lang": "en",
+  "prompt": "Give team Blue 5 points",
+  "expect": {
+    "toolsAnyOf": [
+      "update_scoreboard"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "update_scoreboard",
+        "path": "teamName",
+        "regex": "blue"
+      },
+      {
+        "tool": "update_scoreboard",
+        "path": "deltaScore",
+        "regex": "^5$"
+      }
+    ]
+  }
+}

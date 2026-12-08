@@ -1,0 +1,14 @@
+{
+  "id": "id-flashcard",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "FLASHCARD",
+        "gridPosition": "CENTER",
+        "configJson": "{\"front\":\"apple\",\"back\":\"apel\"}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "id-attendance-open",
+  "lang": "id",
+  "prompt": "Buka daftar absen kelas 8A",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^ATTENDANCE$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.className",
+        "regex": "8A"
+      }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "id-resize-shape",
+  "lang": "id",
+  "prompt": "Perbesar kotak Pendahuluan jadi dua kali lipat",
+  "expect": {
+    "toolsAnyOf": [
+      "modify_object"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "modify_object",
+        "path": "action",
+        "regex": "^RESIZE$"
+      },
+      {
+        "tool": "modify_object",
+        "path": "value",
+        "regex": "^400\\s*x\\s*200$"
+      }
+    ]
+  },
+  "context": {
+    "canvasObjects": [
+      {
+        "id": "shape_1",
+        "type": "rect",
+        "left": 120,
+        "top": 140,
+        "width": 200,
+        "height": 100,
+        "fill": "#ffffff",
+        "textContent": "Pendahuluan"
+      },
+      {
+        "id": "text_1",
+        "type": "i-text",
+        "left": 400,
+        "top": 60,
+        "width": 220,
+        "height": 40,
+        "fill": "#111111",
+        "textContent": "Judul Pelajaran"
+      }
+    ],
+    "domElements": {}
+  }
+}

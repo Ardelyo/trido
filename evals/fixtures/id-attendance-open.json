@@ -1,0 +1,14 @@
+{
+  "id": "id-attendance-open",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "ATTENDANCE",
+        "gridPosition": "CENTER_LEFT",
+        "configJson": "{\"title\":\"Presensi Siswa\",\"className\":\"Kelas 8A\",\"students\":[{\"name\":\"Siswa 1\",\"status\":\"H\"}]}"
+      }
+    }
+  ]
+}

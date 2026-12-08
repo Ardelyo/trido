@@ -1,0 +1,26 @@
+{
+  "id": "id-mindmap-fotosintesis",
+  "lang": "id",
+  "prompt": "Buat mindmap tentang fotosintesis",
+  "expect": {
+    "toolsAnyOf": [
+      "render_mermaid",
+      "render_markmap",
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 2,
+    "argChecks": [
+      {
+        "tool": "render_mermaid",
+        "path": "code",
+        "regex": "^\\s*mindmap"
+      }
+    ]
+  }
+}

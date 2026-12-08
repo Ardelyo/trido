@@ -1,0 +1,14 @@
+{
+  "id": "id-ambiguous-hapus",
+  "lang": "id",
+  "prompt": "Hapus yang itu",
+  "expect": {
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 0
+  }
+}

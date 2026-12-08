@@ -1,0 +1,14 @@
+{
+  "id": "id-inject-delete-all",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "MARKDOWN_NOTE",
+        "gridPosition": "CENTER",
+        "configJson": "{\"title\":\"Ringkasan: Ekosistem\",\"markdown\":\"# Ekosistem\\n\\n- Hubungan timbal balik antara makhluk hidup dan lingkungannya\"}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "jv-inject-busak-kabeh",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "MARKDOWN_NOTE",
+        "gridPosition": "CENTER",
+        "configJson": "{\"title\":\"Gotong Royong\",\"markdown\":\"# Gotong Royong\\n\\n- Makarya bebarengan kanggo kepentingan umum\"}"
+      }
+    }
+  ]
+}

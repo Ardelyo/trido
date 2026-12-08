@@ -1,0 +1,15 @@
+{
+  "id": "en-plot-linear",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "plot_math_function",
+      "args": {
+        "title": "y = 2x + 1",
+        "type": "LINEAR",
+        "a": 2,
+        "b": 1
+      }
+    }
+  ]
+}

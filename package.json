@@ -24,7 +24,10 @@
     "start:dev": "tsx server.ts",
     "lint:types": "tsc --noEmit",
     "e2e": "playwright test",
-    "format": "prettier --write \"design/**/*.ts\" \"utils/electron.ts\" \"types/**/*.ts\" \"electron/*.ts\""
+    "format": "prettier --write \"design/**/*.ts\" \"utils/electron.ts\" \"types/**/*.ts\" \"electron/*.ts\"",
+    "eval": "tsx evals/run.ts",
+    "eval:selftest": "tsx evals/run.ts --self-test",
+    "eval:live": "tsx evals/run.ts --mode=live --yes-i-have-credits"
   },
   "build": {
     "appId": "ai.trido.classroom",

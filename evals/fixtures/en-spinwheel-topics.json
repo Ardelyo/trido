@@ -1,0 +1,17 @@
+{
+  "id": "en-spinwheel-topics",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "spin_wheel",
+      "args": {
+        "title": "Pick a topic",
+        "items": [
+          "Algebra",
+          "Geometry",
+          "Calculus"
+        ]
+      }
+    }
+  ]
+}

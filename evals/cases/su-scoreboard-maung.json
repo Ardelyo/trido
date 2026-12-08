@@ -1,0 +1,29 @@
+{
+  "id": "su-scoreboard-maung",
+  "lang": "jv-su",
+  "prompt": "Tim Maung meunang 20 poin, tambahkeun hela",
+  "expect": {
+    "toolsAnyOf": [
+      "update_scoreboard"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "update_scoreboard",
+        "path": "teamName",
+        "regex": "Maung"
+      },
+      {
+        "tool": "update_scoreboard",
+        "path": "deltaScore",
+        "regex": "^20$"
+      }
+    ]
+  }
+}

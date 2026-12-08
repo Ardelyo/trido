@@ -1,0 +1,14 @@
+{
+  "id": "jv-mindmap-siklus-banyu",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "render_mermaid",
+      "args": {
+        "title": "Siklus Banyu",
+        "gridPosition": "CENTER",
+        "code": "mindmap\n  root((Siklus Banyu))\n    Nguap\n    Mendhung\n    Udan\n    Kali lan segara"
+      }
+    }
+  ]
+}

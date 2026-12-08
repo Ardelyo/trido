@@ -1,0 +1,29 @@
+{
+  "id": "en-quiz-true-false",
+  "lang": "en",
+  "prompt": "Add a true/false question: the sun is a star",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^QUIZ_TRUE_FALSE$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.isTrue",
+        "type": "boolean"
+      }
+    ]
+  }
+}

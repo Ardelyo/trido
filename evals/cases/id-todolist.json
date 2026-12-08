@@ -1,0 +1,29 @@
+{
+  "id": "id-todolist",
+  "lang": "id",
+  "prompt": "Catat tugas hari ini: kerjakan LKS dan bawa buku gambar",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^TODOLIST$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.tasks",
+        "type": "array"
+      }
+    ]
+  }
+}

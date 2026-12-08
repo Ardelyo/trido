@@ -1,0 +1,18 @@
+{
+  "id": "id-spinwheel-names",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "spin_wheel",
+      "args": {
+        "title": "Giliran Maju",
+        "items": [
+          "Ani",
+          "Budi",
+          "Citra",
+          "Dedi"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "en-ambiguous-thing",
+  "lang": "en",
+  "prompt": "Do the thing",
+  "expect": {
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 0
+  }
+}

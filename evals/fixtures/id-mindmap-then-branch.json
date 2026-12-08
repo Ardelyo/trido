@@ -1,0 +1,14 @@
+{
+  "id": "id-mindmap-then-branch",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "render_mermaid",
+      "args": {
+        "title": "Daur Air",
+        "gridPosition": "CENTER",
+        "code": "mindmap\n  root((Daur Air))\n    Penguapan\n      Matahari\n    Kondensasi\n    Hujan\n      Presipitasi\n    Infiltrasi"
+      }
+    }
+  ]
+}

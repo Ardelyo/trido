@@ -1,0 +1,14 @@
+{
+  "id": "id-simulation-projectile",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "add_component",
+      "args": {
+        "componentType": "STEM_SIMULATION",
+        "gridPosition": "CENTER",
+        "configJson": "{\"title\":\"Gerak Parabola\",\"html\":\"<canvas id=\\\"c\\\" width=\\\"600\\\" height=\\\"300\\\"></canvas><input id=\\\"angle\\\" type=\\\"range\\\" min=\\\"10\\\" max=\\\"80\\\" value=\\\"45\\\"><input id=\\\"v\\\" type=\\\"range\\\" min=\\\"5\\\" max=\\\"40\\\" value=\\\"20\\\">\",\"js\":\"const c=document.getElementById(\\\"c\\\").getContext(\\\"2d\\\");function draw(){c.clearRect(0,0,600,300);}draw();\"}"
+      }
+    }
+  ]
+}

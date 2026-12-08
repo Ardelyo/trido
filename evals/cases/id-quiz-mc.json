@@ -1,0 +1,34 @@
+{
+  "id": "id-quiz-mc",
+  "lang": "id",
+  "prompt": "Buatkan satu soal kuis pilihan ganda tentang planet terbesar di tata surya",
+  "expect": {
+    "toolsAnyOf": [
+      "add_component"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 2,
+    "argChecks": [
+      {
+        "tool": "add_component",
+        "path": "componentType",
+        "regex": "^QUIZ_MULTIPLE_CHOICE$"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.options",
+        "type": "array"
+      },
+      {
+        "tool": "add_component",
+        "path": "configJson.correctIndex",
+        "type": "number"
+      }
+    ]
+  }
+}

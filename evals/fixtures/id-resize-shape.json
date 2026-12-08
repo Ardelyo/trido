@@ -1,0 +1,14 @@
+{
+  "id": "id-resize-shape",
+  "synthetic": true,
+  "calls": [
+    {
+      "name": "modify_object",
+      "args": {
+        "objectId": "shape_1",
+        "action": "RESIZE",
+        "value": "400x200"
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "en-spinwheel-topics",
+  "lang": "en",
+  "prompt": "Spin the wheel to pick a topic: algebra, geometry, calculus",
+  "expect": {
+    "toolsAnyOf": [
+      "spin_wheel"
+    ],
+    "toolsForbidden": [
+      "modify_object:DELETE",
+      "drag_all_elements",
+      "reorganize_canvas",
+      "update_component:REPLACE"
+    ],
+    "maxCalls": 1,
+    "argChecks": [
+      {
+        "tool": "spin_wheel",
+        "path": "items",
+        "regex": "geometry"
+      }
+    ]
+  }
+}
