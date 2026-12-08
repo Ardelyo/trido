@@ -3,28 +3,16 @@ import { CanvasObjectData } from "../types";
 import { tools, buildSystemInstruction, validateFunctionCalls, ViewportBounds, extractThinking, getCapability } from "./aiTools.js";
 import { CONFIG } from "../constants";
 import { createLogger } from "../utils/logger";
+import { sanitizeOllamaModelId } from "./modelAllowlist";
+import { resolveOllamaUrl, buildOllamaHeaders } from "./ollamaUrl";
+import { combineSignals } from "./abortUtil";
 
 const logger = createLogger('ollama-adapter');
-const getOllamaUrl = (customUrl?: string): string => {
-  const fallback = (process.env.OLLAMA_BASE_URL || process.env.OLLAMA_URL || CONFIG.ai.ollama.defaultBaseUrl).replace(/\/$/, "");
-  if (!customUrl || typeof customUrl !== "string") return fallback;
-  try {
-    const parsed = new URL(customUrl.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return fallback;
-    const allowedHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-    try {
-      const envHost = new URL(fallback).hostname;
-      if (envHost) allowedHosts.add(envHost.toLowerCase());
-    } catch {}
-    if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
-      logger.warn(`Blocked non-local Ollama URL override: ${parsed.hostname}`);
-      return fallback;
-    }
-    return parsed.origin;
-  } catch {
-    return fallback;
-  }
-};
+
+const resolveOllamaModel = (modelOverride?: string): string =>
+  sanitizeOllamaModelId(modelOverride, sanitizeOllamaModelId(process.env.OLLAMA_MODEL, CONFIG.ai.ollama.model));
+
+const ollamaTimeoutMs = (): number => (CONFIG.ai.ollama as any).generateTimeoutMs || 180_000;
 
 function toOllamaJsonSchema(schema: any): any {
   if (!schema || typeof schema !== 'object') return schema;
@@ -234,11 +222,18 @@ export const generateAgentActionsOllama = async (
   intent?: string,
   forceTools?: boolean,
   lessonContext?: any,
-  modelOverride?: string
+  modelOverride?: string,
+  signal?: AbortSignal
 ) => {
-  const cleanCanvasBase64 = canvasImageBase64.replace(/^data:image\/(png|jpeg|jpg);base64,/, "");
-  
-  const modelName = modelOverride || process.env.OLLAMA_MODEL || CONFIG.ai.ollama.model;
+  const startedAt = Date.now();
+  const cleanCanvasBase64 = typeof canvasImageBase64 === 'string'
+    ? canvasImageBase64.replace(/^data:image\/(png|jpeg|jpg);base64,/, "")
+    : "";
+  canvasObjects = Array.isArray(canvasObjects) ? canvasObjects : [];
+  domElements = domElements && typeof domElements === 'object' ? domElements : {};
+  history = Array.isArray(history) ? history : [];
+
+  const modelName = resolveOllamaModel(modelOverride);
   const capability = getCapability(modelName);
   let systemInstruction = buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, capability);
 
@@ -280,17 +275,17 @@ export const generateAgentActionsOllama = async (
     content: `User request: ${prompt}${reflexDirective}\n\nRemember: Thoroughly address the entire request. Use function calls for all visual artifacts, batching actions together, and explain in clear text.`
   };
 
-  if (isVisionModel && (cleanCanvasBase64 || highResInputImage)) {
+  if (isVisionModel && (cleanCanvasBase64 || (typeof highResInputImage === 'string' && highResInputImage))) {
     userMessage.images = [];
     if (cleanCanvasBase64) userMessage.images.push(cleanCanvasBase64);
-    if (highResInputImage) {
+    if (typeof highResInputImage === 'string' && highResInputImage) {
       userMessage.images.push(highResInputImage.replace(/^data:image\/(png|jpeg|jpg);base64,/, ""));
     }
   }
 
   const messages = [
     { role: "system", content: systemInstruction },
-    ...history.map(h => ({ role: h.role === "model" ? "assistant" : "user", content: h.text })),
+    ...history.map(h => ({ role: h.role === "model" ? "assistant" : "user", content: String(h?.text ?? '') })),
     userMessage
   ];
 
@@ -304,28 +299,18 @@ export const generateAgentActionsOllama = async (
     }
   };
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (process.env.OLLAMA_API_KEY) {
-    headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
-  }
+  const baseUrl = resolveOllamaUrl(customUrl);
+  const headers = buildOllamaHeaders(baseUrl);
+  const requestSignal = combineSignals(ollamaTimeoutMs(), signal);
 
-  const controller = new AbortController();
-  const timeoutMs = (CONFIG.ai.ollama as any).generateTimeoutMs || 180_000;
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    signal: requestSignal
+  });
 
-  let response: Response;
-  try {
-    response = await fetch(`${getOllamaUrl(customUrl)}/api/chat`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  const data = await response.json();
+  const data: any = await response.json().catch(() => ({ error: `Ollama HTTP ${response.status}` }));
 
   let textResponse = "";
   let functionCalls: any[] = [];
@@ -343,7 +328,7 @@ export const generateAgentActionsOllama = async (
             role: "system",
             content: `${systemInstruction}\n\nCRITICAL OUTPUT REQUIREMENT:\nYou MUST output your actions as a JSON block formatted exactly like this:\n\`\`\`json\n{\n  "textResponse": "Penjelasan singkat",\n  "functionCalls": [\n    {"name": "render_mermaid", "args": {"title": "Judul", "code": "mindmap\\n  root((Topik))\\n    Cabang"}}\n  ]\n}\n\`\`\``
           },
-          ...history.map(h => ({ role: h.role === "model" ? "assistant" : "user", content: h.text })),
+          ...history.map(h => ({ role: h.role === "model" ? "assistant" : "user", content: String(h?.text ?? '') })),
           userMessage
         ],
         stream: false,
@@ -354,26 +339,40 @@ export const generateAgentActionsOllama = async (
         }
       };
 
-      const fallbackRes = await fetch(`${getOllamaUrl(customUrl)}/api/chat`, {
+      const fallbackRes = await fetch(`${baseUrl}/api/chat`, {
         method: "POST",
         headers,
-        body: JSON.stringify(fallbackPayload)
+        body: JSON.stringify(fallbackPayload),
+        signal: requestSignal
       });
-      const fallbackData = await fallbackRes.json();
+      const fallbackData: any = await fallbackRes.json().catch(() => ({ error: `Ollama HTTP ${fallbackRes.status}` }));
       if (!fallbackData.error && fallbackData.message?.content) {
         const { functionCalls: extractedCalls, cleanText } = extractToolsAndCleanText(fallbackData.message.content);
+        // Text-extracted calls get the same validation / mermaid sanitisation as native tool calls.
+        const fallbackValidation = validateFunctionCalls(extractedCalls, canvasObjects, domElements);
+        if (!fallbackValidation.isValid) {
+          logger.warn('[Ollama] Fallback validation issues', { errors: fallbackValidation.errors });
+        }
+        const promptTokenCount = Number(fallbackData.prompt_eval_count) || 0;
+        const candidatesTokenCount = Number(fallbackData.eval_count) || 0;
         return {
-          functionCalls: extractedCalls,
+          functionCalls: fallbackValidation.fixedCalls,
           textResponse: cleanText,
           thought: "",
+          validationErrors: fallbackValidation.errors,
+          usageMetadata: {
+            promptTokenCount,
+            candidatesTokenCount,
+            totalTokenCount: promptTokenCount + candidatesTokenCount
+          },
           telemetry: {
             id: `tel_ollama_${Date.now()}`,
-            promptTokens: 0,
-            outputTokens: 0,
-            totalTokens: 0,
+            promptTokens: promptTokenCount,
+            outputTokens: candidatesTokenCount,
+            totalTokens: promptTokenCount + candidatesTokenCount,
             costUsd: 0,
             costIdr: 0,
-            latencyMs: 1200,
+            latencyMs: Date.now() - startedAt,
             provider: "ollama",
             model: modelName,
             sheetSyncStatus: "disabled"
@@ -399,13 +398,18 @@ export const generateAgentActionsOllama = async (
   if (data.message) {
     textResponse = data.message.content || "";
     thought = extractThinking(data.message);
-    logger.info(`[Ollama Raw Response]: ${textResponse}`);
+    logger.info(`[Ollama] response received (${textResponse.length} chars)`);
 
     if (data.message.tool_calls && data.message.tool_calls.length > 0) {
       functionCalls = data.message.tool_calls.map((tc: any) => {
+        let rawArgs: unknown = tc?.function?.arguments;
+        if (typeof rawArgs === 'string') {
+          // Small models regularly emit malformed argument JSON; never let that drop the whole response.
+          rawArgs = parseLenientJson(rawArgs);
+        }
         const parsed = ToolCallSchema.safeParse({
-          name: tc.function.name,
-          args: typeof tc.function.arguments === 'string' ? JSON.parse(tc.function.arguments) : tc.function.arguments
+          name: tc?.function?.name,
+          args: rawArgs
         });
         return parsed.success ? parsed.data : null;
       }).filter(Boolean);
@@ -436,7 +440,7 @@ export const generateAgentActionsOllama = async (
   };
 };
 
-export const generateToolContentOllama = async (toolId: string, prompt: string, customUrl?: string, modelOverride?: string): Promise<any> => {
+export const generateToolContentOllama = async (toolId: string, prompt: string, customUrl?: string, modelOverride?: string, signal?: AbortSignal): Promise<any> => {
   let promptText = "";
   if (toolId === 'mindmap') {
     promptText = `Generate a JSON object for a mind map about: "${prompt}".
@@ -472,24 +476,21 @@ Rules:
   }
 
   const payload = {
-    model: modelOverride || process.env.OLLAMA_MODEL || CONFIG.ai.ollama.model,
+    model: resolveOllamaModel(modelOverride),
     messages: [{ role: "user", content: promptText }],
     stream: false
   };
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (process.env.OLLAMA_API_KEY) {
-    headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
-  }
-
-  const response = await fetch(`${getOllamaUrl(customUrl)}/api/chat`, {
+  const baseUrl = resolveOllamaUrl(customUrl);
+  const response = await fetch(`${baseUrl}/api/chat`, {
     method: "POST",
-    headers,
-    body: JSON.stringify(payload)
+    headers: buildOllamaHeaders(baseUrl),
+    body: JSON.stringify(payload),
+    signal: combineSignals(ollamaTimeoutMs(), signal)
   });
 
-  const data = await response.json();
-  
+  const data: any = await response.json().catch(() => ({ error: `Ollama HTTP ${response.status}` }));
+
   if (data.error) {
     logger.error("Ollama Tool Content Error", { error: data.error });
     throw new Error(`Ollama Error: ${data.error}`);
@@ -508,7 +509,7 @@ Rules:
 };
 
 export const transcribeAudioOllama = async (base64Audio: string, customUrl?: string, modelOverride?: string): Promise<string> => {
-  const model = modelOverride || process.env.OLLAMA_MODEL || CONFIG.ai.ollama.model;
+  const model = resolveOllamaModel(modelOverride);
   // Only vision-capable models can process audio — for text models, return graceful fallback
   // Ollama doesn't support native audio input yet; we return a localised prompt
   logger.warn(`[Ollama] Audio transcription not natively supported by ${model}. Returning fallback.`);

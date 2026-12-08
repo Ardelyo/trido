@@ -3,9 +3,19 @@ import { CanvasObjectData } from "../types";
 import { tools, buildSystemInstruction, validateFunctionCalls, extractThinking, ViewportBounds, getCapability } from "./aiTools";
 import { CONFIG } from "../constants";
 import { createLogger } from "../utils/logger";
+import { sanitizeModelId } from "./modelAllowlist";
+import { combineSignals } from "./abortUtil";
 
 const getAiClient = (customKey?: string) => new GoogleGenAI({ apiKey: customKey || process.env.GEMINI_API_KEY || process.env.API_KEY || "dummy" });
 const logger = createLogger('gemini-adapter');
+
+const GEMINI_DEFAULT_MODEL = 'gemini-3.8-flash';
+/** Client-supplied model ids are allowlisted before they reach the SDK; env/CONFIG are trusted defaults. */
+const resolveGeminiModel = (modelOverride?: string): string => {
+  const base = sanitizeModelId(process.env.GEMINI_MODEL || CONFIG.ai.gemini.model, GEMINI_DEFAULT_MODEL);
+  return sanitizeModelId(modelOverride, base);
+};
+const geminiTimeoutMs = (): number => (CONFIG.ai.gemini as any).generateTimeoutMs ?? 120_000;
 
 export const generateAgentActionsGemini = async (
   prompt: string,
@@ -20,7 +30,8 @@ export const generateAgentActionsGemini = async (
   intent?: string,
   forceTools?: boolean,
   lessonContext?: any,
-  modelOverride?: string
+  modelOverride?: string,
+  signal?: AbortSignal
 ) => {
   const extractImagePayload = (rawUri?: string | null) => {
     if (!rawUri || typeof rawUri !== 'string') return null;
@@ -36,8 +47,10 @@ export const generateAgentActionsGemini = async (
   const canvasPayload = extractImagePayload(canvasImageBase64);
   const inputImagePayload = extractImagePayload(highResInputImage);
 
-  const selectedModel = modelOverride || process.env.GEMINI_MODEL || CONFIG.ai.gemini.model || 'gemini-3.8-flash';
+  const selectedModel = resolveGeminiModel(modelOverride);
   const capability = getCapability(selectedModel);
+  canvasObjects = Array.isArray(canvasObjects) ? canvasObjects : [];
+  domElements = domElements && typeof domElements === 'object' ? domElements : {};
   let systemInstruction = buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, capability);
 
   // Add intent context to system prompt
@@ -50,9 +63,9 @@ export const generateAgentActionsGemini = async (
   systemInstruction += intentInstruction;
 
   const contents = [
-    ...history.map(h => ({
+    ...(Array.isArray(history) ? history : []).map(h => ({
       role: h.role,
-      parts: [{ text: h.text }]
+      parts: [{ text: String(h?.text ?? '') }]
     })),
     {
       role: "user" as const,
@@ -68,34 +81,28 @@ export const generateAgentActionsGemini = async (
 
   const ai = getAiClient(customKey);
 
-  // Use a dedicated generate timeout — 120s is enough for complex multi-tool requests
-  const generateTimeoutMs = (CONFIG.ai.gemini as any).generateTimeoutMs ?? 120_000;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), generateTimeoutMs);
+  // Hard timeout + caller abort (client disconnect) are both wired into the SDK request.
+  const abortSignal = combineSignals(geminiTimeoutMs(), signal);
 
-  let response;
-  try {
-    response = await ai.models.generateContent({
-      model: selectedModel,
-      contents: contents,
-      config: {
-        tools: [{ functionDeclarations: tools }],
-        toolConfig: {
-          functionCallingConfig: {
-            mode: FunctionCallingConfigMode.AUTO
-          }
-        },
-        systemInstruction: systemInstruction,
-        temperature: CONFIG.ai.gemini.generation.temperature,
-        maxOutputTokens: CONFIG.ai.gemini.generation.maxOutputTokens,
-        thinkingConfig: {
-          thinkingBudget: (prompt.length > 300) ? 1024 : (CONFIG.ai.gemini.generation.thinkingBudget ?? 0)
+  const response = await ai.models.generateContent({
+    model: selectedModel,
+    contents: contents,
+    config: {
+      abortSignal,
+      tools: [{ functionDeclarations: tools }],
+      toolConfig: {
+        functionCallingConfig: {
+          mode: FunctionCallingConfigMode.AUTO
         }
+      },
+      systemInstruction: systemInstruction,
+      temperature: CONFIG.ai.gemini.generation.temperature,
+      maxOutputTokens: CONFIG.ai.gemini.generation.maxOutputTokens,
+      thinkingConfig: {
+        thinkingBudget: (prompt.length > 300) ? 1024 : (CONFIG.ai.gemini.generation.thinkingBudget ?? 0)
       }
-    });
-  } finally {
-    clearTimeout(timeoutId);
-  }
+    }
+  });
 
   // Extract text AND function calls from raw parts — avoids SDK .text getter warning
   const _candidate = (response as any).candidates?.[0];
@@ -125,8 +132,8 @@ export const generateAgentActionsGemini = async (
   };
 };
 
-export const generateToolContentGemini = async (toolId: string, prompt: string, customKey?: string, modelOverride?: string): Promise<any> => {
-  const model = modelOverride || process.env.GEMINI_MODEL || CONFIG.ai.gemini.model || 'gemini-3.8-flash';
+export const generateToolContentGemini = async (toolId: string, prompt: string, customKey?: string, modelOverride?: string, signal?: AbortSignal): Promise<any> => {
+  const model = resolveGeminiModel(modelOverride);
   let promptText = "";
   
   if (toolId === 'mindmap') {
@@ -167,6 +174,7 @@ Rules:
     model,
     contents: [{ role: 'user', parts: [{ text: promptText }] }],
     config: {
+      abortSignal: combineSignals(geminiTimeoutMs(), signal),
       temperature: CONFIG.ai.gemini.generation.temperature,
       thinkingConfig: {
         thinkingBudget: 0
@@ -186,8 +194,15 @@ Rules:
   }
 };
 
-export const transcribeAudioGemini = async (base64Audio: string, customKey?: string, modelOverride?: string): Promise<string> => {
-  const model = modelOverride || process.env.GEMINI_MODEL || CONFIG.ai.gemini.model || 'gemini-3.8-flash';
+export const transcribeAudioGemini = async (
+  base64Audio: string,
+  customKey?: string,
+  modelOverride?: string,
+  audioMimeType = 'audio/webm',
+  signal?: AbortSignal
+): Promise<string> => {
+  const model = resolveGeminiModel(modelOverride);
+  const mimeType = /^audio\/[a-zA-Z0-9.+-]+$/.test(audioMimeType) ? audioMimeType : 'audio/webm';
   const ai = getAiClient(customKey);
   const response = await ai.models.generateContent({
     model: model,
@@ -196,8 +211,8 @@ export const transcribeAudioGemini = async (base64Audio: string, customKey?: str
         parts: [
           {
             inlineData: {
-              mimeType: "audio/webm",
-              data: base64Audio.replace(/^data:audio\/(webm|ogg|wav|mp4|mpeg);base64,/, ""),
+              mimeType,
+              data: base64Audio.replace(/^data:audio\/[a-zA-Z0-9.+-]+(?:;[a-zA-Z0-9=._+-]+)*;base64,/, ""),
             },
           },
           {
@@ -207,6 +222,7 @@ export const transcribeAudioGemini = async (base64Audio: string, customKey?: str
       },
     ],
     config: {
+      abortSignal: combineSignals(geminiTimeoutMs(), signal),
       temperature: CONFIG.ai.gemini.transcription.temperature,
       thinkingConfig: {
         thinkingBudget: 0

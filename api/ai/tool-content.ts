@@ -1,36 +1,17 @@
-export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+import { applyCors, callVertex, checkApiToken, clientAbortSignal, readBody, resolveApiModel, sendHandlerError, sendInvalidRequest } from '../_lib/common.js';
+import { parseBody, toolContentSchema } from '../../server/requestSchemas.js';
 
-  if (req.method === 'OPTIONS') return res.status(200).end();
+export default async function handler(req: any, res: any) {
+  if (applyCors(req, res, 'POST, OPTIONS')) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!checkApiToken(req, res)) return;
 
   try {
-    let body = req.body;
-    if (typeof body === 'string') {
-      try { body = JSON.parse(body); } catch {}
-    }
-    body = body || {};
-
-    const { toolId, prompt, selectedVertexModel } = body;
-    const rawModel = selectedVertexModel || process.env.VERTEX_MODEL || 'gemini-3.8-flash';
-    const modelName = (rawModel === 'gemini-3.7-flash' ? 'gemini-3.8-flash' : rawModel).trim();
-
-    const { GoogleAuth } = await import('google-auth-library');
-    const adcRaw = process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
-    const credentials = adcRaw ? JSON.parse(adcRaw.trim()) : undefined;
-
-    const auth = new GoogleAuth({
-      ...(credentials ? { credentials } : {}),
-      scopes: ['https://www.googleapis.com/auth/cloud-platform']
-    });
-
-    const client = await auth.getClient();
-    const token = (await client.getAccessToken()).token;
-
-    const projectId = (process.env.GOOGLE_CLOUD_PROJECT || 'gemma4good-494311').trim();
-    const location = (process.env.GOOGLE_CLOUD_LOCATION || 'global').trim();
+    const parsed = parseBody(toolContentSchema, readBody(req));
+    if (parsed.ok === false) return sendInvalidRequest(res, parsed.fields);
+    const { toolId, prompt, selectedVertexModel } = parsed.data;
+    const modelName = resolveApiModel(selectedVertexModel);
+    const signal = clientAbortSignal(res);
 
     let promptText = "";
     if (toolId === 'mindmap') {
@@ -66,30 +47,15 @@ RETURN ONLY RAW VALID JSON without markdown formatting.`;
 Format your response in Markdown. Text: "${prompt}"`;
     }
 
-    const host = location === 'global' ? 'aiplatform.googleapis.com' : `${location}-aiplatform.googleapis.com`;
-    const url = `https://${host}/v1/projects/${projectId}/locations/${location}/publishers/google/models/${modelName}:generateContent`;
-
-    const vertexRes = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature: 0.2,
-          thinkingConfig: {
-            thinkingBudget: 0
-          }
+    const data = await callVertex(modelName, {
+      contents: [{ role: 'user', parts: [{ text: promptText }] }],
+      generationConfig: {
+        temperature: 0.2,
+        thinkingConfig: {
+          thinkingBudget: 0
         }
-      })
-    });
-
-    const data = await vertexRes.json();
-    if (!vertexRes.ok) {
-      throw new Error(data.error?.message || vertexRes.statusText);
-    }
+      }
+    }, signal);
 
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
     if (toolId === 'summary') return res.status(200).json({ result: text });
@@ -104,10 +70,6 @@ Format your response in Markdown. Text: "${prompt}"`;
 
     return res.status(200).json({ result: parsedResult });
   } catch (err: any) {
-    return res.status(500).json({
-      error: 'Gagal menghasilkan konten alat.',
-      code: 'server_error',
-      retryable: true
-    });
+    return sendHandlerError(res, 'api/ai/tool-content', err);
   }
 }

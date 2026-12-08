@@ -1,50 +1,61 @@
-export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+import { applyCors, callVertex, checkApiToken, clientAbortSignal, readBody, resolveApiModel, sendHandlerError, sendInvalidRequest } from '../_lib/common.js';
+import { generateSchema, parseBody } from '../../server/requestSchemas.js';
 
-  if (req.method === 'OPTIONS') return res.status(200).end();
+type SharedTools = {
+  tools: any[];
+  buildSystemInstruction: (...args: any[]) => string;
+  validateFunctionCalls: (calls: any[], canvasObjects: any[], domElements?: Record<string, any>) => { isValid: boolean; errors: string[]; fixedCalls: any[] };
+  getCapability: (model: string) => any;
+};
+
+let sharedTools: SharedTools | null = null;
+let sharedTried = false;
+
+/**
+ * Prefer the SAME tool schema / system prompt / validation as the Express server (server/aiTools.ts)
+ * so both deployments behave identically (B37). If the serverless bundler cannot resolve it, fall back
+ * to the inline copy below (which is kept aligned with server/aiTools.ts).
+ */
+const loadSharedTools = async (): Promise<SharedTools | null> => {
+  if (sharedTried) return sharedTools;
+  sharedTried = true;
+  try {
+    const mod: any = await import('../../server/aiTools.js');
+    if (Array.isArray(mod.tools) && typeof mod.buildSystemInstruction === 'function' && typeof mod.validateFunctionCalls === 'function') {
+      sharedTools = mod as SharedTools;
+    }
+  } catch (e: any) {
+    console.warn('[api/ai/generate] shared aiTools unavailable, using inline tool schema', { name: e?.name });
+  }
+  return sharedTools;
+};
+
+export default async function handler(req: any, res: any) {
+  if (applyCors(req, res, 'POST, OPTIONS')) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!checkApiToken(req, res)) return;
 
   try {
-    let body = req.body;
-    if (typeof body === 'string') {
-      try { body = JSON.parse(body); } catch {}
-    }
-    body = body || {};
-
+    const parsed = parseBody(generateSchema, readBody(req));
+    if (parsed.ok === false) return sendInvalidRequest(res, parsed.fields);
     const {
       prompt,
       canvasImageBase64,
-      canvasObjects = [],
-      viewport = { width: 1920, height: 1080 },
+      canvasObjects,
+      viewport,
       highResInputImage,
-      history = [],
+      history,
       pageContext,
-      domElements = {},
+      domElements,
       selectedVertexModel,
       selectedGeminiModel,
       intent,
-      forceTools
-    } = body;
+      lessonContext
+    } = parsed.data;
 
-    const rawModel = selectedVertexModel || selectedGeminiModel || process.env.VERTEX_MODEL || 'gemini-3.8-flash';
-    const modelName = (rawModel === 'gemini-3.7-flash' ? 'gemini-3.8-flash' : rawModel).trim();
-
-    const { GoogleAuth } = await import('google-auth-library');
-    const adcRaw = process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
-    const credentials = adcRaw ? JSON.parse(adcRaw.trim()) : undefined;
-
-    const auth = new GoogleAuth({
-      ...(credentials ? { credentials } : {}),
-      scopes: ['https://www.googleapis.com/auth/cloud-platform']
-    });
-
-    const client = await auth.getClient();
-    const token = (await client.getAccessToken()).token;
-
-    const projectId = (process.env.GOOGLE_CLOUD_PROJECT || 'gemma4good-494311').trim();
-    const location = (process.env.GOOGLE_CLOUD_LOCATION || 'global').trim();
+    const modelName = resolveApiModel(selectedVertexModel || selectedGeminiModel);
+    const signal = clientAbortSignal(res);
+    const shared = await loadSharedTools();
 
     const extractImagePayload = (rawUri?: string | null) => {
       if (!rawUri || typeof rawUri !== 'string') return null;
@@ -66,10 +77,10 @@ export default async function handler(req: any, res: any) {
 
     const domContext = domElements && Object.keys(domElements).length > 0
       ? Object.entries(domElements).map(([id, d]: any) => {
-          const cfg = d.config || {};
+          const cfg = (d && d.config) || {};
           let detail = '';
           if (d.componentType === 'MERMAID_DIAGRAM' || d.componentType === 'MARKMAP_MINDMAP') {
-            const code = cfg.code ? ` code="${cfg.code.replace(/\n/g, ' ')}"` : cfg.markdown ? ` markdown="${cfg.markdown.replace(/\n/g, ' ')}"` : '';
+            const code = typeof cfg.code === 'string' && cfg.code ? ` code="${cfg.code.replace(/\n/g, ' ')}"` : typeof cfg.markdown === 'string' && cfg.markdown ? ` markdown="${cfg.markdown.replace(/\n/g, ' ')}"` : '';
             detail = `${code}`;
           }
           const outline = typeof d.outline === 'string' && d.outline.trim()
@@ -79,7 +90,7 @@ export default async function handler(req: any, res: any) {
         }).join('\n')
       : '  (None)';
 
-    const systemInstruction = `You are Trido, an autonomous agentic interactive whiteboard and pedagogical AI.
+    const inlineSystemInstruction = `You are Trido, an autonomous agentic interactive whiteboard and pedagogical AI.
 You have FULL AUTONOMOUS COMPUTER USE capabilities to create, draw, move, and manipulate content on the whiteboard canvas.
 
 PRECISE EDITING: for any change to something already on the board (ubah, ganti, hapus, sisipkan, pindahkan, sambung, lanjutkan, tambah cabang), call edit_component with the component's exact Widget ID and ONE operation per call. Read the structure listed under each widget (block ids b1.., node names, numbered items) and quote names/ids exactly; indexes are 1-based. Never recreate or fully rewrite a component for a partial change. If the target is ambiguous or missing, ask one short clarifying question.
@@ -103,7 +114,7 @@ FULL AUTONOMOUS COMPUTER USE CAPABILITIES:
      * Between explicit coordinates: \`fromX\`, \`fromY\` to \`toX\`, \`toY\`.
      * Line style: \`lineStyle\` ("ARROW_STRAIGHT", "ARROW_CURVED", "LINE").
 4. BUAT BENTUK (Shapes):
-   - Call \`create_shape\` with \`shapeType\` ("RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW", "LINE"), \`x\`, \`y\`, \`width\`, \`height\`, and optional \`fill\` and \`label\`.
+   - Call \`create_shape\` with \`shapeType\` ("RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW", "LINE"), \`x\`, \`y\`, \`width\`, \`height\`, and optional \`fill\` and \`text\`.
 5. KLIK ELEMEN (Click):
    - Call \`click_element\` with \`elementText\` or coordinates to click buttons, interactive quiz options, or select objects.
 6. MIND MAP:
@@ -118,7 +129,17 @@ CRITICAL EXECUTION RULES:
 - Batch multiple actions together in a single turn when appropriate.
 - Respond fluently in the same language as the user's request (Indonesian, English, Arabic, Chinese, French, Russian, Spanish, Japanese, Korean, German, Portuguese, or any global language).`;
 
-    const toolsDeclarations = [
+    const intentInstruction = intent === 'question'
+      ? '\n\nNOTE: User is asking a QUESTION. Prioritize a helpful text answer. Only use tools if visualization would genuinely help.'
+      : intent === 'creation'
+      ? '\n\nNOTE: User wants to CREATE something. Use tools immediately. Explain briefly what you made in your text response.'
+      : '';
+
+    const systemInstruction = (shared
+      ? shared.buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, shared.getCapability(modelName))
+      : inlineSystemInstruction) + intentInstruction;
+
+    const inlineToolsDeclarations = [
       {
         name: "render_mermaid",
         description: "Render an interactive mindmap, flowchart, biological cycle, timeline, or sequence diagram using Mermaid.js syntax. For ALL mindmaps and concept maps, ALWAYS use the 'mindmap' syntax with root((Central Topic)) and indented sub-branches (e.g. 'mindmap\\n  root((Fotosintesis))\\n    Reaksi Terang\\n      Tilakoid\\n    Siklus Calvin'). STRICT SYNTAX RULE: Inside mindmap child nodes, NEVER use parentheses (), brackets [], colons :, or markdown bullets - (write 'Arteri - Pembuluh Nadi' instead of 'Arteri (Pembuluh Nadi)'). Only root((Title)) uses double parentheses.",
@@ -211,27 +232,29 @@ CRITICAL EXECUTION RULES:
             y: { type: "NUMBER", description: "Y coordinate" },
             width: { type: "NUMBER", description: "Width" },
             height: { type: "NUMBER", description: "Height" },
-            color: { type: "STRING", description: "Hex color" },
+            fill: { type: "STRING", description: "Hex fill color (e.g. #1550aa)" },
             strokeColor: { type: "STRING", description: "Hex stroke/border color" },
             strokeWidth: { type: "NUMBER", description: "Stroke width" },
-            label: { type: "STRING", description: "Optional text label" }
+            text: { type: "STRING", description: "Optional text label inside shape" }
           },
-          required: ["shapeType", "x", "y"]
+          required: ["shapeType", "x", "y", "width", "height"]
         }
       },
       {
-        name: "add_text",
-        description: "Place freeform text or formula on the canvas.",
+        name: "add_text_label",
+        description: "Add standalone text on the canvas — titles, captions, annotations, headings.",
         parameters: {
           type: "OBJECT",
           properties: {
-            text: { type: "STRING", description: "Text or formula" },
-            x: { type: "NUMBER", description: "X coordinate" },
-            y: { type: "NUMBER", description: "Y coordinate" },
-            fontSize: { type: "NUMBER", description: "Font size" },
-            color: { type: "STRING", description: "Color" }
+            text: { type: "STRING", description: "Text content to display" },
+            gridPosition: {
+              type: "STRING",
+              enum: ["TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "CENTER_LEFT", "CENTER", "CENTER_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT"],
+              description: "Grid zone on the visible canvas"
+            },
+            size: { type: "STRING", enum: ["TITLE", "SUBTITLE", "BODY", "CAPTION"], description: "Font size preset" }
           },
-          required: ["text", "x", "y"]
+          required: ["text", "gridPosition"]
         }
       },
       {
@@ -415,6 +438,8 @@ CRITICAL EXECUTION RULES:
       }
     ];
 
+    const toolsDeclarations = shared ? shared.tools : inlineToolsDeclarations;
+
     const contents = [
       ...history.map((h: any) => ({
         role: h.role === 'model' ? 'model' : 'user',
@@ -430,41 +455,26 @@ CRITICAL EXECUTION RULES:
       }
     ];
 
-    const host = location === 'global' ? 'aiplatform.googleapis.com' : `${location}-aiplatform.googleapis.com`;
-    const url = `https://${host}/v1/projects/${projectId}/locations/${location}/publishers/google/models/${modelName}:generateContent`;
-
-    const vertexRes = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
+    const data = await callVertex(modelName, {
+      contents,
+      systemInstruction: {
+        role: 'system',
+        parts: [{ text: systemInstruction }]
       },
-      body: JSON.stringify({
-        contents,
-        systemInstruction: {
-          role: 'system',
-          parts: [{ text: systemInstruction }]
-        },
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 8192,
-          thinkingConfig: {
-            thinkingBudget: 0
-          }
-        },
-        tools: [{ functionDeclarations: toolsDeclarations }],
-        toolConfig: {
-          functionCallingConfig: {
-            mode: 'AUTO'
-          }
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 8192,
+        thinkingConfig: {
+          thinkingBudget: 0
         }
-      })
-    });
-
-    const data = await vertexRes.json();
-    if (!vertexRes.ok) {
-      throw new Error(data.error?.message || vertexRes.statusText);
-    }
+      },
+      tools: [{ functionDeclarations: toolsDeclarations }],
+      toolConfig: {
+        functionCallingConfig: {
+          mode: 'AUTO'
+        }
+      }
+    }, signal);
 
     const candidate = data.candidates?.[0];
     const parts = candidate?.content?.parts || [];
@@ -484,18 +494,22 @@ CRITICAL EXECUTION RULES:
       }
     }
 
+    // Same validation / mermaid sanitisation as the Express server when the shared module is available.
+    let validationErrors: string[] = [];
+    if (shared) {
+      const validation = shared.validateFunctionCalls(functionCalls, canvasObjects, domElements);
+      validationErrors = validation.errors;
+      if (!validation.isValid) functionCalls = validation.fixedCalls;
+    }
+
+    if (signal.aborted) return;
     return res.status(200).json({
       functionCalls,
       textResponse,
       thought: "",
-      validationErrors: []
+      validationErrors
     });
   } catch (err: any) {
-    const status = err.status || 500;
-    return res.status(status).json({
-      error: status === 500 ? 'Layanan AI mengalami kendala.' : (err.message || 'Layanan AI mengalami kendala.'),
-      code: status === 401 ? 'invalid_key' : status === 429 ? 'rate_limited' : 'server_error',
-      retryable: status >= 500 || status === 429
-    });
+    return sendHandlerError(res, 'api/ai/generate', err);
   }
 }

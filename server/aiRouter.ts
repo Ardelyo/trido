@@ -1,6 +1,6 @@
 import { Router } from "express";
 import express from "express";
-import type { Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import {
   generateAgentActionsGemini,
   generateToolContentGemini,
@@ -8,8 +8,7 @@ import {
 } from "./geminiAdapter";
 import {
   generateAgentActionsOllama,
-  generateToolContentOllama,
-  transcribeAudioOllama
+  generateToolContentOllama
 } from "./ollamaAdapter";
 import {
   generateAgentActionsVertex,
@@ -24,26 +23,89 @@ import { CONFIG } from "../constants";
 import { AiPreference } from "../types";
 import { createLogger } from "../utils/logger";
 import { telemetryService } from "./telemetryService";
+import { createRateLimiter } from "./rateLimit";
+import { requireApiToken, requireLoopbackUnlessToken } from "./apiAuth";
+import { classifyAiError, normalizeStatus } from "./aiErrors";
+import { combineSignals } from "./abortUtil";
+import { TtlLruCache, hashKey } from "./lruCache";
+import { isValidOllamaModelId, sanitizeModelId, sanitizeOllamaModelId } from "./modelAllowlist";
+import { buildOllamaHeaders, resolveOllamaUrl } from "./ollamaUrl";
+import { isVertexConfigured, resolveVertexModel } from "./vertexConfig";
+import {
+  generateSchema,
+  parseAudioDataUrl,
+  parseBody,
+  statusSchema,
+  toolContentSchema,
+  transcribeSchema
+} from "./requestSchemas";
 
 export const aiRouter = Router();
 const logger = createLogger('ai-router');
 
-aiRouter.use(express.json({ limit: CONFIG.ai.request.bodyLimit }));
+// ── Guards that must run BEFORE body parsing (cheap rejects) ─────────────────
+// Limits are per client IP, sliding window (see server/rateLimit.ts).
+const limiters = {
+  generate: createRateLimiter({ windowMs: 60_000, max: 30 }),
+  toolContent: createRateLimiter({ windowMs: 60_000, max: 30 }),
+  transcribe: createRateLimiter({ windowMs: 60_000, max: 10 }),
+  pullModel: createRateLimiter({ windowMs: 60_000, max: 3 }),
+  status: createRateLimiter({ windowMs: 60_000, max: 60 }),
+  whisperStatus: createRateLimiter({ windowMs: 60_000, max: 60 })
+};
+
+aiRouter.post('/generate', limiters.generate, requireApiToken);
+aiRouter.post('/tool-content', limiters.toolContent, requireApiToken);
+aiRouter.post('/transcribe', limiters.transcribe, requireApiToken);
+aiRouter.post('/pull-model', limiters.pullModel, requireLoopbackUnlessToken);
+aiRouter.get('/status', limiters.status);
+aiRouter.post('/status', limiters.status);
+aiRouter.get('/whisper-status', limiters.whisperStatus);
+// Telemetry exposes prompts and cost data: token-protected when TRIDO_API_TOKEN is set.
+aiRouter.use('/telemetry', requireApiToken);
+// Changing the webhook/sheet target is a write capability: loopback-only unless a token is configured.
+aiRouter.post('/telemetry/config', requireLoopbackUnlessToken);
+
+// ── Body limits: small by default, larger only for media-carrying routes ────
+const MEDIA_LIMIT_CAP_BYTES = 25 * 1024 * 1024;
+
+const parseSizeToBytes = (limit: string | number): number => {
+  if (typeof limit === 'number') return limit;
+  const m = String(limit).trim().match(/^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?$/i);
+  if (!m) return NaN;
+  const unit = (m[2] || 'b').toLowerCase();
+  const mult = unit === 'gb' ? 1024 ** 3 : unit === 'mb' ? 1024 ** 2 : unit === 'kb' ? 1024 : 1;
+  return Math.floor(Number(m[1]) * mult);
+};
+
+const configuredMediaLimit = parseSizeToBytes(CONFIG.ai.request.bodyLimit);
+const mediaLimitBytes = Number.isFinite(configuredMediaLimit) && configuredMediaLimit > 0
+  ? Math.min(configuredMediaLimit, MEDIA_LIMIT_CAP_BYTES)
+  : MEDIA_LIMIT_CAP_BYTES;
+
+const jsonDefault = express.json({ limit: CONFIG.ai.request.defaultBodyLimit });
+const jsonMedia = express.json({ limit: mediaLimitBytes });
+
+aiRouter.use((req: Request, res: Response, next: NextFunction) => {
+  const isMediaRoute = req.method === 'POST' && (req.path === '/generate' || req.path === '/transcribe');
+  return (isMediaRoute ? jsonMedia : jsonDefault)(req, res, next);
+});
 
 type AiMode = 'gemini' | 'ollama' | 'vertex';
-type AiErrorCode = 'invalid_key' | 'no_internet' | 'rate_limited' | 'model_not_found' | 'local_unavailable' | 'server_error';
+type ChatHistory = { role: 'user' | 'model'; text: string }[];
 
 const isAiPreference = (value: unknown): value is AiPreference => (
   value === 'auto' || value === 'gemini' || value === 'ollama' || value === 'vertex'
 );
 
+const isDebugErrors = () => process.env.TRIDO_DEBUG_ERRORS === '1';
+
 const getConfiguredMode = (): AiPreference => {
   const AI_MODE = isAiPreference(process.env.AI_MODE) ? process.env.AI_MODE : 'auto';
   const GEMINI_KEY = process.env.GEMINI_API_KEY || process.env.API_KEY;
-  const VERTEX_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || process.env.VERTEX_PROJECT_ID || CONFIG.ai.vertex.projectId;
 
   if (AI_MODE === 'gemini' && !GEMINI_KEY) return 'auto';
-  if (AI_MODE === 'vertex' && !VERTEX_PROJECT) return 'auto';
+  if (AI_MODE === 'vertex' && !isVertexConfigured()) return 'auto';
   return AI_MODE;
 };
 
@@ -52,40 +114,32 @@ const getRuntimePreference = (preference?: unknown): AiPreference => (
 );
 
 const getPreferredAutoMode = (): AiMode => {
-  if (process.env.GOOGLE_CLOUD_PROJECT || process.env.VERTEX_PROJECT_ID || CONFIG.ai.vertex.projectId) return 'vertex';
+  if (isVertexConfigured()) return 'vertex';
   return process.env.GEMINI_API_KEY || process.env.API_KEY ? 'gemini' : 'ollama';
 };
 
-const getOllamaUrl = () => process.env.OLLAMA_BASE_URL || process.env.OLLAMA_URL || CONFIG.ai.ollama.defaultBaseUrl;
-const getOllamaModel = () => process.env.OLLAMA_MODEL || CONFIG.ai.ollama.model;
-const getGeminiModel = () => process.env.GEMINI_MODEL || CONFIG.ai.gemini.model;
+const getOllamaModel = () => sanitizeOllamaModelId(process.env.OLLAMA_MODEL, CONFIG.ai.ollama.model);
+const getGeminiModel = () => sanitizeModelId(process.env.GEMINI_MODEL, CONFIG.ai.gemini.model);
 
-const sanitizeOllamaUrl = (customUrl?: unknown): string => {
-  const fallback = getOllamaUrl().replace(/\/$/, "");
-  if (!customUrl || typeof customUrl !== "string") return fallback;
-  try {
-    const parsed = new URL(customUrl.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return fallback;
-    const allowedHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-    try {
-      const envHost = new URL(fallback).hostname;
-      if (envHost) allowedHosts.add(envHost.toLowerCase());
-    } catch {}
-    if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
-      logger.warn(`Blocked non-local Ollama URL override: ${parsed.hostname}`);
-      return fallback;
-    }
-    return parsed.origin;
-  } catch {
-    return fallback;
-  }
+const sendInvalidRequest = (res: Response, fields: string[]) =>
+  res.status(400).json({ error: 'invalid_request', code: 'invalid_request', retryable: false, fields });
+
+/** Aborts when the client goes away before we finished answering (L6). */
+const clientAbortSignal = (res: Response): AbortSignal => {
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+  return controller.signal;
 };
 
-// ── Status probe cache (TTL: 15s) ────────────────────────────────────────────
+// ── Status probe cache (TTL: 15s, max 100 entries, LRU) ──────────────────────
 // Prevents triple-probe (Gemini + Ollama + Vertex) on every /generate request.
+// Keys are sha256 digests: raw API keys / URLs are never retained.
 const STATUS_CACHE_TTL_MS = 15_000;
+const STATUS_CACHE_MAX_ENTRIES = 100;
 type CachedStatus = Awaited<ReturnType<typeof _getAvailableMode>>;
-const statusCache = new Map<string, { ts: number; value: CachedStatus }>();
+const statusCache = new TtlLruCache<CachedStatus>(STATUS_CACHE_MAX_ENTRIES, STATUS_CACHE_TTL_MS);
 
 const probeGemini = async (customKey?: string) => {
   const key = customKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
@@ -96,30 +150,29 @@ const probeGemini = async (customKey?: string) => {
 };
 
 const probeVertex = async () => {
-  const project = process.env.GOOGLE_CLOUD_PROJECT || process.env.VERTEX_PROJECT_ID || CONFIG.ai.vertex.projectId;
-  if (!project) {
+  if (!isVertexConfigured()) {
     return { online: false, reason: 'missing_project' };
   }
   return { online: true, reason: 'configured' };
 };
 
 const probeOllama = async (customUrl?: string, customModel?: string) => {
-  const url = sanitizeOllamaUrl(customUrl);
+  const url = resolveOllamaUrl(customUrl);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), CONFIG.ai.ollama.probeTimeoutMs);
-    const response = await fetch(`${url}/api/tags`, { signal: controller.signal });
-    clearTimeout(timeout);
+    const response = await fetch(`${url}/api/tags`, {
+      signal: AbortSignal.timeout(CONFIG.ai.ollama.probeTimeoutMs),
+      headers: buildOllamaHeaders(url)
+    });
 
     if (!response.ok) return { online: false, reason: `http_${response.status}`, models: [] };
 
-    const data = await response.json();
-    const models = (data.models || []).map((m: any) => m.name);
-    const configuredModel = customModel || getOllamaModel();
-    
+    const data: any = await response.json();
+    const models: string[] = (data.models || []).map((m: any) => m.name);
+    const configuredModel = sanitizeOllamaModelId(customModel, getOllamaModel());
+
     // Check configured model, prioritized by Trido fine-tuned models first (trido-model:latest, trido-gemma:2b), then base models
     const candidateModels = [configuredModel, 'trido-model:latest', 'trido-gemma:2b', 'ornith-1.5:9b', 'qwen3.5-aggressive:9b', 'gemma4:e2b', 'gemma4:latest', 'gemma2:2b'];
-    let activeModel = candidateModels.find(candidate => 
+    let activeModel = candidateModels.find(candidate =>
       models.includes(candidate) || models.some((m: string) => m.startsWith(candidate + ':'))
     );
     if (!activeModel && models.length > 0) {
@@ -135,7 +188,7 @@ const probeOllama = async (customUrl?: string, customModel?: string) => {
       activeModel: activeModel || configuredModel
     };
   } catch (e: any) {
-    return { online: false, reason: e?.name === 'AbortError' ? 'timeout' : 'local_unavailable', models: [] };
+    return { online: false, reason: (e?.name === 'AbortError' || e?.name === 'TimeoutError') ? 'timeout' : 'local_unavailable', models: [] };
   }
 };
 
@@ -164,15 +217,15 @@ const _getAvailableMode = async (
   const vertexInfo = { online: vertex.online, reason: vertex.reason };
 
   const preferredMode = configuredMode === 'auto' ? getPreferredAutoMode() : configuredMode;
+  const vertexModel = resolveVertexModel();
 
   if (preferredMode === 'vertex' && vertex.online) {
-    return { mode: 'vertex', model: CONFIG.ai.vertex.model, online: true, reason: 'ok', geminiStatus: geminiInfo, ollamaStatus: ollamaInfo, vertexStatus: vertexInfo, envGeminiModel: process.env.GEMINI_MODEL || null };
+    return { mode: 'vertex', model: vertexModel, online: true, reason: 'ok', geminiStatus: geminiInfo, ollamaStatus: ollamaInfo, vertexStatus: vertexInfo, envGeminiModel: process.env.GEMINI_MODEL || null };
   }
 
   if (vertex.online) {
-    return { mode: 'vertex', model: CONFIG.ai.vertex.model, online: true, reason: 'ok', geminiStatus: geminiInfo, ollamaStatus: ollamaInfo, vertexStatus: vertexInfo, envGeminiModel: process.env.GEMINI_MODEL || null };
+    return { mode: 'vertex', model: vertexModel, online: true, reason: 'ok', geminiStatus: geminiInfo, ollamaStatus: ollamaInfo, vertexStatus: vertexInfo, envGeminiModel: process.env.GEMINI_MODEL || null };
   }
-
   if (preferredMode === 'gemini') {
     const key = customGeminiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
     if (gemini.online || key) {
@@ -205,126 +258,135 @@ const getAvailableMode = async (
   customOllamaUrl?: string,
   customOllamaModel?: string
 ): Promise<CachedStatus> => {
-  const cacheKey = `${customGeminiKey || ''}|${customOllamaUrl || ''}|${customOllamaModel || ''}`;
+  const cacheKey = hashKey(customGeminiKey || '', customOllamaUrl || '', customOllamaModel || '');
   const cached = statusCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < STATUS_CACHE_TTL_MS) {
-    return cached.value;
-  }
+  if (cached) return cached;
   const value = await _getAvailableMode(customGeminiKey, customOllamaUrl, customOllamaModel);
-  statusCache.set(cacheKey, { ts: Date.now(), value });
+  statusCache.set(cacheKey, value);
   return value;
 };
 
+// Only one model pull at a time: it can download many GB.
+let activePulls = 0;
+const PULL_TIMEOUT_MS = 60 * 60 * 1000;
+
 aiRouter.post("/pull-model", async (req, res) => {
-  const url = sanitizeOllamaUrl(req.body?.ollamaUrl || req.body?.ollamaBaseUrl);
-  const rawTargetModel = req.body?.model || req.body?.name || getOllamaModel();
-  if (typeof rawTargetModel !== "string" || !/^[a-zA-Z0-9._:/-]{1,128}$/.test(rawTargetModel.trim())) {
+  const body = (req.body && typeof req.body === 'object') ? req.body as Record<string, unknown> : {};
+  const url = resolveOllamaUrl(body.ollamaUrl || body.ollamaBaseUrl);
+  const rawTargetModel = body.model || body.name || getOllamaModel();
+  if (typeof rawTargetModel !== "string" || !isValidOllamaModelId(rawTargetModel.trim())) {
     return res.status(400).json({ success: false, error: "Nama model tidak valid." });
   }
   const targetModel = rawTargetModel.trim();
-  const wantsStream = req.body?.stream !== false;
+  const wantsStream = body.stream !== false;
 
-  if (wantsStream) {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders?.();
+  if (activePulls >= 1) {
+    return res.status(429).json({ success: false, error: "Pengunduhan model lain sedang berjalan.", code: "rate_limited", retryable: true });
+  }
+  activePulls++;
 
-    try {
-      const response = await fetch(`${url}/api/pull`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: targetModel, stream: true })
-      });
+  // Abort the upstream pull when the client goes away or the hard timeout hits.
+  const closeController = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) closeController.abort();
+  });
+  const signal = combineSignals(PULL_TIMEOUT_MS, closeController.signal);
+  const headers = buildOllamaHeaders(url);
+  const safeError = (e: any) => (isDebugErrors() && e?.message ? String(e.message) : 'Koneksi ke Ollama gagal');
 
-      if (!response.ok || !response.body) {
-        res.write(`data: ${JSON.stringify({ error: `Gagal menarik model (${response.status}): ${response.statusText}` })}\n\n`);
-        res.end();
-        return;
-      }
+  try {
+    if (wantsStream) {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+      try {
+        const response = await fetch(`${url}/api/pull`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ name: targetModel, stream: true }),
+          signal
+        });
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const parsed = JSON.parse(line);
-            const percent = parsed.total && parsed.completed ? Math.round((parsed.completed / parsed.total) * 100) : null;
-            res.write(`data: ${JSON.stringify({ ...parsed, percent, model: targetModel })}\n\n`);
-          } catch {}
+        if (!response.ok || !response.body) {
+          res.write(`data: ${JSON.stringify({ error: `Gagal menarik model (${response.status}): ${response.statusText}` })}\n\n`);
+          res.end();
+          return;
         }
-      }
 
-      res.write(`data: ${JSON.stringify({ status: 'success', completed: true, model: targetModel })}\n\n`);
-      res.end();
-    } catch (e: any) {
-      res.write(`data: ${JSON.stringify({ error: e.message || 'Koneksi ke Ollama gagal' })}\n\n`);
-      res.end();
-    }
-  } else {
-    try {
-      const response = await fetch(`${url}/api/pull`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: targetModel, stream: false })
-      });
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
 
-      if (response.ok) {
-        res.json({ success: true, message: `Model ${targetModel} sedang diunduh atau sudah ada.` });
-      } else {
-        res.status(response.status).json({ success: false, error: `Gagal menarik model: ${response.statusText}` });
+        while (true) {
+          if (signal.aborted || res.destroyed) break;
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const parsed = JSON.parse(line);
+              const percent = parsed.total && parsed.completed ? Math.round((parsed.completed / parsed.total) * 100) : null;
+              res.write(`data: ${JSON.stringify({ ...parsed, percent, model: targetModel })}\n\n`);
+            } catch {}
+          }
+        }
+
+        if (!signal.aborted && !res.destroyed) {
+          res.write(`data: ${JSON.stringify({ status: 'success', completed: true, model: targetModel })}\n\n`);
+        }
+        res.end();
+      } catch (e: any) {
+        if (!res.destroyed && !res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ error: safeError(e) })}\n\n`);
+          res.end();
+        }
+      } finally {
+        // Stop reading the upstream body (frees the connection and halts the download relay).
+        if (reader) await reader.cancel().catch(() => {});
       }
-    } catch (e: any) {
-      res.status(500).json({ success: false, error: e.message });
+    } else {
+      try {
+        const response = await fetch(`${url}/api/pull`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ name: targetModel, stream: false }),
+          signal
+        });
+
+        if (response.ok) {
+          res.json({ success: true, message: `Model ${targetModel} sedang diunduh atau sudah ada.` });
+        } else {
+          res.status(response.status).json({ success: false, error: `Gagal menarik model: ${response.statusText}` });
+        }
+      } catch (e: any) {
+        if (!res.headersSent) res.status(500).json({ success: false, error: safeError(e) });
+      }
     }
+  } finally {
+    activePulls = Math.max(0, activePulls - 1);
   }
 });
 
-const classifyAiError = (error: any): { code: AiErrorCode; status: number; message: string; retryable: boolean } => {
-  const raw = String(error?.message || error || '').toLowerCase();
-  const status = Number(error?.status || error?.cause?.status || 500);
-
-  if (status === 401 || status === 403 || raw.includes('api key') || raw.includes('permission denied')) {
-    return { code: 'invalid_key', status: 401, retryable: false, message: 'Kunci API Gemini tidak valid atau tidak memiliki izin.' };
-  }
-  if (status === 404 || raw.includes('not found') || raw.includes('model')) {
-    return { code: 'model_not_found', status: 404, retryable: false, message: 'Model AI yang dikonfigurasi tidak ditemukan.' };
-  }
-  if (raw.includes('spending cap') || raw.includes('spend cap') || raw.includes('resource_exhausted')) {
-    return { 
-      code: 'rate_limited', 
-      status: 429, 
-      retryable: false, 
-      message: 'Batas anggaran bulanan (spending cap) untuk kunci API Gemini Anda di Google AI Studio telah terlampaui. Silakan gunakan penyedia AI lain (seperti Vertex AI atau Ollama lokal) di menu Pengaturan, atau perbarui kunci API Anda.' 
-    };
-  }
-  if (status === 429 || raw.includes('quota') || raw.includes('rate')) {
-    return { code: 'rate_limited', status: 429, retryable: true, message: 'Kuota atau batas permintaan AI sedang tercapai. Coba lagi sebentar.' };
-  }
-  if (raw.includes('fetch failed') || raw.includes('network') || raw.includes('timeout') || raw.includes('econnrefused')) {
-    return { code: raw.includes('localhost') || raw.includes('11434') ? 'local_unavailable' : 'no_internet', status: 503, retryable: true, message: raw.includes('localhost') || raw.includes('11434') ? 'Ollama lokal belum dapat dihubungi.' : 'Koneksi internet ke layanan AI sedang bermasalah.' };
-  }
-
-  return { code: 'server_error', status, retryable: false, message: 'Layanan AI mengalami kesalahan tak terduga.' };
-};
-
 const sendAiError = (res: Response, error: unknown) => {
+  if (res.headersSent) return;
   const classified = classifyAiError(error);
+  if (classified.retryable && (classified.status === 429 || classified.status === 503)) {
+    res.setHeader('Retry-After', '10');
+  }
   res.status(classified.status).json({
     error: classified.message,
     code: classified.code,
     retryable: classified.retryable,
-    detail: process.env.NODE_ENV === 'production' ? undefined : error instanceof Error ? error.message : String(error)
+    // Raw upstream detail only with an explicit opt-in flag (never keyed on NODE_ENV).
+    detail: isDebugErrors() ? (error instanceof Error ? error.message : String(error)) : undefined
   });
 };
 
@@ -358,30 +420,33 @@ const getCandidateModes = (
   return candidateModes;
 };
 
-aiRouter.get("/status", async (req, res) => {
+aiRouter.get("/status", async (_req, res) => {
   res.json(await getAvailableMode());
 });
 
 aiRouter.post("/status", async (req, res) => {
-  const { aiPreference, geminiApiKey, ollamaBaseUrl, selectedOllamaModel, selectedVertexModel, selectedGeminiModel } = req.body;
-  const status = await getAvailableMode(geminiApiKey, ollamaBaseUrl, selectedOllamaModel);
+  const parsed = parseBody(statusSchema, req.body);
+  if (parsed.ok === false) return sendInvalidRequest(res, parsed.fields);
+  const { aiPreference, geminiApiKey, ollamaBaseUrl, selectedOllamaModel, selectedVertexModel, selectedGeminiModel } = parsed.data;
+  // Clone: the cached object must never be mutated per request.
+  const status = { ...(await getAvailableMode(geminiApiKey, ollamaBaseUrl, selectedOllamaModel)) };
 
   // Strictly honor explicit user preference if the preferred backend is available
   if (aiPreference === 'ollama' && status.ollamaStatus?.online) {
     status.mode = 'ollama';
-    status.model = selectedOllamaModel || status.ollamaStatus?.activeModel || 'trido-model:latest';
+    status.model = sanitizeOllamaModelId(selectedOllamaModel || status.ollamaStatus?.activeModel, 'trido-model:latest');
     status.online = true;
     status.reason = 'ok';
   } else if (aiPreference === 'vertex' && status.vertexStatus?.online) {
     status.mode = 'vertex';
-    status.model = selectedVertexModel || status.model;
+    status.model = sanitizeModelId(selectedVertexModel, status.model);
   } else if (aiPreference === 'gemini' && (status.geminiStatus?.online || geminiApiKey)) {
     status.mode = 'gemini';
-    status.model = selectedGeminiModel || status.model;
+    status.model = sanitizeModelId(selectedGeminiModel, status.model);
   } else if (selectedVertexModel && status.mode === 'vertex') {
-    status.model = selectedVertexModel;
+    status.model = sanitizeModelId(selectedVertexModel, status.model);
   } else if (selectedGeminiModel && status.mode === 'gemini') {
-    status.model = selectedGeminiModel;
+    status.model = sanitizeModelId(selectedGeminiModel, status.model);
   }
   res.json(status);
 });
@@ -399,8 +464,15 @@ aiRouter.get("/whisper-status", async (_req, res) => {
 
 aiRouter.post("/generate", async (req, res) => {
   const startTime = Date.now();
-  const { prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements, aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel, intent, forceTools, lessonContext, sessionId } = req.body;
+  const parsedBody = parseBody(generateSchema, req.body);
+  if (parsedBody.ok === false) return sendInvalidRequest(res, parsedBody.fields);
+  const {
+    prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements,
+    aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel,
+    intent, forceTools, lessonContext, sessionId
+  } = parsedBody.data;
   const activeSessionId = sessionId || (req.headers['x-session-id'] as string) || 'session_default';
+  const signal = clientAbortSignal(res);
   let activeMode: 'vertex' | 'gemini' | 'ollama' | 'unknown' = 'unknown';
   let activeModel = 'unknown';
 
@@ -447,39 +519,47 @@ aiRouter.post("/generate", async (req, res) => {
     let result: any;
     let lastError: any = null;
     let success = false;
+    let clientGone = false;
 
     for (const mode of candidateModes) {
+      if (clientGone) break;
       let modeSuccess = false;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           logger.info(`Attempting /generate with mode: ${mode}${attempt > 0 ? ' (retry)' : ''}`);
           activeMode = mode;
           if (mode === 'vertex') {
-            activeModel = selectedVertexModel || CONFIG.ai.vertex.model;
+            activeModel = resolveVertexModel(selectedVertexModel);
             result = await generateAgentActionsVertex(
-              prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements, intent, forceTools, lessonContext, selectedVertexModel
+              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, intent, forceTools, lessonContext, activeModel, signal
             );
           } else if (mode === 'gemini') {
-            activeModel = selectedGeminiModel || getGeminiModel();
+            activeModel = sanitizeModelId(selectedGeminiModel, getGeminiModel());
             result = await generateAgentActionsGemini(
-              prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements, geminiApiKey, intent, forceTools, lessonContext, selectedGeminiModel
+              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, geminiApiKey, intent, forceTools, lessonContext, activeModel, signal
             );
           } else if (mode === 'ollama') {
-            activeModel = selectedOllamaModel || status.ollamaStatus?.activeModel || getOllamaModel();
+            activeModel = sanitizeOllamaModelId(selectedOllamaModel || status.ollamaStatus?.activeModel, getOllamaModel());
             result = await generateAgentActionsOllama(
-              prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements, ollamaBaseUrl, intent, forceTools, lessonContext, activeModel
+              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, ollamaBaseUrl, intent, forceTools, lessonContext, activeModel, signal
             );
           }
           modeSuccess = true;
           break;
         } catch (err: any) {
-          const is500 = err?.status === 500 || err?.message?.includes('"code":500');
+          if (signal.aborted) {
+            // Client disconnected: stop burning provider quota on other modes/retries.
+            clientGone = true;
+            lastError = err;
+            break;
+          }
+          const is500 = normalizeStatus(err) === 500 || err?.message?.includes('"code":500');
           if (attempt === 0 && is500) {
             logger.warn(`[Retry] 500 from ${mode}, retrying in 1.2s...`);
             await new Promise(r => setTimeout(r, 1200));
             continue;
           }
-          logger.warn(`Generate failed with mode: ${mode}. Error: ${JSON.stringify({ error: err.message || err })}`);
+          logger.warn(`Generate failed with mode: ${mode}. Error: ${JSON.stringify({ error: err?.message || String(err) })}`);
           lastError = err;
           break;
         }
@@ -487,9 +567,10 @@ aiRouter.post("/generate", async (req, res) => {
       if (modeSuccess) { success = true; break; }
     }
 
+    if (clientGone) return;
+
     if (!success) {
-      const errDetail = lastError?.message ? ` (${lastError.message})` : '';
-      throw lastError || new Error(`Semua penyedia AI yang dikonfigurasi gagal memproses permintaan.${errDetail}`);
+      throw lastError || new Error('Semua penyedia AI yang dikonfigurasi gagal memproses permintaan.');
     }
 
     const duration = Date.now() - startTime;
@@ -539,18 +620,21 @@ aiRouter.post("/generate", async (req, res) => {
       prompt: prompt || '',
       latencyMs: duration,
       status: 'error',
-      errorCode: error?.code || 'server_error',
+      errorCode: classifyAiError(error).code,
       errorMessage: error?.message || String(error)
     });
-    logger.error("Generate error", error);
+    logger.error("Generate error", { name: error?.name, status: normalizeStatus(error) });
     sendAiError(res, error);
   }
 });
 
 aiRouter.post("/tool-content", async (req, res) => {
   const startTime = Date.now();
-  const { toolId, prompt, aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel, sessionId } = req.body;
+  const parsedBody = parseBody(toolContentSchema, req.body);
+  if (parsedBody.ok === false) return sendInvalidRequest(res, parsedBody.fields);
+  const { toolId, prompt, aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel, sessionId } = parsedBody.data;
   const activeSessionId = sessionId || (req.headers['x-session-id'] as string) || 'session_default';
+  const signal = clientAbortSignal(res);
   let activeMode: 'vertex' | 'gemini' | 'ollama' | 'unknown' = 'unknown';
   let activeModel = 'unknown';
 
@@ -563,7 +647,7 @@ aiRouter.post("/tool-content", async (req, res) => {
     if (candidateModes.length === 0 || status.mode === 'unavailable') {
       telemetryService.recordEvent({
         sessionId: activeSessionId,
-        endpoint: `/api/ai/tool-content?tool=${toolId || ''}`,
+        endpoint: `/api/ai/tool-content?tool=${toolId}`,
         provider: 'unknown',
         model: 'unavailable',
         prompt: prompt || '',
@@ -584,20 +668,21 @@ aiRouter.post("/tool-content", async (req, res) => {
         logger.info(`Attempting /tool-content with mode: ${mode}`);
         activeMode = mode;
         if (mode === 'vertex') {
-          activeModel = selectedVertexModel || CONFIG.ai.vertex.model;
-          result = await generateToolContentVertex(toolId, prompt, selectedVertexModel);
+          activeModel = resolveVertexModel(selectedVertexModel);
+          result = await generateToolContentVertex(toolId, prompt, activeModel, signal);
         } else if (mode === 'gemini') {
-          activeModel = selectedGeminiModel || getGeminiModel();
-          result = await generateToolContentGemini(toolId, prompt, geminiApiKey, selectedGeminiModel);
+          activeModel = sanitizeModelId(selectedGeminiModel, getGeminiModel());
+          result = await generateToolContentGemini(toolId, prompt, geminiApiKey, activeModel, signal);
         } else if (mode === 'ollama') {
-          activeModel = selectedOllamaModel || status.ollamaStatus?.activeModel || getOllamaModel();
-          result = await generateToolContentOllama(toolId, prompt, ollamaBaseUrl, activeModel);
+          activeModel = sanitizeOllamaModelId(selectedOllamaModel || status.ollamaStatus?.activeModel, getOllamaModel());
+          result = await generateToolContentOllama(toolId, prompt, ollamaBaseUrl, activeModel, signal);
         }
         success = true;
         break;
       } catch (err: any) {
-        logger.warn(`Tool-content failed with mode: ${mode}. Error: ${err.message || err}`);
+        logger.warn(`Tool-content failed with mode: ${mode}. Error: ${err?.message || String(err)}`);
         lastError = err;
+        if (signal.aborted) return;
       }
     }
 
@@ -611,7 +696,7 @@ aiRouter.post("/tool-content", async (req, res) => {
 
     const teleRecord = telemetryService.recordEvent({
       sessionId: activeSessionId,
-      endpoint: `/api/ai/tool-content?tool=${toolId || ''}`,
+      endpoint: `/api/ai/tool-content?tool=${toolId}`,
       provider: activeMode,
       model: activeModel,
       prompt: `[Tool: ${toolId}] ${prompt}`,
@@ -638,30 +723,34 @@ aiRouter.post("/tool-content", async (req, res) => {
     const duration = Date.now() - startTime;
     telemetryService.recordEvent({
       sessionId: activeSessionId,
-      endpoint: `/api/ai/tool-content?tool=${toolId || ''}`,
+      endpoint: `/api/ai/tool-content?tool=${toolId}`,
       provider: activeMode,
       model: activeModel,
       prompt: prompt || '',
       latencyMs: duration,
       status: 'error',
-      errorCode: error?.code || 'server_error',
+      errorCode: classifyAiError(error).code,
       errorMessage: error?.message || String(error)
     });
-    logger.error("Tool content error", error);
+    logger.error("Tool content error", { name: error?.name, status: normalizeStatus(error) });
     sendAiError(res, error);
   }
 });
 
 aiRouter.post("/transcribe", async (req, res) => {
   const startTime = Date.now();
-  const { base64Audio, aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel, sessionId } = req.body || {};
-  if (!base64Audio || typeof base64Audio !== 'string') {
-    return res.status(400).json({ error: 'No audio provided' });
+  const parsedBody = parseBody(transcribeSchema, req.body);
+  if (parsedBody.ok === false) {
+    // Keep the historic `error` text for a missing audio payload.
+    if (parsedBody.fields.includes('base64Audio')) {
+      return res.status(400).json({ error: 'No audio provided', code: 'invalid_request', retryable: false, fields: parsedBody.fields });
+    }
+    return sendInvalidRequest(res, parsedBody.fields);
   }
-  const mimeMatch = base64Audio.match(/^data:(audio\/[a-zA-Z0-9+.-]+);base64,/);
-  const audioMimeType = mimeMatch ? mimeMatch[1] : 'audio/webm';
-  const cleanAudio = base64Audio.replace(/^data:audio\/[a-zA-Z0-9+.-]+;base64,/, '');
+  const { base64Audio, language, aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel, sessionId } = parsedBody.data;
+  const { mimeType: audioMimeType, data: cleanAudio } = parseAudioDataUrl(base64Audio);
   const activeSessionId = sessionId || (req.headers['x-session-id'] as string) || 'session_default';
+  const signal = clientAbortSignal(res);
   let activeMode: 'vertex' | 'gemini' | 'ollama' | 'unknown' = 'unknown';
   let activeModel = 'unknown';
 
@@ -684,23 +773,23 @@ aiRouter.post("/transcribe", async (req, res) => {
         logger.info(`Attempting /transcribe with mode: ${mode}`);
         activeMode = mode;
         if (mode === 'vertex') {
-          activeModel = selectedVertexModel || CONFIG.ai.vertex.model;
-          text = await transcribeAudioVertex(cleanAudio, audioMimeType, selectedVertexModel);
+          activeModel = resolveVertexModel(selectedVertexModel);
+          text = await transcribeAudioVertex(cleanAudio, audioMimeType, activeModel, signal);
         } else if (mode === 'gemini') {
-          activeModel = selectedGeminiModel || getGeminiModel();
-          text = await transcribeAudioGemini(cleanAudio, geminiApiKey, selectedGeminiModel);
+          activeModel = sanitizeModelId(selectedGeminiModel, getGeminiModel());
+          text = await transcribeAudioGemini(cleanAudio, geminiApiKey, activeModel, audioMimeType, signal);
         } else if (mode === 'ollama') {
-          activeModel = selectedOllamaModel || status.ollamaStatus?.activeModel || getOllamaModel();
-          logger.info(`[Router] Attempting offline Faster-Whisper transcription for language: ${req.body.language || 'auto'}...`);
-          text = await transcribeAudioWhisper(base64Audio, req.body.language || 'auto');
-          success = true;
-          break;
+          activeModel = sanitizeOllamaModelId(selectedOllamaModel || status.ollamaStatus?.activeModel, getOllamaModel());
+          logger.info(`[Router] Attempting offline Faster-Whisper transcription for language: ${language}...`);
+          // Throws on failure (python missing, engine error, timeout) so the client sees an error, not ''.
+          text = await transcribeAudioWhisper(base64Audio, language);
         }
         success = true;
         break;
       } catch (err: any) {
-        logger.warn(`Transcribe failed with mode: ${mode}. Error: ${err.message || err}`);
+        logger.warn(`Transcribe failed with mode: ${mode}. Error: ${err?.message || String(err)}`);
         lastError = err;
+        if (signal.aborted) return;
       }
     }
 
@@ -721,7 +810,8 @@ aiRouter.post("/transcribe", async (req, res) => {
       outputTokens: Math.round(text.length / 4),
       latencyMs: duration,
       status: 'success',
-      responseText: text
+      // Student speech is personal data: telemetry keeps only its length.
+      responseText: `[transcript ${text.length} chars]`
     });
 
     res.json({
@@ -744,22 +834,23 @@ aiRouter.post("/transcribe", async (req, res) => {
       prompt: '[Audio Recording Transcription]',
       latencyMs: duration,
       status: 'error',
-      errorCode: error?.code || 'server_error',
+      errorCode: classifyAiError(error).code,
       errorMessage: error?.message || String(error)
     });
-    logger.error("Transcribe error", error);
+    logger.error("Transcribe error", { name: error?.name, status: normalizeStatus(error) });
     sendAiError(res, error);
   }
 });
 
 // ── TELEMETRY & GOOGLE SHEETS API ROUTES ───────────────────────────────────
+// The webhook URL is a write capability: it is NEVER returned (see telemetryService.getPublicConfig()).
 
 aiRouter.get("/telemetry", (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 100, 500);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
   res.json({
     summary: telemetryService.getSummary(),
     recentLogs: telemetryService.getRecentRecords(limit),
-    config: telemetryService.getConfig()
+    config: telemetryService.getPublicConfig()
   });
 });
 
@@ -779,37 +870,45 @@ aiRouter.get("/telemetry/download", (req, res) => {
 });
 
 aiRouter.post("/telemetry/feedback", (req, res) => {
-  const { logId, rating, feedback } = req.body;
-  if (!logId || !rating) {
+  const { logId, rating, feedback } = (req.body && typeof req.body === 'object') ? req.body : {} as any;
+  if (typeof logId !== 'string' || !logId || logId.length > 64 || !(rating === 'good' || rating === 'bad' || rating === 'neutral')) {
     return res.status(400).json({ error: 'Missing logId or rating' });
   }
-  const ok = telemetryService.recordFeedback(logId, rating, feedback);
+  const note = typeof feedback === 'string' ? feedback.slice(0, 1000) : undefined;
+  const ok = telemetryService.recordFeedback(logId, rating, note);
   res.json({ success: ok });
 });
 
-aiRouter.post("/telemetry/sync", async (req, res) => {
+aiRouter.post("/telemetry/sync", async (_req, res) => {
   try {
     const result = await telemetryService.syncPending();
     res.json({ success: true, ...result });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: isDebugErrors() && err?.message ? String(err.message) : 'Sinkronisasi gagal.' });
   }
 });
 
-aiRouter.get("/telemetry/config", (req, res) => {
+aiRouter.get("/telemetry/config", (_req, res) => {
   res.json({
-    config: telemetryService.getConfig(),
+    config: telemetryService.getPublicConfig(),
     appsScriptTemplate: telemetryService.getAppsScriptCode()
   });
 });
 
 aiRouter.post("/telemetry/config", (req, res) => {
-  const { googleSheetId, googleSheetName, googleSheetWebhookUrl, autoSync } = req.body;
-  telemetryService.saveConfig({
-    ...(googleSheetId !== undefined ? { googleSheetId } : {}),
-    ...(googleSheetName !== undefined ? { googleSheetName } : {}),
-    ...(googleSheetWebhookUrl !== undefined ? { googleSheetWebhookUrl } : {}),
-    ...(autoSync !== undefined ? { autoSync: Boolean(autoSync) } : {})
-  });
-  res.json({ success: true, config: telemetryService.getConfig() });
+  const result = telemetryService.updateConfig(req.body);
+  if (result.ok === false) {
+    return res.status(400).json({ success: false, error: result.error, code: 'invalid_request', field: result.field });
+  }
+  res.json({ success: true, config: telemetryService.getPublicConfig() });
+});
+
+// Body-parser / unexpected errors inside the AI router: JSON, no stack, no internals.
+aiRouter.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) return next(err);
+  const status = Number(err?.status || err?.statusCode) || 500;
+  if (status === 413) return res.status(413).json({ error: 'payload_too_large', code: 'invalid_request', retryable: false });
+  if (status >= 400 && status < 500) return res.status(status).json({ error: 'invalid_request', code: 'invalid_request', retryable: false });
+  logger.error('AI router error', { name: err?.name });
+  return res.status(500).json({ error: 'server_error', code: 'server_error', retryable: false });
 });
