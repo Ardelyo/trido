@@ -5,6 +5,13 @@ import { CONFIG } from '../constants';
 import { CanvasJson, ClientToServerEvents, DomElementState, ServerToClientEvents } from '../types';
 import { createLogger } from '../utils/logger';
 import { toast } from '../utils/toast';
+import { useQuizResultsStore } from '../stores/quizResultsStore';
+import {
+  readStoredNickname, readStoredStudentId, storeStudentId, useStudentQuizStore
+} from '../stores/studentQuizStore';
+import {
+  emitQuizAnswer, emitQuizControl, emitStudentJoin, registerQuizTransport, requestQuizResults
+} from '../stores/quizSocketBridge';
 
 const logger = createLogger('socket-sync');
 
@@ -14,6 +21,8 @@ export type SocketConnection = 'disabled' | 'connecting' | 'connected' | 'reconn
 
 const HOST_TOKEN_PREFIX = 'trido_host_token_';
 const HOST_ROOM_SESSION_KEY = 'trido_host_room';
+/** `sync-error` codes that mean "your student-join was refused". */
+const STUDENT_JOIN_ERRORS = new Set(['invalid_nickname', 'room_full', 'not_in_room', 'rate_limited', 'host_cannot_join']);
 const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{4,64}$/;
 
 const VIEWPORT_EMIT_MS = 100;
@@ -191,6 +200,30 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
 
     socketRef.current = socket;
 
+    // Let quiz UI (host widgets, student panel) emit through this socket without prop drilling.
+    const unregisterTransport = registerQuizTransport({
+      roomId: currentRoomId,
+      isConnected: () => socket.connected,
+      studentJoin: (nickname, studentId) => {
+        socket.emit('student-join', { roomId: currentRoomId, nickname, ...(studentId ? { studentId } : {}) });
+        return true;
+      },
+      answer: (widgetId, questionId, answer) => {
+        socket.emit('quiz-answer', { roomId: currentRoomId, widgetId, questionId, answer });
+        return true;
+      },
+      control: (widgetId, action, extra) => {
+        if (roleRef.current !== 'host') return false;
+        socket.emit('quiz-control', { roomId: currentRoomId, widgetId, action, ...(extra ?? {}) });
+        return true;
+      },
+      requestResults: (widgetId) => {
+        if (roleRef.current !== 'host') return false;
+        socket.emit('quiz-results-request', { roomId: currentRoomId, ...(widgetId ? { widgetId } : {}) });
+        return true;
+      },
+    });
+
     const applyRole = (nextRole: 'host' | 'viewer') => {
       roleRef.current = nextRole;
       setRole(nextRole);
@@ -198,6 +231,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       isViewerRef.current = viewer;
       setIsViewer(viewer);
       useStore.getState().setIsViewerUrl(viewer);
+      useQuizResultsStore.getState().setHostReady(nextRole === 'host' && socket.connected, currentRoomId);
     };
 
     socket.on('connect', () => {
@@ -209,6 +243,15 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       }
       setConnection('connected');
       socket.emit('join-room', { roomId: currentRoomId, hostToken: readHostToken(currentRoomId) });
+      // Student mode: a viewer that already picked a nickname in this tab session rejoins silently (also after a reconnect).
+      if (startsAsViewer) {
+        const quiz = useStudentQuizStore.getState();
+        const nickname = quiz.nickname || readStoredNickname();
+        if (nickname && !quiz.dismissed) {
+          quiz.beginJoin(nickname);
+          socket.emit('student-join', { roomId: currentRoomId, nickname, studentId: quiz.studentId ?? readStoredStudentId(currentRoomId) });
+        }
+      }
       // Older relay servers never answer with `room-role`: the board creator keeps working as host.
       if (legacyRoleTimer) clearTimeout(legacyRoleTimer);
       legacyRoleTimer = setTimeout(() => {
@@ -309,6 +352,27 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
         }
     });
 
+    // ── Student mode ────────────────────────────────────────────────────────
+    socket.on('student-ack', (payload) => {
+      if (!payload || typeof payload.studentId !== 'string') return;
+      storeStudentId(currentRoomId, payload.studentId);
+      const quiz = useStudentQuizStore.getState();
+      quiz.onJoinAck(payload);
+      // Re-send answers that never got an ack (connection dropped mid-flight).
+      for (const p of useStudentQuizStore.getState().pendingAnswers()) {
+        socket.emit('quiz-answer', { roomId: currentRoomId, widgetId: p.widgetId, questionId: p.questionId, answer: p.answer });
+      }
+    });
+    socket.on('quiz-answer-ack', (payload) => { if (payload) useStudentQuizStore.getState().onAnswerAck(payload); });
+    socket.on('quiz-state', (payload) => { if (payload) useStudentQuizStore.getState().onQuizState(payload); });
+    socket.on('quiz-reveal', (payload) => { if (payload) useStudentQuizStore.getState().onReveal(payload); });
+
+    // Host side: roster + aggregated results (the server only ever sends these to host sockets).
+    socket.on('participants-update', (payload) => {
+      if (payload && Array.isArray(payload.participants)) useQuizResultsStore.getState().setParticipants(payload.participants);
+    });
+    socket.on('quiz-results', (payload) => { if (payload) useQuizResultsStore.getState().setResults(payload); });
+
     socket.on('connect_error', (err) => {
       if (!hadConnection) {
         logger.debug('Socket connection unavailable, retrying with backoff (standalone mode meanwhile)', err.message);
@@ -322,6 +386,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
     socket.on('disconnect', (reason) => {
       logger.debug('Socket disconnected', { reason });
       if (reason === 'io client disconnect') return; // our own cleanup
+      useQuizResultsStore.getState().setHostReady(false);
       setConnection('reconnecting');
       if (!announcedOutage) {
         announcedOutage = true;
@@ -329,13 +394,16 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       }
     });
 
-    socket.on('sync-error', ({ message }) => {
-      logger.debug('Socket sync error', { message });
+    socket.on('sync-error', ({ message, code }) => {
+      logger.debug('Socket sync error', { message, code });
+      if (code && STUDENT_JOIN_ERRORS.has(code)) useStudentQuizStore.getState().onJoinError(code);
     });
 
     return () => {
       try {
         if (legacyRoleTimer) clearTimeout(legacyRoleTimer);
+        unregisterTransport();
+        useQuizResultsStore.getState().setHostReady(false);
         if (socketRef.current === socket) socketRef.current = null;
         socket.removeAllListeners();
         socket.disconnect();
@@ -435,5 +503,5 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       };
   }, [roomId, isViewer]);
 
-  return { roomId, isViewer, role, connection };
+  return { roomId, isViewer, role, connection, emitStudentJoin, emitQuizAnswer, emitQuizControl, requestQuizResults };
 };

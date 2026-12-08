@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { CanvasObjectData } from "../types";
-import { tools, buildSystemInstruction, validateFunctionCalls, ViewportBounds, extractThinking, getCapability } from "./aiTools.js";
+import { buildSystemInstruction, validateFunctionCalls, ViewportBounds, extractThinking, getCapability, getToolsForIntent, applyIntentToSystemInstruction } from "./aiTools.js";
+import { NdjsonParser } from "../utils/sseParser";
+import { ThinkTagFilter, StreamUnsupportedError, iterateBodyText, looksLikeStructuredPayload } from "./aiStreamTypes";
+import type { AgentGenerateParams, ProviderStreamEvent, StreamUsage } from "./aiStreamTypes";
 import { CONFIG } from "../constants";
 import { createLogger } from "../utils/logger";
 import { sanitizeOllamaModelId } from "./modelAllowlist";
@@ -30,7 +33,7 @@ function toOllamaJsonSchema(schema: any): any {
 }
 
 // Lenient JSON parser for small SLMs that output literal newlines or trailing commas
-function parseLenientJson(jsonStr: string): any {
+export function parseLenientJson(jsonStr: string): any {
   if (!jsonStr || typeof jsonStr !== 'string') return null;
   // 1. Direct parse attempt
   try {
@@ -71,7 +74,7 @@ function parseLenientJson(jsonStr: string): any {
 }
 
 // Extracts functionCalls and purges raw JSON/code blocks from chat textResponse
-function extractToolsAndCleanText(rawText: string): { functionCalls: any[]; cleanText: string } {
+export function extractToolsAndCleanText(rawText: string): { functionCalls: any[]; cleanText: string } {
   if (!rawText) return { functionCalls: [], cleanText: "" };
   
   let cleanText = rawText
@@ -209,44 +212,32 @@ function extractToolsAndCleanText(rawText: string): { functionCalls: any[]; clea
   return { functionCalls, cleanText };
 }
 
-export const generateAgentActionsOllama = async (
-  prompt: string,
-  canvasImageBase64: string,
-  canvasObjects: CanvasObjectData[],
-  viewport: ViewportBounds,
-  highResInputImage?: string | null,
-  history: { role: 'user' | 'model'; text: string }[] = [],
-  pageContext?: { current: number; total: number },
-  domElements: Record<string, any> = {},
-  customUrl?: string,
-  intent?: string,
-  forceTools?: boolean,
-  lessonContext?: any,
-  modelOverride?: string,
-  signal?: AbortSignal
-) => {
-  const startedAt = Date.now();
-  const cleanCanvasBase64 = typeof canvasImageBase64 === 'string'
-    ? canvasImageBase64.replace(/^data:image\/(png|jpeg|jpg);base64,/, "")
+/** Builds model, system prompt, tools and the user message once for both the blocking and the streaming call. */
+const prepareOllamaRequest = (p: AgentGenerateParams) => {
+  const cleanCanvasBase64 = typeof p.canvasImageBase64 === 'string'
+    ? p.canvasImageBase64.replace(/^data:image\/(png|jpeg|jpg);base64,/, "")
     : "";
-  canvasObjects = Array.isArray(canvasObjects) ? canvasObjects : [];
-  domElements = domElements && typeof domElements === 'object' ? domElements : {};
-  history = Array.isArray(history) ? history : [];
+  const canvasObjects = Array.isArray(p.canvasObjects) ? p.canvasObjects : [];
+  const domElements = p.domElements && typeof p.domElements === 'object' ? p.domElements : {};
+  const history = Array.isArray(p.history) ? p.history : [];
+  const prompt = p.prompt;
+  const highResInputImage = p.highResInputImage;
 
-  const modelName = resolveOllamaModel(modelOverride);
+  const modelName = resolveOllamaModel(p.model);
   const capability = getCapability(modelName);
-  let systemInstruction = buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, capability);
+  let systemInstruction = buildSystemInstruction(canvasObjects, p.viewport, p.pageContext, domElements, p.lessonContext, capability);
 
   // Add intent context to system prompt
-  const intentInstruction = intent === 'question' 
+  const intentInstruction = p.intent === 'question'
     ? '\n\nNOTE: User is asking a QUESTION. Prioritize a helpful text answer. Only use tools if visualization would genuinely help.'
-    : intent === 'creation'
+    : p.intent === 'creation'
     ? '\n\nNOTE: User wants to CREATE something. Use tools immediately. Explain briefly what you made in your text response.'
     : '';
 
   systemInstruction += intentInstruction;
-  
-  const mappedTools = tools.map(t => ({
+  systemInstruction = applyIntentToSystemInstruction(systemInstruction, p.intent, p.boardObservation);
+
+  const mappedTools = getToolsForIntent(p.intent).map(t => ({
     type: "function",
     function: {
       name: t.name,
@@ -266,7 +257,7 @@ export const generateAgentActionsOllama = async (
   });
 
   let reflexDirective = "";
-  if (isModification && existingDiagramKeys.length > 0) {
+  if (p.intent !== 'self_correct' && isModification && existingDiagramKeys.length > 0) {
     reflexDirective = `\n\n[JEV SYSTEM 1 DECISION: IN-PLACE MUTATION ONLY]\nAn existing diagram is already on the canvas (ID: "${existingDiagramKeys[0]}"). DO NOT call render_mermaid or create a duplicate widget. You MUST call update_component with objectId="${existingDiagramKeys[0]}", action="REPLACE" or "APPEND", and provide the updated complete Mermaid code.`;
   }
 
@@ -282,6 +273,146 @@ export const generateAgentActionsOllama = async (
       userMessage.images.push(highResInputImage.replace(/^data:image\/(png|jpeg|jpg);base64,/, ""));
     }
   }
+
+  return { modelName, systemInstruction, mappedTools, userMessage, canvasObjects, domElements, history };
+};
+
+/**
+ * Streaming variant over Ollama `/api/chat` with `stream: true` (NDJSON). Native `tool_calls` are emitted as they
+ * arrive. Text that starts like a raw JSON payload is buffered and run through the text-mode tool extractor at the
+ * end, exactly like the blocking path, so JSON never flashes in the chat.
+ */
+export async function* streamAgentActionsOllama(
+  params: AgentGenerateParams & { customUrl?: string }
+): AsyncGenerator<ProviderStreamEvent> {
+  const { modelName, systemInstruction, mappedTools, userMessage, history } = prepareOllamaRequest(params);
+
+  const payload = {
+    model: modelName,
+    messages: [
+      { role: "system", content: systemInstruction },
+      ...history.map(h => ({ role: h.role === "model" ? "assistant" : "user", content: String(h?.text ?? '') })),
+      userMessage
+    ],
+    tools: mappedTools,
+    stream: true,
+    options: { num_ctx: CONFIG.ai.ollama.numCtx }
+  };
+
+  const baseUrl = resolveOllamaUrl(params.customUrl);
+  const signal = combineSignals(ollamaTimeoutMs(), params.signal);
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: buildOllamaHeaders(baseUrl),
+    body: JSON.stringify(payload),
+    signal
+  });
+
+  if (!response.ok) {
+    const errData: any = await response.json().catch(() => ({ error: `Ollama HTTP ${response.status}` }));
+    const errText = String(errData?.error || `Ollama HTTP ${response.status}`);
+    // Small models without native tool support: let the blocking path run its prompt-based JSON fallback.
+    if (errText.includes('does not support tools')) throw new StreamUnsupportedError(errText);
+    throw new Error(`Ollama Error: ${errText}`);
+  }
+
+  const ndjson = new NdjsonParser();
+  const think = new ThinkTagFilter();
+  let fullVisibleText = '';
+  let suppressDeltas = false; // raw JSON answer: buffer instead of streaming
+  let sawNativeToolCall = false;
+  let usage: StreamUsage | undefined;
+  let thoughtText = '';
+
+  function* handle(objs: unknown[]): Generator<ProviderStreamEvent> {
+    for (const raw of objs) {
+      const obj: any = raw;
+      if (!obj || typeof obj !== 'object') continue;
+      if (obj.error) throw new Error(`Ollama Error: ${String(obj.error)}`);
+
+      const msg = obj.message;
+      if (msg?.thinking && typeof msg.thinking === 'string') {
+        thoughtText += msg.thinking;
+        yield { type: 'thought', delta: msg.thinking };
+      }
+      if (typeof msg?.content === 'string' && msg.content) {
+        const visible = think.push(msg.content);
+        if (visible) {
+          const before = fullVisibleText;
+          fullVisibleText += visible;
+          if (!suppressDeltas && !before.trim() && looksLikeStructuredPayload(visible)) suppressDeltas = true;
+          if (!suppressDeltas) yield { type: 'text', delta: visible };
+        }
+      }
+      if (Array.isArray(msg?.tool_calls)) {
+        for (const tc of msg.tool_calls) {
+          let rawArgs: unknown = tc?.function?.arguments;
+          if (typeof rawArgs === 'string') rawArgs = parseLenientJson(rawArgs);
+          const name = tc?.function?.name;
+          if (typeof name === 'string' && name && rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
+            sawNativeToolCall = true;
+            yield { type: 'functionCall', call: { name, args: rawArgs as Record<string, any> } };
+          }
+        }
+      }
+      if (obj.done) {
+        const promptTokenCount = Number(obj.prompt_eval_count) || 0;
+        const candidatesTokenCount = Number(obj.eval_count) || 0;
+        usage = { promptTokenCount, candidatesTokenCount, totalTokenCount: promptTokenCount + candidatesTokenCount };
+      }
+    }
+  }
+
+  for await (const text of iterateBodyText(response.body as any, signal)) {
+    yield* handle(ndjson.push(text));
+  }
+  yield* handle(ndjson.flush());
+  const tail = think.flush();
+  if (tail) {
+    fullVisibleText += tail;
+    if (!suppressDeltas) yield { type: 'text', delta: tail };
+  }
+  if (!thoughtText && think.swallowed.trim()) yield { type: 'thought', delta: think.swallowed.trim() };
+
+  if (!sawNativeToolCall) {
+    // Text-mode tool calls (and the cleaned conversational text) exactly as the blocking path does.
+    const { functionCalls, cleanText } = extractToolsAndCleanText(fullVisibleText);
+    for (const call of functionCalls) {
+      if (call && typeof call.name === 'string' && call.args && typeof call.args === 'object') {
+        yield { type: 'functionCall', call: { name: call.name, args: call.args } };
+      }
+    }
+    if (functionCalls.length > 0 || suppressDeltas) yield { type: 'final', textResponse: cleanText };
+  }
+  if (usage) yield { type: 'usage', usage };
+}
+
+export const generateAgentActionsOllama = async (
+  prompt: string,
+  canvasImageBase64: string,
+  canvasObjects: CanvasObjectData[],
+  viewport: ViewportBounds,
+  highResInputImage?: string | null,
+  history: { role: 'user' | 'model'; text: string }[] = [],
+  pageContext?: { current: number; total: number },
+  domElements: Record<string, any> = {},
+  customUrl?: string,
+  intent?: string,
+  forceTools?: boolean,
+  lessonContext?: any,
+  modelOverride?: string,
+  signal?: AbortSignal,
+  boardObservation?: string
+) => {
+  const startedAt = Date.now();
+  const prepared = prepareOllamaRequest({
+    prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements,
+    intent, forceTools, lessonContext, boardObservation, model: modelOverride
+  });
+  const { modelName, systemInstruction, mappedTools, userMessage } = prepared;
+  canvasObjects = prepared.canvasObjects;
+  domElements = prepared.domElements;
+  history = prepared.history;
 
   const messages = [
     { role: "system", content: systemInstruction },

@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
+import { QuizResultsToggle } from './QuizResultsPanel';
+import { QUIZ_VIEWER_HINT, useQuizViewerMode } from './useQuizViewerMode';
 
 interface QuizDragMatchProps {
   config: {
     pairs: { left: string; right: string }[];
+    /** Viewer-only: the rights in a shuffled order (the synced config carries no pairing). */
+    matchRights?: string[];
   };
 }
 
@@ -10,6 +14,7 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
   const [matches, setMatches] = useState<Record<number, number>>({});
   const [selectedLeft, setSelectedLeft] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const viewer = useQuizViewerMode();
   
   // Shuffle right items on mount
   const [rightItems] = useState(() => {
@@ -50,8 +55,33 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
 
   const isAllMatched = Object.keys(matches).length === (config.pairs?.length || 0);
 
+  if (viewer) {
+    // Display-only copy for students: they match through the Student quiz panel (the answer key is not synced).
+    const rights = Array.isArray(config.matchRights) ? config.matchRights : [];
+    return (
+      <div className="flex w-full h-full flex-col bg-slate-50/50 p-6 font-sans">
+        <span className="mb-4 text-sm font-bold text-fuchsia-600 uppercase tracking-wide">Cocokkan Pasangan</span>
+        <div className="flex-1 overflow-auto custom-scrollbar">
+          <div className="flex justify-between gap-6 px-1">
+            <ul className="flex-1 flex flex-col gap-3">
+              {(config.pairs || []).map((pair, i) => (
+                <li key={i} className="rounded-xl border-2 border-slate-200 bg-white p-4 text-sm font-medium text-slate-700">{pair.left}</li>
+              ))}
+            </ul>
+            <ul className="flex-1 flex flex-col gap-3">
+              {rights.map((text, i) => (
+                <li key={i} className="rounded-xl border-2 border-slate-200 bg-white p-4 text-sm font-medium text-slate-700">{text}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <p className="rounded-xl bg-slate-50 p-3 text-center text-xs font-semibold text-slate-600 no-print">{QUIZ_VIEWER_HINT}</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex w-full h-full flex-col bg-slate-50/50 p-6 font-sans">
+    <div className="flex w-full h-full flex-col bg-slate-50/50 p-6 font-sans relative">
       <div className="flex items-center gap-2 mb-6">
         <div className="bg-fuchsia-100 p-1.5 rounded-md">
             <svg className="w-5 h-5 text-fuchsia-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
@@ -135,6 +165,8 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
            </button>
         )}
       </div>
+
+      <QuizResultsToggle componentType="QUIZ_DRAG_MATCH" config={config} />
     </div>
   );
 };

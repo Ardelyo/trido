@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from '../../utils/toast';
+import { QuizResultsToggle } from './QuizResultsPanel';
+import { QUIZ_VIEWER_HINT, useQuizViewerMode } from './useQuizViewerMode';
 
 interface QuizQuestion {
   type: 'multiple_choice' | 'essay';
@@ -19,6 +21,7 @@ interface QuizAppProps {
 export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
   const [answers, setAnswers] = useState<Record<number, any>>({});
   const [submitted, setSubmitted] = useState(false);
+  const viewer = useQuizViewerMode();
 
   const questions: QuizQuestion[] = Array.isArray(config?.questions)
     ? config.questions.filter((q): q is QuizQuestion => !!q && typeof q === 'object')
@@ -107,7 +110,7 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
                       return (
                         <button
                           key={j}
-                          onClick={() => !submitted && setAnswers({ ...answers, [i]: j })}
+                          onClick={() => !submitted && !viewer && setAnswers({ ...answers, [i]: j })}
                           className={`w-full rounded-xl border-2 p-3 text-left transition-all duration-200 ${optClass} flex items-center gap-3`}
                         >
                           <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0
@@ -132,7 +135,7 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
                       placeholder="Ketik jawaban Anda di sini..."
                       value={answers[i] || ''}
                       onChange={(e) => setAnswers({ ...answers, [i]: e.target.value })}
-                      disabled={submitted}
+                      disabled={submitted || viewer}
                       className="w-full h-24 p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-trido/50 focus:border-trido/50 outline-none resize-none font-medium text-slate-700 disabled:bg-slate-50 disabled:text-slate-500"
                     />
                     {submitted && q.expectedAnswer && (
@@ -151,7 +154,9 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
       
       {questions.length > 0 && (
         <div className="mt-4 border-t border-slate-100 pt-4 flex flex-col gap-3 shrink-0">
-          {!submitted ? (
+          {viewer ? (
+            <p className="rounded-xl bg-slate-50 p-3 text-center text-xs font-semibold text-slate-600 no-print">{QUIZ_VIEWER_HINT}</p>
+          ) : !submitted ? (
             <button 
               onClick={() => setSubmitted(true)}
               className="w-full bg-trido font-bold text-white py-3 rounded-xl shadow-lg shadow-trido/20 hover:bg-trido-deep transition uppercase tracking-widest text-xs no-print"
@@ -176,6 +181,8 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
           )}
         </div>
       )}
+
+      <QuizResultsToggle componentType="QUIZ_APP" config={config} />
 
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 6px; }

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { RoomState } from '../types';
 import { createLogger } from '../utils/logger';
+import { QuizRoomState } from './quizState';
 
 const logger = createLogger('room-store');
 
@@ -14,6 +15,8 @@ export interface ServerRoom extends RoomState {
   createdAt: number;
   /** Last join/write/disconnect time; drives TTL eviction. */
   lastActive: number;
+  /** Student mode: participants + quiz answers (runtime only, in memory, never persisted). */
+  quiz: QuizRoomState;
 }
 
 export interface RoomStoreOptions {
@@ -62,7 +65,8 @@ export class RoomStore {
       hostTokenHash,
       hostSocketId,
       createdAt: now,
-      lastActive: now
+      lastActive: now,
+      quiz: new QuizRoomState()
     };
     this.rooms.set(roomId, room);
     return room;
@@ -115,7 +119,8 @@ export class RoomStore {
           hostSocketId: null,
           createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : now,
           // Restart resets idle timers so a redeploy never instantly evicts everything.
-          lastActive: now
+          lastActive: now,
+          quiz: new QuizRoomState()
         });
       }
     } catch (e: any) {

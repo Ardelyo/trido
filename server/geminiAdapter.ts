@@ -1,6 +1,7 @@
 import { GoogleGenAI, FunctionCallingConfigMode } from "@google/genai";
 import { CanvasObjectData } from "../types";
-import { tools, buildSystemInstruction, validateFunctionCalls, extractThinking, ViewportBounds, getCapability } from "./aiTools";
+import { buildSystemInstruction, validateFunctionCalls, extractThinking, ViewportBounds, getCapability, getToolsForIntent, applyIntentToSystemInstruction } from "./aiTools";
+import type { AgentGenerateParams, ProviderStreamEvent, StreamUsage } from "./aiStreamTypes";
 import { CONFIG } from "../constants";
 import { createLogger } from "../utils/logger";
 import { sanitizeModelId } from "./modelAllowlist";
@@ -17,6 +18,99 @@ const resolveGeminiModel = (modelOverride?: string): string => {
 };
 const geminiTimeoutMs = (): number => (CONFIG.ai.gemini as any).generateTimeoutMs ?? 120_000;
 
+const extractImagePayload = (rawUri?: string | null) => {
+  if (!rawUri || typeof rawUri !== 'string') return null;
+  const trimmed = rawUri.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^data:([a-zA-Z0-9+.-]+\/[a-zA-Z0-9+.-]+);base64,(.*)$/s);
+  if (match) {
+    return { mimeType: match[1], data: match[2].trim() };
+  }
+  return { mimeType: 'image/png', data: trimmed };
+};
+
+/** Builds model, contents and system instruction once for both the blocking and the streaming call. */
+const prepareGeminiRequest = (p: AgentGenerateParams) => {
+  const canvasPayload = extractImagePayload(p.canvasImageBase64);
+  const inputImagePayload = extractImagePayload(p.highResInputImage);
+
+  const selectedModel = resolveGeminiModel(p.model);
+  const capability = getCapability(selectedModel);
+  const canvasObjects = Array.isArray(p.canvasObjects) ? p.canvasObjects : [];
+  const domElements = p.domElements && typeof p.domElements === 'object' ? p.domElements : {};
+  let systemInstruction = buildSystemInstruction(canvasObjects, p.viewport, p.pageContext, domElements, p.lessonContext, capability);
+
+  // Add intent context to system prompt
+  const intentInstruction = p.intent === 'question'
+    ? '\n\nNOTE: User is asking a QUESTION. Prioritize a helpful text answer. Only use tools if visualization would genuinely help.'
+    : p.intent === 'creation'
+    ? '\n\nNOTE: User wants to CREATE something. Use tools immediately. Explain briefly what you made in your text response.'
+    : '';
+
+  systemInstruction += intentInstruction;
+  systemInstruction = applyIntentToSystemInstruction(systemInstruction, p.intent, p.boardObservation);
+
+  const contents = [
+    ...(Array.isArray(p.history) ? p.history : []).map(h => ({
+      role: h.role,
+      parts: [{ text: String(h?.text ?? '') }]
+    })),
+    {
+      role: "user" as const,
+      parts: [
+        ...(canvasPayload?.data ? [{ inlineData: { mimeType: canvasPayload.mimeType, data: canvasPayload.data } }] : []),
+        ...(inputImagePayload?.data ? [{ inlineData: { mimeType: inputImagePayload.mimeType, data: inputImagePayload.data } }] : []),
+        { text: `User request: ${p.prompt}\n\nRemember: Thoroughly address the entire request. Use function calls for all visual artifacts, batching actions together, and explain in clear text.` }
+      ]
+    }
+  ];
+
+  return { selectedModel, contents, systemInstruction, canvasObjects, domElements };
+};
+
+/**
+ * Streaming variant: yields text deltas and each function call as soon as Gemini sends it.
+ * Calls are raw; the route validates them one by one.
+ */
+export async function* streamAgentActionsGemini(
+  params: AgentGenerateParams & { customKey?: string }
+): AsyncGenerator<ProviderStreamEvent> {
+  const { selectedModel, contents, systemInstruction } = prepareGeminiRequest(params);
+  const ai = getAiClient(params.customKey);
+  const abortSignal = combineSignals(geminiTimeoutMs(), params.signal);
+
+  const stream = await ai.models.generateContentStream({
+    model: selectedModel,
+    contents,
+    config: {
+      abortSignal,
+      tools: [{ functionDeclarations: getToolsForIntent(params.intent) }],
+      toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.AUTO } },
+      systemInstruction,
+      temperature: CONFIG.ai.gemini.generation.temperature,
+      maxOutputTokens: CONFIG.ai.gemini.generation.maxOutputTokens,
+      thinkingConfig: {
+        thinkingBudget: (params.prompt.length > 300) ? 1024 : (CONFIG.ai.gemini.generation.thinkingBudget ?? 0)
+      }
+    }
+  });
+
+  let usage: StreamUsage | undefined;
+  for await (const chunk of stream as AsyncIterable<any>) {
+    if (abortSignal.aborted) break;
+    const parts: any[] = chunk?.candidates?.[0]?.content?.parts || [];
+    for (const part of parts) {
+      if (part?.functionCall?.name) {
+        yield { type: 'functionCall', call: { name: part.functionCall.name, args: part.functionCall.args || {} } };
+      } else if (typeof part?.text === 'string' && part.text) {
+        yield part.thought ? { type: 'thought', delta: part.text } : { type: 'text', delta: part.text };
+      }
+    }
+    if (chunk?.usageMetadata) usage = chunk.usageMetadata;
+  }
+  if (usage) yield { type: 'usage', usage };
+}
+
 export const generateAgentActionsGemini = async (
   prompt: string,
   canvasImageBase64: string,
@@ -31,53 +125,16 @@ export const generateAgentActionsGemini = async (
   forceTools?: boolean,
   lessonContext?: any,
   modelOverride?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  boardObservation?: string
 ) => {
-  const extractImagePayload = (rawUri?: string | null) => {
-    if (!rawUri || typeof rawUri !== 'string') return null;
-    const trimmed = rawUri.trim();
-    if (!trimmed) return null;
-    const match = trimmed.match(/^data:([a-zA-Z0-9+.-]+\/[a-zA-Z0-9+.-]+);base64,(.*)$/s);
-    if (match) {
-      return { mimeType: match[1], data: match[2].trim() };
-    }
-    return { mimeType: 'image/png', data: trimmed };
-  };
-
-  const canvasPayload = extractImagePayload(canvasImageBase64);
-  const inputImagePayload = extractImagePayload(highResInputImage);
-
-  const selectedModel = resolveGeminiModel(modelOverride);
-  const capability = getCapability(selectedModel);
-  canvasObjects = Array.isArray(canvasObjects) ? canvasObjects : [];
-  domElements = domElements && typeof domElements === 'object' ? domElements : {};
-  let systemInstruction = buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, capability);
-
-  // Add intent context to system prompt
-  const intentInstruction = intent === 'question' 
-    ? '\n\nNOTE: User is asking a QUESTION. Prioritize a helpful text answer. Only use tools if visualization would genuinely help.'
-    : intent === 'creation'
-    ? '\n\nNOTE: User wants to CREATE something. Use tools immediately. Explain briefly what you made in your text response.'
-    : '';
-
-  systemInstruction += intentInstruction;
-
-  const contents = [
-    ...(Array.isArray(history) ? history : []).map(h => ({
-      role: h.role,
-      parts: [{ text: String(h?.text ?? '') }]
-    })),
-    {
-      role: "user" as const,
-      parts: [
-        ...(canvasPayload?.data ? [{ inlineData: { mimeType: canvasPayload.mimeType, data: canvasPayload.data } }] : []),
-        ...(inputImagePayload?.data ? [{ inlineData: { mimeType: inputImagePayload.mimeType, data: inputImagePayload.data } }] : []),
-        { text: `User request: ${prompt}\n\nRemember: Thoroughly address the entire request. Use function calls for all visual artifacts, batching actions together, and explain in clear text.` }
-      ]
-    }
-  ];
-
-  const isCreationRequest = forceTools !== undefined ? forceTools : /buat|create|gambar|draw|add|tambah/i.test(prompt);
+  const prepared = prepareGeminiRequest({
+    prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements,
+    intent, forceTools, lessonContext, boardObservation, model: modelOverride
+  });
+  const { selectedModel, contents, systemInstruction } = prepared;
+  canvasObjects = prepared.canvasObjects;
+  domElements = prepared.domElements;
 
   const ai = getAiClient(customKey);
 
@@ -89,7 +146,7 @@ export const generateAgentActionsGemini = async (
     contents: contents,
     config: {
       abortSignal,
-      tools: [{ functionDeclarations: tools }],
+      tools: [{ functionDeclarations: getToolsForIntent(intent) }],
       toolConfig: {
         functionCallingConfig: {
           mode: FunctionCallingConfigMode.AUTO

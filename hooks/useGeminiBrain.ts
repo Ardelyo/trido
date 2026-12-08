@@ -1,7 +1,20 @@
 import React, { useCallback } from 'react';
 import { useStore } from '../store';
-import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
-import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
+import { AiServiceError, buildHistory, generateActions, generateStream, isStreamingEnabled } from '../services/aiService';
+import type { GenerateParams } from '../services/aiService';
+import { Point, CanvasObjectData, AgentAction, LessonPlan, AiTransaction } from '../types';
+import { observeBoard, collectWidgetProbes, buildObservationPayload } from '../utils/boardObserver';
+import {
+  SELF_CORRECT_INTENT,
+  SELF_CORRECT_MAX_ITERATIONS,
+  SELF_CORRECT_SETTLE_MS,
+  SELF_CORRECT_STATUS_TEXT,
+  SELF_CORRECT_WAIT_MAX_MS,
+  buildSelfCorrectPrompt,
+  decideSelfCorrect,
+  isSelfCorrectEnabled,
+  waitForIdle
+} from '../utils/selfCorrectPolicy';
 import { CALCULATOR_TEMPLATE, TIMER_TEMPLATE } from '../services/componentTemplates';
 import { createLogger } from '../utils/logger';
 import { sounds } from '../utils/sounds';
@@ -13,6 +26,17 @@ const logger = createLogger('gemini-brain');
 
 // Global request lock to prevent overlapping calls across instances
 let isProcessingGlobal = false;
+
+// The board-repair run that is waiting for / sending its corrective request (at most one at a time).
+let activeSelfCorrect: { ctl: AbortController; stop: () => void } | null = null;
+const cancelActiveSelfCorrect = () => {
+  const run = activeSelfCorrect;
+  activeSelfCorrect = null;
+  if (!run) return;
+  run.ctl.abort();
+  run.stop();
+  if (useStore.getState().currentTaskAbortController === run.ctl) useStore.getState().setTaskAbortController(null);
+};
 
 // ============================================================================
 // SYNTHESIZED FALLBACK TEXT (tidak bergantung pada model)
@@ -483,450 +507,55 @@ const detectLessonStart = (prompt: string): ParsedLesson => {
   };
 };
 
-/** Attach an addressable outline (block ids / node names / item numbers) so the model can target edits precisely. */
-const withComponentOutlines = (doms: Record<string, any>): Record<string, any> =>
-  Object.fromEntries(Object.entries(doms || {}).map(([id, el]) => [id, { ...el, outline: describeComponentForAI(el) }]));
 
-export const useGeminiBrain = () => {
-  const setThinking = useStore((s) => s.setThinking);
-  const addAction = useStore((s) => s.addAction);
-  const addLog = useStore((s) => s.addLog);
-  const addMessage = useStore((s) => s.addMessage);
-  const setAgentMessage = useStore((s) => s.setAgentMessage);
-  const isProcessingRef = React.useRef(false); // Ref Lock
+// ============================================================================
+// TOOL CALL -> AGENT ACTION CONVERSION
+// Incremental: works for one streamed call at a time and for a whole batch (same code path as before).
+// ============================================================================
+interface CallConverterOptions {
+  tl: Point;
+  br: Point;
+  /** Hard cap on accepted calls per AI turn. */
+  maxCalls: number;
+}
 
-  const processUserPrompt = useCallback(async (
-    prompt: string,
-    canvasRef: React.MutableRefObject<any>
-  ) => {
-    // Lock guard to prevent concurrent requests
-    if (isProcessingGlobal || isProcessingRef.current) {
-      addLog('Permintaan sebelumnya masih diproses, mohon tunggu.');
-      addMessage({ 
-        role: 'model', 
-        text: 'Tunggu sebentar, saya masih menyelesaikan permintaan sebelumnya...' 
-      });
-      return;
-    }
+interface CallConverter {
+  /** Validates, caps, de-duplicates and converts ONE tool call; returns the actions that can run right away. */
+  push(call: any): AgentAction[];
+  /** Whole-turn actions (mindmap node groups, free connectors). Call once after the last `push`. */
+  flush(): { paths: AgentAction[]; mindmap: AgentAction[] };
+  /** Number of calls whose arguments had to be auto-corrected. */
+  readonly correctedCount: number;
+}
 
-    isProcessingGlobal = true;
-    isProcessingRef.current = true;
-    let thinkingStarted = false;
+const createCallConverter = ({ tl, br, maxCalls }: CallConverterOptions): CallConverter => {
+  // ── Viewport center (world coords) ─────────────────────────────────────
+  const centerX = (tl.x + br.x) / 2;
+  const centerY = (tl.y + br.y) / 2;
+  let lastWorldPos = { x: centerX, y: centerY };
 
-    // Everything after the lock is taken lives in this try so the lock ALWAYS releases (B39).
-    try {
-    if (!canvasRef.current) {
-      return;
-    }
-    const canvas = canvasRef.current;
-    const storeState = useStore.getState();
+  const getGridPos = (gridPos?: string) => {
+    if (!gridPos) return lastWorldPos;
+    const vWidth = br.x - tl.x;
+    const vHeight = br.y - tl.y;
+    const gw = vWidth / 3, gh = vHeight / 3;
+    let pt = { x: tl.x + vWidth / 2, y: tl.y + vHeight / 2 };
+    if (gridPos.includes('TOP')) pt.y = tl.y + gh / 2;
+    if (gridPos.includes('BOTTOM')) pt.y = tl.y + vHeight - gh / 2;
+    if (gridPos.includes('LEFT')) pt.x = tl.x + gw / 2;
+    if (gridPos.includes('RIGHT')) pt.x = tl.x + vWidth - gw / 2;
+    lastWorldPos = pt;
+    return pt;
+  };
 
-    // ── JEV SYSTEM 1 REFLEX GATE (Instant Classifier <15ms) ───────────
-    const isJevActive = storeState.experimentalConfig?.enabled && storeState.experimentalConfig?.jevModeEnabled !== false;
-    let jevLockedTargetId: string | undefined = undefined;
+  const errors: ToolCallError[] = [];
+  const seenSigs = new Set<string>();
+  const mindmapCalls: any[] = [];
+  const connectBuffer: any[] = [];
+  let accepted = 0;
+  let seq = 0;
 
-    if (isJevActive) {
-      const jevResult = evaluateJevSystemOne(prompt, storeState, canvas);
-      if (jevResult.handled) {
-        sounds.play('pop');
-        const reply = jevResult.message || 'Perintah instan telah dijalankan.';
-        addMessage({
-          role: 'model',
-          text: reply
-        });
-        setAgentMessage(reply);
-        addLog(`⚡ Jev System 1 Reflex: ${jevResult.actionTaken} (<15ms)`);
-        return;
-      }
-      if (jevResult.lockIntent === 'modification') {
-        jevLockedTargetId = jevResult.targetObjectId;
-      }
-    }
-
-    setThinking(true);
-    thinkingStarted = true;
-    sounds.play('thinking');
-    addLog(`Pemindaian neural dimulai...`);
-
-    const abortController = new AbortController();
-    useStore.getState().setTaskAbortController(abortController);
-
-    const lessonDetection = detectLessonStart(prompt);
-    if (lessonDetection.isLessonStart) {
-      // Do not restart (and wipe the progress of) a lesson that is already running for the same subject.
-      const existingPlan = useStore.getState().lessonPlan;
-      if (existingPlan && existingPlan.subject === lessonDetection.subject) {
-        addLog(`📚 Lesson already active (${existingPlan.subject}); continuing.`);
-      } else {
-        storeState.startLesson(
-          lessonDetection.subject!,
-          lessonDetection.topic!,
-          lessonDetection.gradeLevel!
-        );
-        addLog(`📚 Lesson started: ${lessonDetection.subject} - ${lessonDetection.topic}`);
-      }
-    }
-
-      // --- 1. VIEWPORT CAPTURE ---
-      const vpt = [...canvas.viewportTransform];
-      const width = canvas.width;
-      const height = canvas.height;
-
-      const invVpt = window.fabric.util.invertTransform(vpt);
-      const tl = window.fabric.util.transformPoint({ x: 0, y: 0 }, invVpt);
-      const br = window.fabric.util.transformPoint({ x: width, y: height }, invVpt);
-
-      const screenToWorld = (screenX: number, screenY: number): Point => {
-        const point = window.fabric.util.transformPoint({ x: screenX, y: screenY }, invVpt);
-        return { x: point.x, y: point.y };
-      };
-
-      // --- 2. CONTEXT GATHERING ---
-      // 0.3x resolution — 40% fewer image tokens vs 0.5x, still sufficient for shape/text
-      const dataUrl = canvas.toDataURL({
-        format: 'png',
-        multiplier: 0.3,
-        left: tl.x, top: tl.y,
-        width: br.x - tl.x, height: br.y - tl.y
-      });
-
-      const rawObjects = canvas.getObjects();
-      const objectsJson: CanvasObjectData[] = rawObjects
-        .map((obj: any) => {
-          const inView = obj.left > tl.x - 500 && obj.left < br.x + 500 && obj.top > tl.y - 500 && obj.top < br.y + 500;
-          if (!inView && rawObjects.length > 20) return null;
-
-          const baseData: CanvasObjectData = {
-            id: obj.id || `obj_${Math.random().toString(36).substr(2, 9)}`,
-            type: obj.type,
-            left: Math.round(obj.left || 0),
-            top: Math.round(obj.top || 0),
-            fill: typeof obj.fill === 'string' ? obj.fill : 'mixed',
-            angle: Math.round(obj.angle || 0),
-            width: Math.round(obj.width * (obj.scaleX || 1)),
-            height: Math.round(obj.height * (obj.scaleY || 1)),
-          };
-
-          if (obj.isDomPlaceholder) {
-            baseData.htmlContent = storeState.domElements[obj.id]?.html;
-          } else if (obj.svgSource) {
-            baseData.svgContent = obj.svgSource;
-          } else if (obj.type === 'i-text' || obj.type === 'text' || obj.type === 'textbox') {
-            baseData.textContent = obj.text;
-          } else if (obj.type === 'group' && typeof obj.getObjects === 'function') {
-            for (const inner of obj.getObjects()) {
-              if ((inner.type === 'i-text' || inner.type === 'text' || inner.type === 'textbox') && inner.text) {
-                baseData.textContent = inner.text;
-                break;
-              }
-            }
-          }
-          return baseData;
-        })
-        .filter(Boolean);
-
-      // --- 3. AI REQUEST ---
-      const intent = classifyIntent(prompt);
-      const currentStoreState = useStore.getState();
-      const { lessonPlan, activeMindmapNodes, attachedDocument } = currentStoreState;
-
-      // Build document context if user attached a document/PDF/file
-      const docContextStr = attachedDocument ? `
-[ATTACHED FILE/DOCUMENT: ${attachedDocument.name}]
-[TYPE: ${attachedDocument.category.toUpperCase()} | SIZE: ${(attachedDocument.size / 1024).toFixed(1)} KB${attachedDocument.pageCount ? ` | PAGES: ${attachedDocument.pageCount}` : ''}${attachedDocument.wordCount ? ` | WORDS: ${attachedDocument.wordCount}` : ''}]
---- DOCUMENT CONTENT START ---
-${attachedDocument.text.slice(0, 120000)}
---- DOCUMENT CONTENT END ---
-NOTE: The user has attached this document. Use its factual details, structure, and text to fulfill their request (such as answering questions, generating whiteboard mindmaps, summaries, diagrams, or explanations).
-` : '';
-
-      // Build lesson context string
-      const lessonContextStr = lessonPlan 
-        ? `
-LESSON CONTEXT:
-- Subject: ${lessonPlan.subject}
-- Topic: ${lessonPlan.topic}  
-- Grade: ${lessonPlan.gradeLevel}
-- Current Phase: ${lessonPlan.phase}
-- Completed: ${lessonPlan.completedSteps.length} steps done
-`
-        : '';
-
-      // Build existing mindmap context
-      const mindmapContextStr = activeMindmapNodes.length > 0
-        ? `
-EXISTING MINDMAP NODES (DO NOT RECREATE THESE):
-${activeMindmapNodes.map(n => 
-  `- "${n.text}" (${n.style})${n.parentNodeText ? ` → child of "${n.parentNodeText}"` : ' → ROOT'}`
-).join('\n')}
-
-INSTRUCTIONS FOR CONTINUING / EXPANDING / MODIFYING MINDMAP:
-- To EXPAND / CONTINUE this mindmap: call add_mindmap_node with text and parentNodeText set to the exact branch/node to extend.
-- To MODIFY a node: call modify_object with elementText (e.g. UPDATE_TEXT, CHANGE_COLOR) or drag_element.
-- To TIDY UP or REDESIGN layout: call relayout_mindmap.
-- To CREATE NEW mindmap: previous mindmap nodes will be cleared first.
-`
-        : '';
-
-      const isLongPrompt = prompt.length > 200 || prompt.includes('\n') || prompt.split(/\s+/).length > 30;
-      const longPromptDirective = isLongPrompt ? `
-[MULTI-STEP / LONG PROMPT DIRECTIVE]
-The user provided a detailed, multi-step, or structured request.
-1. Fulfill EVERY item, question, and visual requirement specified in the user message.
-2. Do not stop after the first step or truncate output; deliver both complete textual explanation and all required visual tool calls.
-3. Use clear markdown formatting with headings and bullet points.
-` : '';
-
-      const jevDirective = jevLockedTargetId ? `
-[JEV SYSTEM 1 DECISION: IN-PLACE MUTATION ONLY]
-Target Component ID: "${jevLockedTargetId}".
-DO NOT create a new widget. Call update_component targeting "${jevLockedTargetId}" with the updated code.
-` : '';
-
-      const enrichedPrompt = `
-${docContextStr}
-${longPromptDirective}
-${lessonContextStr}
-${mindmapContextStr}
-${jevDirective}
-[USER INTENT: ${intent.toUpperCase()}]
-[USER MESSAGE]: ${prompt}
-`.trim();
-
-      const forceTools = intent === 'creation' || intent === 'modification';
-
-      const lessonContextObj = lessonPlan ? {
-        subject: lessonPlan.subject,
-        topic: lessonPlan.topic,
-        gradeLevel: lessonPlan.gradeLevel,
-        phase: lessonPlan.phase,
-        existingMindmapNodes: activeMindmapNodes.map(n => n.text),
-        completedSteps: lessonPlan.completedSteps
-      } : undefined;
-
-      const inputDocMedia = storeState.attachedDocument?.dataUrl || storeState.lastUploadedImage;
-
-      const expConfig = storeState.experimentalConfig;
-      const historyDepth = (expConfig?.enabled && expConfig?.breakTheLimitAi !== false) ? 20 : 8;
-      // The user's current message is already in the store but is sent as `prompt`: exclude it from history
-      // and start history on a user turn (no duplicated prompt / leading model turn).
-      const history = buildHistory(storeState.messages, { currentPrompt: prompt, depth: historyDepth });
-
-      const _aiResult = await generateAgentActions(
-        enrichedPrompt,
-        dataUrl,
-        objectsJson,
-        { width: br.x - tl.x, height: br.y - tl.y },
-        inputDocMedia,
-        history,
-        { current: storeState.currentPageIndex, total: storeState.pages.length },
-        withComponentOutlines(storeState.domElements),
-        intent,
-        forceTools,
-        lessonContextObj,
-        abortController.signal
-      );
-
-      // Check if user clicked cancel during network generation
-      if (abortController.signal.aborted || !useStore.getState().isThinking) {
-        logger.info('[GeminiBrain] Task was aborted by user during AI generation. Halting pipeline.');
-        return;
-      }
-
-      let functionCalls = _aiResult.functionCalls;
-      const { textResponse, thought } = _aiResult;
-
-      if (thought) addLog(`AI Thoughts: ${thought}`);
-      useStore.getState().setAttachedDocument(null);
-      useStore.getState().setLastUploadedImage(null);
-
-      let cleanMsg = textResponse?.trim() || "";
-
-      // Defense-in-depth: If raw JSON or markdown JSON blocks leak into textResponse, sanitize them
-      if (cleanMsg.startsWith('{') || cleanMsg.startsWith('```json') || cleanMsg.includes('"functionCalls"') || cleanMsg.includes('"textResponse"') || cleanMsg.includes('json\n') || cleanMsg.includes('Salin\n{')) {
-        try {
-          const jsonMatch = cleanMsg.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            const innerMatch = jsonMatch[0].match(/"textResponse"\s*:\s*"([\s\S]*?)(?<!\\)"/);
-            if (innerMatch && innerMatch[1]) {
-              cleanMsg = innerMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
-            } else {
-              cleanMsg = cleanMsg.replace(/```(?:json)?[\s\S]*?```/gi, '').replace(/\{[\s\S]*\}/g, '').replace(/json\s+Salin\s*/gi, '').trim();
-            }
-          }
-        } catch (_) {}
-      }
-
-      const msg = cleanMsg.trim() || synthesizeFallbackResponse(functionCalls, storeState.lessonPlan);
-      const tele = _aiResult?.telemetry;
-      addMessage({
-        role: 'model',
-        text: msg,
-        telemetryId: tele?.id,
-        tokens: tele?.totalTokens,
-        latencyMs: tele?.latencyMs,
-        costIdr: tele?.costIdr,
-        model: tele?.model || _aiResult?.model || storeState.selectedOllamaModel || storeState.selectedGeminiModel || storeState.selectedVertexModel,
-        provider: tele?.provider || _aiResult?.provider || storeState.aiPreference
-      });
-      setAgentMessage(msg);
-
-      // --- 4. POST-PROCESSING PIPELINE ---
-
-      // Stage 0: Validation & Auto-Correction
-      const errors: ToolCallError[] = [];
-      functionCalls = functionCalls.map((call: any) => {
-        const validation = validateAndFixToolCall(call);
-        if (!validation.valid) {
-          errors.push({
-            tool: call.name,
-            error: validation.error!,
-            suggestedFix: validation.fixed
-          });
-          logger.warn(`⚠️ AI tool call auto-corrected: ${call.name}`, {
-            original: call.args,
-            fixed: validation.fixed,
-            reason: validation.error
-          });
-          if (validation.fixed) {
-            return { ...call, args: validation.fixed };
-          }
-        }
-        return call;
-      }).filter(Boolean);
-
-      if (errors.length > 0) {
-        addLog(`Auto-corrected ${errors.length} AI argument errors.`);
-      }
-
-      // Stage 1: Hard cap on total calls (Break-The-Limit: 60 in experimental, 18 standard)
-      const MAX_CALLS = (expConfig?.enabled && expConfig?.breakTheLimitAi !== false) ? 60 : 18;
-      if (functionCalls.length > MAX_CALLS) {
-        logger.warn(`[Cap] Clamping ${functionCalls.length} calls to ${MAX_CALLS}`);
-        functionCalls = functionCalls.slice(0, MAX_CALLS);
-      }
-
-      // Stage 2: Deduplication
-      const seenSigs = new Set<string>();
-      functionCalls = functionCalls.filter(call => {
-        const args = call.args || {};
-        const sig = [call.name, args.text || '', args.gridPosition || '', args.parentNodeText || '', args.objectId || '', args.fromNodeText || '', args.toNodeText || ''].join(':');
-        if (seenSigs.has(sig)) { logger.warn(`[Dedup] Skipped: ${sig}`); return false; }
-        seenSigs.add(sig);
-        return true;
-      });
-
-      // Stage 3: Separate mindmap nodes from other calls
-      const mindmapCalls = functionCalls.filter(c => c.name === 'add_mindmap_node');
-      const otherCalls = functionCalls.filter(c => c.name !== 'add_mindmap_node' && c.name !== 'connect_nodes');
-      // connect_nodes is only used for non-mindmap diagrams
-      let connectCalls = functionCalls.filter(c => c.name === 'connect_nodes');
-
-      // 🛑 HARD RULE: Jika ada mindmap, buang SEMUA connect_nodes
-      // (koneksi mindmap sudah auto-generate dari parentNodeText)
-      if (mindmapCalls.length > 0 && connectCalls.length > 0) {
-        logger.warn(`[Safety] Dropped ${connectCalls.length} connect_nodes calls (mindmap present, connections auto-generated)`);
-        connectCalls = [];
-      }
-
-      // Validasi connect_nodes
-      connectCalls = connectCalls.filter(c => {
-        const from = (c.args?.fromNodeText || '').trim();
-        const to = (c.args?.toNodeText || '').trim();
-        const direction = c.args?.direction;
-        const hasCoords = typeof c.args?.fromX === 'number' || typeof c.args?.toX === 'number';
-
-        if (hasCoords || direction) return true;
-
-        const garbageValues = ['MAIN_TOPIC', 'SUBTOPIC', 'DETAIL', 'HIGHLIGHT', 'root', '//root//'];
-        if (garbageValues.includes(from.toUpperCase()) || garbageValues.includes(to.toUpperCase())) {
-          logger.warn(`[Safety] Rejected placeholder connect_nodes call: "${from}" -> "${to}"`);
-          return false;
-        }
-        return Boolean(from || to);
-      });
-
-      // ── Viewport center (world coords) ─────────────────────────────────────
-      const centerX = (tl.x + br.x) / 2;
-      const centerY = (tl.y + br.y) / 2;
-      let lastWorldPos = { x: centerX, y: centerY };
-
-      const getGridPos = (gridPos?: string) => {
-        if (!gridPos) return lastWorldPos;
-        const vWidth = br.x - tl.x;
-        const vHeight = br.y - tl.y;
-        const gw = vWidth / 3, gh = vHeight / 3;
-        let pt = { x: tl.x + vWidth / 2, y: tl.y + vHeight / 2 };
-        if (gridPos.includes('TOP')) pt.y = tl.y + gh / 2;
-        if (gridPos.includes('BOTTOM')) pt.y = tl.y + vHeight - gh / 2;
-        if (gridPos.includes('LEFT')) pt.x = tl.x + gw / 2;
-        if (gridPos.includes('RIGHT')) pt.x = tl.x + vWidth - gw / 2;
-        lastWorldPos = pt;
-        return pt;
-      };
-
-      // ── ACTION QUEUES (nodes first, then connections, then everything else) ──
-      const shapeActions: AgentAction[] = [];
-      const pathActions: AgentAction[] = [];
-      const otherActions: AgentAction[] = [];
-
-      // ── Mind map via Mermaid Engine (Pure Interactive Diagram) ─────────────
-      if (mindmapCalls.length > 0) {
-        const rootCall = mindmapCalls.find(c => c.args.style === 'MAIN_TOPIC' || !c.args.parentNodeText) || mindmapCalls[0];
-        const rootTitle = cleanMermaidNodeLabel(rootCall.args.text || 'Peta Konsep', 'Peta Konsep');
-        
-        let rawMermaid = `mindmap\n  root((${rootTitle}))\n`;
-        const otherNodes = mindmapCalls.filter(c => c !== rootCall);
-        
-        for (const node of otherNodes) {
-          const cleanText = cleanMermaidNodeLabel(node.args.text || 'Cabang', 'Cabang');
-          const isDetail = node.args.style === 'DETAIL';
-          rawMermaid += `${isDetail ? '      ' : '    '}${cleanText}\n`;
-        }
-        const mermaidCode = sanitizeMermaidCode(rawMermaid, rootTitle);
-
-        otherActions.push({
-          id: `action_mermaid_mindmap_${Date.now()}`,
-          type: 'RENDER_HTML',
-          payload: {
-            html: '<div>MERMAID</div>',
-            x: centerX,
-            y: centerY,
-            width: 760,
-            height: 580,
-            componentType: 'MERMAID_DIAGRAM',
-            config: {
-              title: `Peta Konsep ${rootTitle}`,
-              code: mermaidCode
-            }
-          },
-          status: 'PENDING'
-        });
-      }
-
-      // ── Freeform connect_nodes (non-mindmap) ───────────────────────────────
-      connectCalls.forEach((call, idx) => {
-        pathActions.push({
-          id: `action_conn_free_${Date.now()}_${idx}`,
-          type: 'DRAW_PATH',
-          payload: {
-            fromNodeText: call.args.fromNodeText,
-            toNodeText: call.args.toNodeText,
-            fromX: call.args.fromX,
-            fromY: call.args.fromY,
-            toX: call.args.toX,
-            toY: call.args.toY,
-            direction: call.args.direction,
-            lineStyle: call.args.lineStyle || 'ARROW_STRAIGHT',
-            strokeColor: call.args.strokeColor || '#1550aa',
-            isArrow: call.args.isArrow !== false
-          },
-          status: 'PENDING'
-        });
-      });
-
-      // ── All other tool calls ────────────────────────────────────────────────
-      otherCalls.forEach((call, index) => {
+  const convertOther = (call: any, index: number): AgentAction | null => {
         const args = (call.args || {}) as Record<string, any>;
         let actionType: AgentAction['type'] | null = null;
         let payload: any = {};
@@ -1245,13 +874,752 @@ ${jevDirective}
           };
         }
 
-        if (!actionType) return;
-        otherActions.push({ id: `action_${Date.now()}_${index}`, type: actionType, payload, status: 'PENDING' });
+
+        if (!actionType) return null;
+        return { id: `action_${Date.now()}_${index}`, type: actionType, payload, status: 'PENDING' };
+  };
+
+  return {
+    push(rawCall: any): AgentAction[] {
+      if (!rawCall) return [];
+      let call = rawCall;
+
+      // Stage 0: Validation & Auto-Correction
+      const validation = validateAndFixToolCall(call);
+      if (!validation.valid) {
+        errors.push({ tool: call.name, error: validation.error!, suggestedFix: validation.fixed });
+        logger.warn(`⚠️ AI tool call auto-corrected: ${call.name}`, {
+          original: call.args,
+          fixed: validation.fixed,
+          reason: validation.error
+        });
+        if (validation.fixed) call = { ...call, args: validation.fixed };
+      }
+
+      // Stage 1: Hard cap on total calls (Break-The-Limit: 60 in experimental, 18 standard)
+      if (accepted >= maxCalls) {
+        logger.warn(`[Cap] Dropping call beyond ${maxCalls}: ${call.name}`);
+        return [];
+      }
+      accepted++;
+
+      // Stage 2: Deduplication
+      const args = call.args || {};
+      const sig = [call.name, args.text || '', args.gridPosition || '', args.parentNodeText || '', args.objectId || '', args.fromNodeText || '', args.toNodeText || ''].join(':');
+      if (seenSigs.has(sig)) { logger.warn(`[Dedup] Skipped: ${sig}`); return []; }
+      seenSigs.add(sig);
+
+      // Stage 3: mindmap nodes / free connectors depend on the whole turn: buffer them
+      if (call.name === 'add_mindmap_node') { mindmapCalls.push(call); return []; }
+      if (call.name === 'connect_nodes') { connectBuffer.push(call); return []; }
+
+      const action = convertOther(call, seq++);
+      return action ? [action] : [];
+    },
+
+    flush() {
+      const pathActions: AgentAction[] = [];
+      const mindmapActions: AgentAction[] = [];
+
+      // 🛑 HARD RULE: Jika ada mindmap, buang SEMUA connect_nodes
+      // (koneksi mindmap sudah auto-generate dari parentNodeText)
+      let connectCalls = connectBuffer.splice(0);
+      if (mindmapCalls.length > 0 && connectCalls.length > 0) {
+        logger.warn(`[Safety] Dropped ${connectCalls.length} connect_nodes calls (mindmap present, connections auto-generated)`);
+        connectCalls = [];
+      }
+
+      // Validasi connect_nodes
+      connectCalls = connectCalls.filter(c => {
+        const from = (c.args?.fromNodeText || '').trim();
+        const to = (c.args?.toNodeText || '').trim();
+        const direction = c.args?.direction;
+        const hasCoords = typeof c.args?.fromX === 'number' || typeof c.args?.toX === 'number';
+
+        if (hasCoords || direction) return true;
+
+        const garbageValues = ['MAIN_TOPIC', 'SUBTOPIC', 'DETAIL', 'HIGHLIGHT', 'root', '//root//'];
+        if (garbageValues.includes(from.toUpperCase()) || garbageValues.includes(to.toUpperCase())) {
+          logger.warn(`[Safety] Rejected placeholder connect_nodes call: "${from}" -> "${to}"`);
+          return false;
+        }
+        return Boolean(from || to);
       });
 
-      // Stage 4: Enqueue in correct order — shapes first, then connections, then everything else
-      [...shapeActions, ...pathActions, ...otherActions].forEach(a => addAction(a));
+      // ── Mind map via Mermaid Engine (Pure Interactive Diagram) ─────────────
+      if (mindmapCalls.length > 0) {
+        const rootCall = mindmapCalls.find(c => c.args.style === 'MAIN_TOPIC' || !c.args.parentNodeText) || mindmapCalls[0];
+        const rootTitle = cleanMermaidNodeLabel(rootCall.args.text || 'Peta Konsep', 'Peta Konsep');
 
+        let rawMermaid = `mindmap\n  root((${rootTitle}))\n`;
+        const otherNodes = mindmapCalls.filter(c => c !== rootCall);
+
+        for (const node of otherNodes) {
+          const cleanText = cleanMermaidNodeLabel(node.args.text || 'Cabang', 'Cabang');
+          const isDetail = node.args.style === 'DETAIL';
+          rawMermaid += `${isDetail ? '      ' : '    '}${cleanText}\n`;
+        }
+        const mermaidCode = sanitizeMermaidCode(rawMermaid, rootTitle);
+        mindmapCalls.length = 0;
+
+        mindmapActions.push({
+          id: `action_mermaid_mindmap_${Date.now()}`,
+          type: 'RENDER_HTML',
+          payload: {
+            html: '<div>MERMAID</div>',
+            x: centerX,
+            y: centerY,
+            width: 760,
+            height: 580,
+            componentType: 'MERMAID_DIAGRAM',
+            config: {
+              title: `Peta Konsep ${rootTitle}`,
+              code: mermaidCode
+            }
+          },
+          status: 'PENDING'
+        });
+      }
+
+      // ── Freeform connect_nodes (non-mindmap) ───────────────────────────────
+      connectCalls.forEach((call, idx) => {
+        pathActions.push({
+          id: `action_conn_free_${Date.now()}_${idx}`,
+          type: 'DRAW_PATH',
+          payload: {
+            fromNodeText: call.args.fromNodeText,
+            toNodeText: call.args.toNodeText,
+            fromX: call.args.fromX,
+            fromY: call.args.fromY,
+            toX: call.args.toX,
+            toY: call.args.toY,
+            direction: call.args.direction,
+            lineStyle: call.args.lineStyle || 'ARROW_STRAIGHT',
+            strokeColor: call.args.strokeColor || '#1550aa',
+            isArrow: call.args.isArrow !== false
+          },
+          status: 'PENDING'
+        });
+      });
+
+      return { paths: pathActions, mindmap: mindmapActions };
+    },
+
+    get correctedCount() { return errors.length; }
+  };
+};
+
+
+// ============================================================================
+// BOARD CONTEXT / TURN HELPERS
+// ============================================================================
+interface BoardContext {
+  tl: Point;
+  br: Point;
+  dataUrl: string;
+  objectsJson: CanvasObjectData[];
+}
+
+/** Visible world rectangle + a compact description of the objects near it (and, optionally, a small PNG). */
+const captureBoardContext = (canvas: any, domElements: Record<string, any>, withImage: boolean): BoardContext => {
+  const vpt = [...canvas.viewportTransform];
+  const width = canvas.width;
+  const height = canvas.height;
+
+  const invVpt = window.fabric.util.invertTransform(vpt);
+  const tl = window.fabric.util.transformPoint({ x: 0, y: 0 }, invVpt);
+  const br = window.fabric.util.transformPoint({ x: width, y: height }, invVpt);
+
+  // 0.3x resolution — 40% fewer image tokens vs 0.5x, still sufficient for shape/text
+  const dataUrl = withImage
+    ? canvas.toDataURL({
+        format: 'png',
+        multiplier: 0.3,
+        left: tl.x, top: tl.y,
+        width: br.x - tl.x, height: br.y - tl.y
+      })
+    : '';
+
+  const rawObjects = canvas.getObjects();
+  const objectsJson: CanvasObjectData[] = rawObjects
+    .map((obj: any) => {
+      const inView = obj.left > tl.x - 500 && obj.left < br.x + 500 && obj.top > tl.y - 500 && obj.top < br.y + 500;
+      if (!inView && rawObjects.length > 20) return null;
+
+      const baseData: CanvasObjectData = {
+        id: obj.id || `obj_${Math.random().toString(36).substr(2, 9)}`,
+        type: obj.type,
+        left: Math.round(obj.left || 0),
+        top: Math.round(obj.top || 0),
+        fill: typeof obj.fill === 'string' ? obj.fill : 'mixed',
+        angle: Math.round(obj.angle || 0),
+        width: Math.round(obj.width * (obj.scaleX || 1)),
+        height: Math.round(obj.height * (obj.scaleY || 1)),
+      };
+
+      if (obj.isDomPlaceholder) {
+        baseData.htmlContent = domElements[obj.id]?.html;
+      } else if (obj.svgSource) {
+        baseData.svgContent = obj.svgSource;
+      } else if (obj.type === 'i-text' || obj.type === 'text' || obj.type === 'textbox') {
+        baseData.textContent = obj.text;
+      } else if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+        for (const inner of obj.getObjects()) {
+          if ((inner.type === 'i-text' || inner.type === 'text' || inner.type === 'textbox') && inner.text) {
+            baseData.textContent = inner.text;
+            break;
+          }
+        }
+      }
+      return baseData;
+    })
+    .filter(Boolean);
+
+  return { tl, br, dataUrl, objectsJson };
+};
+
+/** Defense-in-depth: if raw JSON or markdown JSON blocks leak into the model's text, strip them. */
+const cleanModelText = (text: string | undefined): string => {
+  let cleanMsg = text?.trim() || '';
+  if (cleanMsg.startsWith('{') || cleanMsg.startsWith('```json') || cleanMsg.includes('"functionCalls"') || cleanMsg.includes('"textResponse"') || cleanMsg.includes('json\n') || cleanMsg.includes('Salin\n{')) {
+    try {
+      const jsonMatch = cleanMsg.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const innerMatch = jsonMatch[0].match(/"textResponse"\s*:\s*"([\s\S]*?)(?<!\\)"/);
+        if (innerMatch && innerMatch[1]) {
+          cleanMsg = innerMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
+        } else {
+          cleanMsg = cleanMsg.replace(/```(?:json)?[\s\S]*?```/gi, '').replace(/\{[\s\S]*\}/g, '').replace(/json\s+Salin\s*/gi, '').trim();
+        }
+      }
+    } catch (_) {}
+  }
+  return cleanMsg.trim();
+};
+
+/**
+ * One user prompt = one undoable AI transaction, even though the action processor closes a transaction every time
+ * its queue drains (which happens between streamed calls and during the self-correction turn). This keeps the
+ * snapshot of the FIRST segment and folds later segments into it, so a single "Undo" reverts the whole prompt.
+ */
+const trackAiTurnTransaction = () => {
+  let base: AiTransaction | null = null;
+  let merging = false;
+  const unsubscribe = useStore.subscribe((state: any, prev: any) => {
+    if (merging) return;
+    const tx: AiTransaction | null = state.aiTransaction;
+    if (tx === prev?.aiTransaction) return;
+    if (!tx) { base = null; return; }
+    if (base && tx.generation === base.generation && tx.sessionId === base.sessionId && tx.pageIndex === base.pageIndex) {
+      const merged: AiTransaction = {
+        ...tx,
+        id: base.id,
+        actionCount: base.actionCount + tx.actionCount,
+        notes: [...base.notes, ...tx.notes],
+        failures: [...base.failures, ...tx.failures],
+        snapshot: base.snapshot
+      };
+      merging = true;
+      try { useStore.getState().setAiTransaction(merged); } finally { merging = false; }
+      base = merged;
+    } else {
+      base = tx;
+    }
+  });
+  return { notes: (): string[] => base?.notes ?? [], stop: unsubscribe };
+};
+
+const sleepUnlessAborted = (ms: number, signal: AbortSignal) =>
+  new Promise<void>(resolve => {
+    if (signal.aborted) return resolve();
+    const t = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); resolve(); };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+
+const newStreamMessageId = () => `msg_stream_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+/** Attach an addressable outline (block ids / node names / item numbers) so the model can target edits precisely. */
+const withComponentOutlines = (doms: Record<string, any>): Record<string, any> =>
+  Object.fromEntries(Object.entries(doms || {}).map(([id, el]) => [id, { ...el, outline: describeComponentForAI(el) }]));
+
+export const useGeminiBrain = () => {
+  const setThinking = useStore((s) => s.setThinking);
+  const addAction = useStore((s) => s.addAction);
+  const addLog = useStore((s) => s.addLog);
+  const addMessage = useStore((s) => s.addMessage);
+  const setAgentMessage = useStore((s) => s.setAgentMessage);
+  const isProcessingRef = React.useRef(false); // Ref Lock
+
+  const processUserPrompt = useCallback(async (
+    prompt: string,
+    canvasRef: React.MutableRefObject<any>
+  ) => {
+    // Lock guard to prevent concurrent requests
+    if (isProcessingGlobal || isProcessingRef.current) {
+      addLog('Permintaan sebelumnya masih diproses, mohon tunggu.');
+      addMessage({ 
+        role: 'model', 
+        text: 'Tunggu sebentar, saya masih menyelesaikan permintaan sebelumnya...' 
+      });
+      return;
+    }
+
+    isProcessingGlobal = true;
+    isProcessingRef.current = true;
+    // A new prompt supersedes a pending board repair of the previous one (and must not merge into its undo).
+    cancelActiveSelfCorrect();
+    let thinkingStarted = false;
+    let txTracker: ReturnType<typeof trackAiTurnTransaction> | null = null;
+    let startSelfCorrection: (() => void) | null = null;
+
+    // Everything after the lock is taken lives in this try so the lock ALWAYS releases (B39).
+    try {
+    if (!canvasRef.current) {
+      return;
+    }
+    const canvas = canvasRef.current;
+    const storeState = useStore.getState();
+
+    // ── JEV SYSTEM 1 REFLEX GATE (Instant Classifier <15ms) ───────────
+    const isJevActive = storeState.experimentalConfig?.enabled && storeState.experimentalConfig?.jevModeEnabled !== false;
+    let jevLockedTargetId: string | undefined = undefined;
+
+    if (isJevActive) {
+      const jevResult = evaluateJevSystemOne(prompt, storeState, canvas);
+      if (jevResult.handled) {
+        sounds.play('pop');
+        const reply = jevResult.message || 'Perintah instan telah dijalankan.';
+        addMessage({
+          role: 'model',
+          text: reply
+        });
+        setAgentMessage(reply);
+        addLog(`⚡ Jev System 1 Reflex: ${jevResult.actionTaken} (<15ms)`);
+        return;
+      }
+      if (jevResult.lockIntent === 'modification') {
+        jevLockedTargetId = jevResult.targetObjectId;
+      }
+    }
+
+    setThinking(true);
+    thinkingStarted = true;
+    sounds.play('thinking');
+    addLog(`Pemindaian neural dimulai...`);
+
+    const abortController = new AbortController();
+    useStore.getState().setTaskAbortController(abortController);
+
+    const lessonDetection = detectLessonStart(prompt);
+    if (lessonDetection.isLessonStart) {
+      // Do not restart (and wipe the progress of) a lesson that is already running for the same subject.
+      const existingPlan = useStore.getState().lessonPlan;
+      if (existingPlan && existingPlan.subject === lessonDetection.subject) {
+        addLog(`📚 Lesson already active (${existingPlan.subject}); continuing.`);
+      } else {
+        storeState.startLesson(
+          lessonDetection.subject!,
+          lessonDetection.topic!,
+          lessonDetection.gradeLevel!
+        );
+        addLog(`📚 Lesson started: ${lessonDetection.subject} - ${lessonDetection.topic}`);
+      }
+    }
+
+      // --- 1/2. VIEWPORT + CONTEXT CAPTURE ---
+      const { tl, br, dataUrl, objectsJson } = captureBoardContext(canvas, storeState.domElements, true);
+
+      // --- 3. AI REQUEST ---
+      const intent = classifyIntent(prompt);
+      const currentStoreState = useStore.getState();
+      const { lessonPlan, activeMindmapNodes, attachedDocument } = currentStoreState;
+
+      // Build document context if user attached a document/PDF/file
+      const docContextStr = attachedDocument ? `
+[ATTACHED FILE/DOCUMENT: ${attachedDocument.name}]
+[TYPE: ${attachedDocument.category.toUpperCase()} | SIZE: ${(attachedDocument.size / 1024).toFixed(1)} KB${attachedDocument.pageCount ? ` | PAGES: ${attachedDocument.pageCount}` : ''}${attachedDocument.wordCount ? ` | WORDS: ${attachedDocument.wordCount}` : ''}]
+--- DOCUMENT CONTENT START ---
+${attachedDocument.text.slice(0, 120000)}
+--- DOCUMENT CONTENT END ---
+NOTE: The user has attached this document. Use its factual details, structure, and text to fulfill their request (such as answering questions, generating whiteboard mindmaps, summaries, diagrams, or explanations).
+` : '';
+
+      // Build lesson context string
+      const lessonContextStr = lessonPlan 
+        ? `
+LESSON CONTEXT:
+- Subject: ${lessonPlan.subject}
+- Topic: ${lessonPlan.topic}  
+- Grade: ${lessonPlan.gradeLevel}
+- Current Phase: ${lessonPlan.phase}
+- Completed: ${lessonPlan.completedSteps.length} steps done
+`
+        : '';
+
+      // Build existing mindmap context
+      const mindmapContextStr = activeMindmapNodes.length > 0
+        ? `
+EXISTING MINDMAP NODES (DO NOT RECREATE THESE):
+${activeMindmapNodes.map(n => 
+  `- "${n.text}" (${n.style})${n.parentNodeText ? ` → child of "${n.parentNodeText}"` : ' → ROOT'}`
+).join('\n')}
+
+INSTRUCTIONS FOR CONTINUING / EXPANDING / MODIFYING MINDMAP:
+- To EXPAND / CONTINUE this mindmap: call add_mindmap_node with text and parentNodeText set to the exact branch/node to extend.
+- To MODIFY a node: call modify_object with elementText (e.g. UPDATE_TEXT, CHANGE_COLOR) or drag_element.
+- To TIDY UP or REDESIGN layout: call relayout_mindmap.
+- To CREATE NEW mindmap: previous mindmap nodes will be cleared first.
+`
+        : '';
+
+      const isLongPrompt = prompt.length > 200 || prompt.includes('\n') || prompt.split(/\s+/).length > 30;
+      const longPromptDirective = isLongPrompt ? `
+[MULTI-STEP / LONG PROMPT DIRECTIVE]
+The user provided a detailed, multi-step, or structured request.
+1. Fulfill EVERY item, question, and visual requirement specified in the user message.
+2. Do not stop after the first step or truncate output; deliver both complete textual explanation and all required visual tool calls.
+3. Use clear markdown formatting with headings and bullet points.
+` : '';
+
+      const jevDirective = jevLockedTargetId ? `
+[JEV SYSTEM 1 DECISION: IN-PLACE MUTATION ONLY]
+Target Component ID: "${jevLockedTargetId}".
+DO NOT create a new widget. Call update_component targeting "${jevLockedTargetId}" with the updated code.
+` : '';
+
+      const enrichedPrompt = `
+${docContextStr}
+${longPromptDirective}
+${lessonContextStr}
+${mindmapContextStr}
+${jevDirective}
+[USER INTENT: ${intent.toUpperCase()}]
+[USER MESSAGE]: ${prompt}
+`.trim();
+
+      const forceTools = intent === 'creation' || intent === 'modification';
+
+      const lessonContextObj = lessonPlan ? {
+        subject: lessonPlan.subject,
+        topic: lessonPlan.topic,
+        gradeLevel: lessonPlan.gradeLevel,
+        phase: lessonPlan.phase,
+        existingMindmapNodes: activeMindmapNodes.map(n => n.text),
+        completedSteps: lessonPlan.completedSteps
+      } : undefined;
+
+      const inputDocMedia = storeState.attachedDocument?.dataUrl || storeState.lastUploadedImage;
+
+      const expConfig = storeState.experimentalConfig;
+      const historyDepth = (expConfig?.enabled && expConfig?.breakTheLimitAi !== false) ? 20 : 8;
+      // The user's current message is already in the store but is sent as `prompt`: exclude it from history
+      // and start history on a user turn (no duplicated prompt / leading model turn).
+      const history = buildHistory(storeState.messages, { currentPrompt: prompt, depth: historyDepth });
+
+      const maxCalls = (expConfig?.enabled && expConfig?.breakTheLimitAi !== false) ? 60 : 18;
+      const useStreaming = isStreamingEnabled();
+      const selfCorrectOn = isSelfCorrectEnabled();
+
+      // Ids that already existed: anything else on the board after the turn was made by this prompt.
+      const startIds = new Set<string>([
+        ...canvas.getObjects().map((o: any) => o?.id).filter(Boolean),
+        ...Object.keys(storeState.domElements || {})
+      ]);
+
+      // One undo for the whole prompt (streamed segments + corrective turn).
+      txTracker = trackAiTurnTransaction();
+
+      // ── Streamed model message: created on first text/call, updated as deltas arrive ──────────
+      let streamMsgId: string | null = null;
+      let pendingText = '';
+      let flushTimer: ReturnType<typeof setTimeout> | null = null;
+      const writeStreamText = (text: string) => {
+        if (!streamMsgId) {
+          streamMsgId = newStreamMessageId();
+          addMessage({ id: streamMsgId, role: 'model', text });
+          return;
+        }
+        const id = streamMsgId;
+        useStore.setState((state) => ({
+          messages: state.messages.map(m => (m.id === id ? { ...m, text } : m))
+        }));
+      };
+      const onStreamText = (fullText: string) => {
+        pendingText = fullText;
+        if (!streamMsgId) { writeStreamText(fullText); return; }
+        // Coalesce token-sized deltas so the chat list re-renders at most ~25x/s.
+        if (!flushTimer) {
+          flushTimer = setTimeout(() => { flushTimer = null; writeStreamText(pendingText); }, 40);
+        }
+      };
+      const cancelPendingFlush = () => { if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; } };
+
+      let enqueuedCount = 0;
+      const enqueue = (actions: AgentAction[]) => {
+        for (const a of actions) { addAction(a); enqueuedCount++; }
+      };
+
+      interface ModelTurnResult {
+        textResponse: string;
+        functionCalls: any[];
+        thought: string;
+        telemetry?: any;
+        model?: string;
+        provider?: string;
+        error?: AiServiceError;
+        correctedCount: number;
+      }
+
+      /**
+       * One request/response round trip. Streaming: each completed call is converted and enqueued immediately
+       * (same conversion path as the batch mode). Non-streaming: everything is converted after the response.
+       */
+      const runModelTurn = async (
+        params: GenerateParams,
+        view: { tl: Point; br: Point },
+        showMessage: boolean,
+        ctl: AbortController = abortController
+      ): Promise<ModelTurnResult> => {
+        const converter = createCallConverter({ tl: view.tl, br: view.br, maxCalls });
+        const isLive = () => !ctl.signal.aborted && useStore.getState().isThinking;
+        const collected: any[] = [];
+        let result: ModelTurnResult;
+
+        if (useStreaming) {
+          const res = await generateStream(params, {
+            onText: (_delta, full) => { if (showMessage && isLive()) onStreamText(full); },
+            onFunctionCall: (call) => {
+              if (!isLive()) return;
+              collected.push(call);
+              if (showMessage && !streamMsgId) writeStreamText('Mengerjakan di papan…');
+              enqueue(converter.push(call));
+            }
+          }, ctl.signal);
+          if (isLive()) {
+            const tail = converter.flush();
+            enqueue([...tail.paths, ...tail.mindmap]);
+          }
+          result = {
+            textResponse: res.textResponse, functionCalls: collected, thought: res.thought, telemetry: res.telemetry,
+            model: res.model, provider: res.provider, error: res.error, correctedCount: converter.correctedCount
+          };
+        } else {
+          const data = await generateActions(params, ctl.signal);
+          const calls: any[] = Array.isArray(data?.functionCalls) ? data.functionCalls : [];
+          result = {
+            textResponse: data?.textResponse || '', functionCalls: calls, thought: data?.thought || '', telemetry: data?.telemetry,
+            model: data?.model, provider: data?.provider, correctedCount: 0
+          };
+          if (isLive()) {
+            if (showMessage) {
+              // The message is published before the actions run (same order as before streaming existed).
+              const msg = cleanModelText(result.textResponse) || synthesizeFallbackResponse(calls, storeState.lessonPlan);
+              const tele = result.telemetry;
+              streamMsgId = newStreamMessageId();
+              addMessage({
+                id: streamMsgId,
+                role: 'model',
+                text: msg,
+                telemetryId: tele?.id,
+                tokens: tele?.totalTokens,
+                latencyMs: tele?.latencyMs,
+                costIdr: tele?.costIdr,
+                model: tele?.model || data?.model || storeState.selectedOllamaModel || storeState.selectedGeminiModel || storeState.selectedVertexModel,
+                provider: tele?.provider || data?.provider || storeState.aiPreference
+              });
+              setAgentMessage(msg);
+            }
+            const others: AgentAction[] = [];
+            for (const call of calls) others.push(...converter.push(call));
+            const tail = converter.flush();
+            // Same order as before: connectors, then the mindmap, then everything else.
+            enqueue([...tail.paths, ...tail.mindmap, ...others]);
+            result.correctedCount = converter.correctedCount;
+          }
+        }
+        return result;
+      };
+
+      const wasAborted = () => abortController.signal.aborted || !useStore.getState().isThinking;
+
+      // --- 3b. PRIMARY TURN ---
+      const primary = await runModelTurn(
+        {
+          prompt: enrichedPrompt,
+          canvasImageBase64: dataUrl,
+          canvasObjects: objectsJson,
+          viewport: { width: br.x - tl.x, height: br.y - tl.y },
+          highResInputImage: inputDocMedia,
+          history,
+          pageContext: { current: storeState.currentPageIndex, total: storeState.pages.length },
+          domElements: withComponentOutlines(storeState.domElements),
+          intent,
+          forceTools,
+          lessonContext: lessonContextObj
+        },
+        { tl, br },
+        true
+      );
+      cancelPendingFlush();
+
+      // Check if user clicked cancel during network generation
+      if (wasAborted()) {
+        logger.info('[GeminiBrain] Task was aborted by user during AI generation. Halting pipeline.');
+        return;
+      }
+
+      if (primary.thought) addLog(`AI Thoughts: ${primary.thought}`);
+      useStore.getState().setAttachedDocument(null);
+      useStore.getState().setLastUploadedImage(null);
+      if (primary.correctedCount > 0) addLog(`Auto-corrected ${primary.correctedCount} AI argument errors.`);
+      if (primary.error) addLog(`Respons AI terputus sebagian: ${primary.error.message}`);
+
+      const finalMsg = cleanModelText(primary.textResponse) || synthesizeFallbackResponse(primary.functionCalls, storeState.lessonPlan);
+      if (useStreaming) {
+        // Replace the streamed text with the server's cleaned final text and attach usage metadata.
+        const tele = primary.telemetry;
+        const meta = {
+          text: finalMsg,
+          telemetryId: tele?.id,
+          tokens: tele?.totalTokens,
+          latencyMs: tele?.latencyMs,
+          costIdr: tele?.costIdr,
+          model: tele?.model || primary.model || storeState.selectedOllamaModel || storeState.selectedGeminiModel || storeState.selectedVertexModel,
+          provider: tele?.provider || primary.provider || storeState.aiPreference
+        };
+        if (streamMsgId) {
+          const id = streamMsgId;
+          useStore.setState((state) => ({
+            messages: state.messages.map(m => (m.id === id ? { ...m, ...meta } : m))
+          }));
+        } else {
+          streamMsgId = newStreamMessageId();
+          addMessage({ id: streamMsgId, role: 'model', ...meta });
+        }
+        setAgentMessage(finalMsg);
+      }
+      const answerMsgId = streamMsgId as string | null;
+
+      // --- 4. SELF-CORRECTION (board feedback) ---
+      // Runs AFTER this prompt released the AI lock (so the chat is not blocked while the actions play): it waits
+      // for the actions to finish, measures the board and, if the AI left overlapping / clipped / off-screen content,
+      // sends up to SELF_CORRECT_MAX_ITERATIONS short layout-only requests. See startSelfCorrection below.
+      if (selfCorrectOn && enqueuedCount > 0 && intent !== 'question') {
+        const boardGeneration = useStore.getState().boardGeneration;
+        const pageIndex = useStore.getState().currentPageIndex;
+        const tracker = txTracker;
+        txTracker = null; // ownership moves to the self-correction run (it stops the tracker when done)
+
+        startSelfCorrection = () => {
+          const ctl = new AbortController();
+          cancelActiveSelfCorrect();
+          activeSelfCorrect = { ctl, stop: () => tracker?.stop() };
+          // The Cancel button aborts whatever controller is registered: this one while we wait / repair.
+          useStore.getState().setTaskAbortController(ctl);
+
+          const sameBoard = () => {
+            const st = useStore.getState();
+            return st.boardGeneration === boardGeneration && st.currentPageIndex === pageIndex;
+          };
+          const stopped = () => ctl.signal.aborted || !sameBoard();
+
+          void (async () => {
+            let iteration = 0;
+            let previousSignature: string | null = null;
+            try {
+              while (iteration < SELF_CORRECT_MAX_ITERATIONS && !stopped()) {
+                const settled = await waitForIdle(
+                  () => { const s = useStore.getState(); return s.actionQueue.length === 0 && !s.isActing; },
+                  (listener) => useStore.subscribe(listener as any),
+                  { maxMs: SELF_CORRECT_WAIT_MAX_MS, signal: ctl.signal }
+                );
+                if (settled !== 'idle') { if (settled === 'timeout') addLog('Self-correct dilewati (papan masih bekerja).'); break; }
+                // Let async widgets (Mermaid / Markmap) paint before we look at them.
+                await sleepUnlessAborted(SELF_CORRECT_SETTLE_MS, ctl.signal);
+                if (stopped()) break;
+
+                const st = useStore.getState();
+                const fresh = captureBoardContext(canvas, st.domElements, false);
+                const newIds = new Set<string>();
+                for (const o of canvas.getObjects()) if (o?.id && !startIds.has(o.id)) newIds.add(o.id);
+                for (const id of Object.keys(st.domElements || {})) if (!startIds.has(id)) newIds.add(id);
+
+                const viewRect = { left: fresh.tl.x, top: fresh.tl.y, width: fresh.br.x - fresh.tl.x, height: fresh.br.y - fresh.tl.y };
+                const observation = observeBoard(canvas, st.domElements, viewRect, {
+                  focusIds: newIds,
+                  probes: collectWidgetProbes(Object.keys(st.domElements || {}))
+                });
+                const decision = decideSelfCorrect({
+                  enabled: isSelfCorrectEnabled(),
+                  aborted: stopped(),
+                  iteration,
+                  newItemCount: newIds.size,
+                  issues: observation.issues,
+                  previousSignature,
+                  userIntent: intent
+                });
+                if (!decision.run) {
+                  if (decision.reason !== 'no_actionable_issues' && decision.reason !== 'no_new_content') {
+                    addLog(`Self-correct berhenti: ${decision.reason}`);
+                  }
+                  break;
+                }
+
+                // Another request (a new user prompt) owns the AI: never run two at once.
+                if (isProcessingGlobal || isProcessingRef.current) break;
+                isProcessingGlobal = true;
+                previousSignature = decision.signature;
+                iteration++;
+                addLog(`Self-correct ${iteration}/${SELF_CORRECT_MAX_ITERATIONS}: ${decision.actionable.map(i => `${i.kind}(${i.ids.join(',')})`).join('; ')}`);
+                setThinking(true);
+                setAgentMessage(SELF_CORRECT_STATUS_TEXT);
+                try {
+                  await runModelTurn(
+                    {
+                      prompt: buildSelfCorrectPrompt(),
+                      canvasImageBase64: '',
+                      canvasObjects: fresh.objectsJson,
+                      viewport: { width: viewRect.width, height: viewRect.height },
+                      highResInputImage: null,
+                      history: [],
+                      pageContext: { current: st.currentPageIndex, total: st.pages.length },
+                      domElements: withComponentOutlines(st.domElements),
+                      intent: SELF_CORRECT_INTENT,
+                      forceTools: true,
+                      boardObservation: buildObservationPayload(observation, viewRect, decision.actionable)
+                    },
+                    { tl: fresh.tl, br: fresh.br },
+                    false,
+                    ctl
+                  );
+                } finally {
+                  cancelPendingFlush();
+                  isProcessingGlobal = false;
+                  if (!ctl.signal.aborted) setThinking(false);
+                }
+              }
+            } catch (e: any) {
+              // A failed repair must never turn a successful answer into an error.
+              if (e?.name !== 'AbortError' && !ctl.signal.aborted) logger.warn('[GeminiBrain] Self-correct request failed', e);
+            } finally {
+              if (!ctl.signal.aborted) {
+                // Everything the prompt did, as one list of chips on the answer.
+                const allNotes = tracker?.notes() ?? [];
+                if (answerMsgId && allNotes.length > 0) {
+                  useStore.setState((state) => ({
+                    messages: state.messages.map(m => (m.id === answerMsgId ? { ...m, edits: allNotes } : m))
+                  }));
+                }
+                if (useStore.getState().agentMessage === SELF_CORRECT_STATUS_TEXT) setAgentMessage(finalMsg);
+              }
+              tracker?.stop();
+              if (activeSelfCorrect?.ctl === ctl) activeSelfCorrect = null;
+              if (useStore.getState().currentTaskAbortController === ctl) useStore.getState().setTaskAbortController(null);
+            }
+          })();
+        };
+      }
     } catch (error: any) {
       if (error?.name === 'AbortError' || error?.message?.includes('dibatalkan') || (thinkingStarted && !useStore.getState().isThinking)) {
         logger.info('[GeminiBrain] Task was aborted cleanly by user. Suppressing error alerts.');
@@ -1272,11 +1640,14 @@ ${jevDirective}
       addLog(`AI error: ${errorMsg}`);
       setAgentMessage(errorMsg);
     } finally {
+      txTracker?.stop();
       useStore.getState().setTaskAbortController(null);
       setThinking(false);
       sounds.stop('thinking');
       isProcessingGlobal = false;
       isProcessingRef.current = false;
+      // Board feedback loop: starts only once the lock is free, and only for a prompt that completed normally.
+      if (startSelfCorrection) startSelfCorrection();
     }
   }, [setThinking, addAction, addLog, addMessage, setAgentMessage]);
 

@@ -40,6 +40,21 @@ export const CONFIG = {
         thinkingBudget: 0,
       },
     },
+    // Streaming (POST /api/ai/generate-stream) and the board self-correction loop.
+    stream: {
+      /** SSE comment sent while an upstream call is quiet, so proxies keep the connection open. */
+      heartbeatMs: 15000,
+      /** The browser gives up when no bytes (heartbeats included) arrive for this long. */
+      clientIdleTimeoutMs: 60000,
+    },
+    selfCorrect: {
+      /** Corrective requests allowed per user prompt. */
+      maxIterations: 2,
+      /** Upper bound for waiting until the queued actions finished before measuring the board. */
+      waitMaxMs: 20000,
+      /** Pause after the queue drains so Mermaid / Markmap widgets can paint. */
+      settleMs: 900,
+    },
     request: {
       retryCount: 2,
       retryBaseDelayMs: 400,

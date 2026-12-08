@@ -60,6 +60,8 @@ export const generateSchema = z.object({
   pageContext: pageContextSchema,
   domElements: objectRecord.nullish().transform(v => v ?? {}),
   intent: optStr(32),
+  /** Compact JSON text of the client's board measurements (only used with intent 'self_correct'). */
+  boardObservation: optStr(4096),
   forceTools: z.boolean().nullish().transform(v => v ?? undefined),
   lessonContext: objectRecord.nullish().transform(v => v ?? undefined),
   ...providerFields

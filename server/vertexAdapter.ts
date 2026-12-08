@@ -1,4 +1,7 @@
-import { tools, buildSystemInstruction, validateFunctionCalls, extractThinking, ViewportBounds, getCapability } from './aiTools';
+import { buildSystemInstruction, validateFunctionCalls, extractThinking, ViewportBounds, getCapability, getToolsForIntent, applyIntentToSystemInstruction } from './aiTools';
+import { SseParser } from '../utils/sseParser';
+import { iterateBodyText } from './aiStreamTypes';
+import type { AgentGenerateParams, ProviderStreamEvent, StreamUsage } from './aiStreamTypes';
 import { CONFIG } from '../constants';
 import { combineSignals } from './abortUtil';
 import { AiRequestError } from './aiErrors';
@@ -78,51 +81,39 @@ export async function callVertexRestApi(
   return data;
 }
 
-export const generateAgentActionsVertex = async (
-  prompt: string,
-  canvasImageBase64: string,
-  canvasObjects: any[],
-  viewport: ViewportBounds,
-  highResInputImage?: string | null,
-  history: { role: 'user' | 'model'; text: string }[] = [],
-  pageContext?: { current: number; total: number },
-  domElements: Record<string, any> = {},
-  intent?: string,
-  forceTools?: boolean,
-  lessonContext?: any,
-  modelOverride?: string,
-  signal?: AbortSignal
-) => {
-  const extractImagePayload = (rawUri?: string | null) => {
-    if (!rawUri || typeof rawUri !== 'string') return null;
-    const trimmed = rawUri.trim();
-    if (!trimmed) return null;
-    const match = trimmed.match(/^data:([a-zA-Z0-9+.-]+\/[a-zA-Z0-9+.-]+);base64,(.*)$/s);
-    if (match) {
-      return { mimeType: match[1], data: match[2].trim() };
-    }
-    return { mimeType: 'image/png', data: trimmed };
-  };
+const extractImagePayload = (rawUri?: string | null) => {
+  if (!rawUri || typeof rawUri !== 'string') return null;
+  const trimmed = rawUri.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^data:([a-zA-Z0-9+.-]+\/[a-zA-Z0-9+.-]+);base64,(.*)$/s);
+  if (match) {
+    return { mimeType: match[1], data: match[2].trim() };
+  }
+  return { mimeType: 'image/png', data: trimmed };
+};
 
-  const canvasPayload = extractImagePayload(canvasImageBase64);
-  const inputImagePayload = extractImagePayload(highResInputImage);
+/** Builds the REST payload once for both the blocking and the streaming Vertex call. */
+const prepareVertexRequest = (p: AgentGenerateParams) => {
+  const canvasPayload = extractImagePayload(p.canvasImageBase64);
+  const inputImagePayload = extractImagePayload(p.highResInputImage);
 
   const { projectId, location } = getVertexTarget();
-  const selectedModel = resolveVertexModel(modelOverride);
+  const selectedModel = resolveVertexModel(p.model);
 
   const capability = getCapability(selectedModel);
-  let systemInstruction = buildSystemInstruction(canvasObjects || [], viewport, pageContext, domElements || {}, lessonContext, capability);
+  let systemInstruction = buildSystemInstruction(p.canvasObjects || [], p.viewport, p.pageContext, p.domElements || {}, p.lessonContext, capability);
 
-  const intentInstruction = intent === 'question'
+  const intentInstruction = p.intent === 'question'
     ? '\n\nNOTE: User is asking a QUESTION. Prioritize a helpful text answer. Only use tools if visualization would genuinely help.'
-    : intent === 'creation'
+    : p.intent === 'creation'
     ? '\n\nNOTE: User wants to CREATE something. Use tools immediately. Explain briefly what you made in your text response.'
     : '';
 
   systemInstruction += intentInstruction;
+  systemInstruction = applyIntentToSystemInstruction(systemInstruction, p.intent, p.boardObservation);
 
   const contents = [
-    ...(Array.isArray(history) ? history : []).map(h => ({
+    ...(Array.isArray(p.history) ? p.history : []).map(h => ({
       role: h.role === 'model' ? 'model' : 'user',
       parts: [{ text: String(h?.text ?? '') }]
     })),
@@ -131,7 +122,7 @@ export const generateAgentActionsVertex = async (
       parts: [
         ...(canvasPayload?.data ? [{ inlineData: { mimeType: canvasPayload.mimeType, data: canvasPayload.data } }] : []),
         ...(inputImagePayload?.data ? [{ inlineData: { mimeType: inputImagePayload.mimeType, data: inputImagePayload.data } }] : []),
-        { text: `User request: ${prompt}\n\nRemember: Thoroughly address the entire request. Use function calls for all visual artifacts, batching actions together, and explain in clear text.` }
+        { text: `User request: ${p.prompt}\n\nRemember: Thoroughly address the entire request. Use function calls for all visual artifacts, batching actions together, and explain in clear text.` }
       ]
     }
   ];
@@ -146,16 +137,40 @@ export const generateAgentActionsVertex = async (
       temperature: 0.2,
       maxOutputTokens: 8192,
       thinkingConfig: {
-        thinkingBudget: (prompt.length > 300) ? 1024 : 0
+        thinkingBudget: (p.prompt.length > 300) ? 1024 : 0
       }
     },
-    tools: [{ functionDeclarations: tools as any }],
+    tools: [{ functionDeclarations: getToolsForIntent(p.intent) as any }],
     toolConfig: {
       functionCallingConfig: {
         mode: 'AUTO'
       }
     }
   };
+
+  return { projectId, location, selectedModel, payload };
+};
+
+export const generateAgentActionsVertex = async (
+  prompt: string,
+  canvasImageBase64: string,
+  canvasObjects: any[],
+  viewport: ViewportBounds,
+  highResInputImage?: string | null,
+  history: { role: 'user' | 'model'; text: string }[] = [],
+  pageContext?: { current: number; total: number },
+  domElements: Record<string, any> = {},
+  intent?: string,
+  forceTools?: boolean,
+  lessonContext?: any,
+  modelOverride?: string,
+  signal?: AbortSignal,
+  boardObservation?: string
+) => {
+  const { projectId, location, selectedModel, payload } = prepareVertexRequest({
+    prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements,
+    intent, forceTools, lessonContext, boardObservation, model: modelOverride
+  });
 
   const data = await callVertexRestApi(projectId, location, selectedModel, payload, signal);
 
@@ -192,6 +207,74 @@ export const generateAgentActionsVertex = async (
     usageMetadata: data.usageMetadata
   };
 };
+
+/**
+ * Streaming variant over Vertex REST `:streamGenerateContent?alt=sse`. Uses the same URL builder, model
+ * allowlist and timeout as the blocking call; stops reading (and cancels the HTTP body) on abort.
+ */
+export async function* streamAgentActionsVertex(params: AgentGenerateParams): AsyncGenerator<ProviderStreamEvent> {
+  const { projectId, location, selectedModel, payload } = prepareVertexRequest(params);
+  // Validates project/location/model and URL-encodes each segment.
+  const url = `${buildVertexUrl(projectId, location, selectedModel, 'streamGenerateContent')}?alt=sse`;
+
+  const auth = await getAuthClient();
+  const client = await auth.getClient();
+  const tokenResponse = await client.getAccessToken();
+  const token = tokenResponse.token;
+
+  const timeoutMs = (CONFIG.ai.vertex as any).generateTimeoutMs ?? 120_000;
+  const signal = combineSignals(timeoutMs, params.signal);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'Accept': 'text/event-stream'
+    },
+    body: JSON.stringify(payload),
+    signal
+  });
+
+  if (!response.ok) {
+    const data: any = await response.json().catch(() => ({}));
+    // Vertex answers errors as a JSON object (or a one-element array when streaming).
+    const errBody = Array.isArray(data) ? data[0] : data;
+    const error: any = new Error(String(errBody?.error?.message || response.statusText || `HTTP ${response.status}`).slice(0, 500));
+    error.status = response.status;
+    error.code = errBody?.error?.code;
+    throw error;
+  }
+
+  const parser = new SseParser();
+  let usage: StreamUsage | undefined;
+
+  function* handle(events: ReturnType<SseParser['push']>): Generator<ProviderStreamEvent> {
+    for (const ev of events) {
+      let chunk: any;
+      try { chunk = JSON.parse(ev.data); } catch { continue; }
+      if (chunk?.error) {
+        const error: any = new Error(String(chunk.error.message || 'Vertex stream error').slice(0, 500));
+        error.status = chunk.error.code;
+        throw error;
+      }
+      const parts: any[] = chunk?.candidates?.[0]?.content?.parts || [];
+      for (const part of parts) {
+        if (part?.functionCall?.name) {
+          yield { type: 'functionCall', call: { name: part.functionCall.name, args: part.functionCall.args || {} } };
+        } else if (typeof part?.text === 'string' && part.text) {
+          yield part.thought ? { type: 'thought', delta: part.text } : { type: 'text', delta: part.text };
+        }
+      }
+      if (chunk?.usageMetadata) usage = chunk.usageMetadata;
+    }
+  }
+
+  for await (const text of iterateBodyText(response.body as any, signal)) {
+    yield* handle(parser.push(text));
+  }
+  yield* handle(parser.flush());
+  if (usage) yield { type: 'usage', usage };
+}
 
 export const generateToolContentVertex = async (toolId: string, prompt: string, modelOverride?: string, signal?: AbortSignal): Promise<any> => {
   const { projectId, location } = getVertexTarget();

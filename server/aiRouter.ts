@@ -27,6 +27,10 @@ import { createRateLimiter } from "./rateLimit";
 import { requireApiToken, requireLoopbackUnlessToken } from "./apiAuth";
 import { classifyAiError, normalizeStatus } from "./aiErrors";
 import { combineSignals } from "./abortUtil";
+import { runAgentStream } from "./aiStream";
+import type { EmittedStreamEvent, StreamMode } from "./aiStream";
+import { filterCallsForIntent } from "./aiTools";
+import { formatSseData } from "../utils/sseParser";
 import { TtlLruCache, hashKey } from "./lruCache";
 import { isValidOllamaModelId, sanitizeModelId, sanitizeOllamaModelId } from "./modelAllowlist";
 import { buildOllamaHeaders, resolveOllamaUrl } from "./ollamaUrl";
@@ -55,6 +59,8 @@ const limiters = {
 };
 
 aiRouter.post('/generate', limiters.generate, requireApiToken);
+// Streaming shares the /generate bucket (same 30/min budget) and the same token check.
+aiRouter.post('/generate-stream', limiters.generate, requireApiToken);
 aiRouter.post('/tool-content', limiters.toolContent, requireApiToken);
 aiRouter.post('/transcribe', limiters.transcribe, requireApiToken);
 aiRouter.post('/pull-model', limiters.pullModel, requireLoopbackUnlessToken);
@@ -87,7 +93,7 @@ const jsonDefault = express.json({ limit: CONFIG.ai.request.defaultBodyLimit });
 const jsonMedia = express.json({ limit: mediaLimitBytes });
 
 aiRouter.use((req: Request, res: Response, next: NextFunction) => {
-  const isMediaRoute = req.method === 'POST' && (req.path === '/generate' || req.path === '/transcribe');
+  const isMediaRoute = req.method === 'POST' && (req.path === '/generate' || req.path === '/generate-stream' || req.path === '/transcribe');
   return (isMediaRoute ? jsonMedia : jsonDefault)(req, res, next);
 });
 
@@ -469,7 +475,7 @@ aiRouter.post("/generate", async (req, res) => {
   const {
     prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements,
     aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel,
-    intent, forceTools, lessonContext, sessionId
+    intent, forceTools, lessonContext, sessionId, boardObservation
   } = parsedBody.data;
   const activeSessionId = sessionId || (req.headers['x-session-id'] as string) || 'session_default';
   const signal = clientAbortSignal(res);
@@ -531,17 +537,17 @@ aiRouter.post("/generate", async (req, res) => {
           if (mode === 'vertex') {
             activeModel = resolveVertexModel(selectedVertexModel);
             result = await generateAgentActionsVertex(
-              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, intent, forceTools, lessonContext, activeModel, signal
+              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, intent, forceTools, lessonContext, activeModel, signal, boardObservation
             );
           } else if (mode === 'gemini') {
             activeModel = sanitizeModelId(selectedGeminiModel, getGeminiModel());
             result = await generateAgentActionsGemini(
-              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, geminiApiKey, intent, forceTools, lessonContext, activeModel, signal
+              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, geminiApiKey, intent, forceTools, lessonContext, activeModel, signal, boardObservation
             );
           } else if (mode === 'ollama') {
             activeModel = sanitizeOllamaModelId(selectedOllamaModel || status.ollamaStatus?.activeModel, getOllamaModel());
             result = await generateAgentActionsOllama(
-              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, ollamaBaseUrl, intent, forceTools, lessonContext, activeModel, signal
+              prompt, canvasImageBase64, canvasObjects as any, viewport, highResInputImage, history as ChatHistory, pageContext, domElements, ollamaBaseUrl, intent, forceTools, lessonContext, activeModel, signal, boardObservation
             );
           }
           modeSuccess = true;
@@ -571,6 +577,11 @@ aiRouter.post("/generate", async (req, res) => {
 
     if (!success) {
       throw lastError || new Error('Semua penyedia AI yang dikonfigurasi gagal memproses permintaan.');
+    }
+
+    // Self-correction turns may only re-arrange existing content (enforced here as well as in the prompt).
+    if (result && Array.isArray(result.functionCalls)) {
+      result = { ...result, functionCalls: filterCallsForIntent(result.functionCalls, intent) };
     }
 
     const duration = Date.now() - startTime;
@@ -625,6 +636,209 @@ aiRouter.post("/generate", async (req, res) => {
     });
     logger.error("Generate error", { name: error?.name, status: normalizeStatus(error) });
     sendAiError(res, error);
+  }
+});
+
+const streamHeartbeatMs = (): number => {
+  const v = Number(process.env.TRIDO_STREAM_HEARTBEAT_MS);
+  return Number.isFinite(v) && v >= 20 ? v : CONFIG.ai.stream.heartbeatMs;
+};
+
+/**
+ * Streaming twin of POST /generate (same validated body, same auth / rate-limit / body-limit).
+ * Replies `text/event-stream`; every `data:` line is one JSON event (see server/aiStream.ts for the contract):
+ *   {type:'text',delta} | {type:'functionCall',call} | {type:'done',...telemetry} | {type:'error',error,code,retryable}
+ * A `: ping` comment is sent every 15 s; the upstream call is cancelled when the client disconnects.
+ */
+aiRouter.post("/generate-stream", async (req, res) => {
+  const startTime = Date.now();
+  const parsedBody = parseBody(generateSchema, req.body);
+  if (parsedBody.ok === false) return sendInvalidRequest(res, parsedBody.fields);
+  const {
+    prompt, canvasImageBase64, canvasObjects, viewport, highResInputImage, history, pageContext, domElements,
+    aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel,
+    intent, forceTools, lessonContext, sessionId, boardObservation
+  } = parsedBody.data;
+  const activeSessionId = sessionId || (req.headers['x-session-id'] as string) || 'session_default';
+  const signal = clientAbortSignal(res);
+  let activeMode: 'vertex' | 'gemini' | 'ollama' | 'unknown' = 'unknown';
+  let activeModel = 'unknown';
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const writeRaw = (chunk: string) => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(chunk);
+  };
+  const send = (payload: unknown) => writeRaw(formatSseData(payload));
+  writeRaw(': connected\n\n');
+  const heartbeat = setInterval(() => writeRaw(': ping\n\n'), streamHeartbeatMs());
+  heartbeat.unref?.();
+  const close = () => {
+    clearInterval(heartbeat);
+    if (!res.writableEnded && !res.destroyed) res.end();
+  };
+  res.on('close', () => clearInterval(heartbeat));
+
+  const sendError = (error: unknown) => {
+    const classified = classifyAiError(error);
+    send({ type: 'error', error: classified.message, code: classified.code, retryable: classified.retryable });
+  };
+
+  try {
+    const configuredMode = getRuntimePreference(aiPreference);
+    const status = await getAvailableMode(geminiApiKey, ollamaBaseUrl, selectedOllamaModel);
+    const candidateModes = getCandidateModes(configuredMode, status, geminiApiKey);
+
+    if (candidateModes.length === 0 || status.mode === 'unavailable') {
+      let reason = 'no_internet';
+      let serviceName = 'AI';
+      if (configuredMode === 'gemini') {
+        reason = status.geminiStatus?.reason || 'no_internet';
+        serviceName = 'Gemini';
+      } else if (configuredMode === 'vertex') {
+        reason = status.vertexStatus?.reason || 'no_internet';
+        serviceName = 'Vertex AI';
+      } else {
+        reason = status.ollamaStatus?.online ? 'model_missing' : 'local_unavailable';
+        serviceName = 'Ollama';
+      }
+      telemetryService.recordEvent({
+        sessionId: activeSessionId,
+        endpoint: '/api/ai/generate-stream',
+        provider: 'unknown',
+        model: 'unavailable',
+        prompt: prompt || '',
+        latencyMs: Date.now() - startTime,
+        status: 'error',
+        errorCode: reason,
+        errorMessage: `Layanan ${serviceName} tidak tersedia.`
+      });
+      send({
+        type: 'error',
+        error: `Layanan ${serviceName} tidak tersedia.`,
+        code: reason === 'invalid_key' || reason === 'missing_project' ? 'invalid_key' : 'no_internet',
+        retryable: true
+      });
+      return;
+    }
+
+    const modelFor = (mode: StreamMode): string => {
+      if (mode === 'vertex') return resolveVertexModel(selectedVertexModel);
+      if (mode === 'gemini') return sanitizeModelId(selectedGeminiModel, getGeminiModel());
+      return sanitizeOllamaModelId(selectedOllamaModel || status.ollamaStatus?.activeModel, getOllamaModel());
+    };
+
+    const outcome = await runAgentStream({
+      candidateModes: candidateModes as StreamMode[],
+      modelFor,
+      params: {
+        prompt,
+        canvasImageBase64,
+        canvasObjects: canvasObjects as any,
+        viewport,
+        highResInputImage,
+        history: history as ChatHistory,
+        pageContext,
+        domElements,
+        intent,
+        forceTools,
+        lessonContext,
+        boardObservation
+      },
+      geminiApiKey,
+      ollamaBaseUrl,
+      signal,
+      emit: (event: EmittedStreamEvent) => send(event),
+      onMode: (mode, model) => { activeMode = mode; activeModel = model; }
+    });
+
+    if (signal.aborted || outcome.aborted) return; // client left: nothing to answer, upstream already cancelled
+
+    if (!outcome.ok) {
+      const error = outcome.error ?? new Error('Semua penyedia AI yang dikonfigurasi gagal memproses permintaan.');
+      telemetryService.recordEvent({
+        sessionId: activeSessionId,
+        endpoint: '/api/ai/generate-stream',
+        provider: activeMode,
+        model: activeModel,
+        prompt: prompt || '',
+        latencyMs: Date.now() - startTime,
+        status: 'error',
+        errorCode: classifyAiError(error).code,
+        errorMessage: (error as any)?.message || String(error)
+      });
+      logger.error("Generate-stream error", { name: (error as any)?.name, status: normalizeStatus(error) });
+      sendError(error);
+      return;
+    }
+
+    const usage = outcome.usageMetadata || {};
+    const promptTokens = Number(usage.promptTokenCount) || Math.round((prompt?.length || 0) / 4);
+    const outputTokens = Number(usage.candidatesTokenCount) || Math.round((outcome.textResponse?.length || 0) / 4);
+    const teleRecord = telemetryService.recordEvent({
+      sessionId: activeSessionId,
+      endpoint: '/api/ai/generate-stream',
+      provider: outcome.mode || activeMode,
+      model: outcome.model || activeModel,
+      prompt: prompt || '',
+      promptTokens,
+      outputTokens,
+      thinkingTokens: outcome.thought ? Math.round(outcome.thought.length / 4) : 0,
+      latencyMs: Date.now() - startTime,
+      status: 'success',
+      functionCalls: outcome.functionCalls,
+      responseText: outcome.textResponse,
+      canvasObjectsCount: Array.isArray(canvasObjects) ? canvasObjects.length : 0,
+      domElementsCount: domElements ? Object.keys(domElements).length : 0
+    });
+
+    send({
+      type: 'done',
+      textResponse: outcome.textResponse,
+      thought: outcome.thought || undefined,
+      functionCallCount: outcome.functionCalls.length,
+      validationErrors: outcome.validationErrors,
+      usageMetadata: outcome.usageMetadata,
+      streamed: outcome.streamed,
+      provider: outcome.mode,
+      model: outcome.model,
+      telemetry: {
+        id: teleRecord.id,
+        promptTokens: teleRecord.promptTokens,
+        outputTokens: teleRecord.outputTokens,
+        totalTokens: teleRecord.totalTokens,
+        costUsd: teleRecord.costUsd,
+        costIdr: teleRecord.costIdr,
+        latencyMs: teleRecord.latencyMs,
+        provider: teleRecord.provider,
+        model: teleRecord.model,
+        sheetSyncStatus: teleRecord.sheetSyncStatus
+      }
+    });
+  } catch (error: any) {
+    if (!signal.aborted) {
+      telemetryService.recordEvent({
+        sessionId: activeSessionId,
+        endpoint: '/api/ai/generate-stream',
+        provider: activeMode,
+        model: activeModel,
+        prompt: prompt || '',
+        latencyMs: Date.now() - startTime,
+        status: 'error',
+        errorCode: classifyAiError(error).code,
+        errorMessage: error?.message || String(error)
+      });
+      logger.error("Generate-stream error", { name: error?.name, status: normalizeStatus(error) });
+      sendError(error);
+    }
+  } finally {
+    close();
   }
 });
 

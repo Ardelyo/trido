@@ -19,27 +19,13 @@ import { Server } from "socket.io";
 import os from "os";
 import { aiRouter } from "./server/aiRouter";
 import { CONFIG } from "./constants";
-import { ClientToServerEvents, ServerToClientEvents, SocketInterServerEvents } from "./types";
+import { SocketInterServerEvents } from "./types";
 import { createLogger } from "./utils/logger";
-import { RoomStore, ServerRoom } from "./server/roomStore";
-import {
-  canWriteToRoom,
-  decideJoinRole,
-  isValidRoomId,
-  parseJoinPayload,
-  withinSizeLimit
-} from "./server/roomAuth";
+import { RoomStore } from "./server/roomStore";
+import { registerSocketHandlers, RoomServer, RoomSocketData, ServerClientToServer, ServerServerToClient } from "./server/socketHandlers";
 import { SlidingWindowLimiter, createRateLimiter, stopAllRateLimiters } from "./server/rateLimit";
 
 const logger = createLogger('server');
-
-// ── Socket.IO contract (server side) ──────────────────────────────────────────
-// `join-room` accepts the legacy string form or `{ roomId, hostToken? }`; the server answers with `room-role`.
-type JoinRoomPayload = string | { roomId: string; hostToken?: string };
-type RoomRolePayload = { roomId: string; role: 'host' | 'viewer'; hostToken?: string };
-type ServerClientToServer = Omit<ClientToServerEvents, 'join-room'> & { 'join-room': (payload: JoinRoomPayload) => void };
-type ServerServerToClient = ServerToClientEvents & { 'room-role': (payload: RoomRolePayload) => void };
-interface RoomSocketData { hostRooms: Set<string> }
 
 // Rooms file: configurable via env, defaults to cwd.
 // On ephemeral hosts (Render, Railway) this resets on deploy — that is expected
@@ -52,12 +38,6 @@ const resolvePort = (): number => {
   const n = Number(process.env.PORT || process.env.SERVER_PORT || CONFIG.server.defaultPort);
   return Number.isInteger(n) && n > 0 && n < 65536 ? n : CONFIG.server.defaultPort;
 };
-
-const MAX_ROOMS_PER_SOCKET = 8;
-const MAX_DELTA_OBJECTS = 50_000;
-
-const isFiniteNumberArray = (v: unknown, maxLen: number): v is number[] =>
-  Array.isArray(v) && v.length > 0 && v.length <= maxLen && v.every(n => typeof n === 'number' && Number.isFinite(n));
 
 const trim = (v: unknown, max: number): string | undefined =>
   typeof v === 'string' ? v.slice(0, max) : undefined;
@@ -80,7 +60,7 @@ async function startServer() {
     (process.env.NODE_ENV === 'production' ? false : '*');
 
   const httpServer = createServer(app);
-  const io = new Server<ServerClientToServer, ServerServerToClient, SocketInterServerEvents, RoomSocketData>(httpServer, {
+  const io: RoomServer = new Server<ServerClientToServer, ServerServerToClient, SocketInterServerEvents, RoomSocketData>(httpServer, {
     cors: {
       origin: allowedOrigin,
       methods: ["GET", "POST"]
@@ -96,7 +76,6 @@ async function startServer() {
     ttlMs: CONFIG.server.roomTtlMs
   });
   store.load();
-  const rooms = store.rooms;
   const roomCreateLimiter = new SlidingWindowLimiter({ windowMs: 10 * 60_000, max: 60 });
 
   const roomHasSockets = (roomId: string) => (io.sockets.adapter.rooms.get(roomId)?.size ?? 0) > 0;
@@ -109,195 +88,7 @@ async function startServer() {
   }, CONFIG.server.roomSweepIntervalMs);
   sweepTimer.unref();
 
-  io.use((socket, next) => {
-    socket.data.hostRooms = new Set<string>();
-    next();
-  });
-
-  io.on("connection", (socket) => {
-    logger.info("Client connected", { socketId: socket.id });
-
-    /** Returns the room only if this socket joined it AND holds host rights; otherwise null (silent reject). */
-    const authorizeWrite = (roomId: unknown): ServerRoom | null => {
-      if (!isValidRoomId(roomId)) return null;
-      const room = rooms.get(roomId);
-      if (!room) return null;
-      const allowed = canWriteToRoom({
-        roomId,
-        socketInRoom: socket.rooms.has(roomId),
-        socketId: socket.id,
-        roomHostSocketId: room.hostSocketId,
-        hostRooms: socket.data.hostRooms
-      });
-      return allowed ? room : null;
-    };
-
-    socket.on("join-room", (payload) => {
-      const parsed = parseJoinPayload(payload);
-      if (!parsed) return;
-      const { roomId, hostToken } = parsed;
-
-      let room = rooms.get(roomId);
-
-      if (!room) {
-        // Creating a room: enforce per-socket, per-IP and global caps.
-        if (socket.rooms.size > MAX_ROOMS_PER_SOCKET) return;
-        if (!roomCreateLimiter.hit(socket.handshake.address || socket.id).allowed) {
-          socket.emit("sync-error", { message: "Terlalu banyak ruangan dibuat. Coba lagi nanti." });
-          return;
-        }
-        if (store.isFull()) store.evictExpired(roomHasSockets);
-        if (store.isFull()) {
-          socket.emit("sync-error", { message: "Server sedang penuh. Coba lagi nanti." });
-          return;
-        }
-      } else if (!socket.rooms.has(roomId) && socket.rooms.size > MAX_ROOMS_PER_SOCKET) {
-        return;
-      }
-
-      const decision = decideJoinRole(room, hostToken);
-      let issuedToken: string | undefined;
-
-      if (decision.role === 'host') {
-        if ('hostTokenHash' in decision) {
-          issuedToken = decision.hostToken;
-          if (room) room.hostTokenHash = decision.hostTokenHash;
-          else room = store.createRoom(roomId, decision.hostTokenHash, socket.id);
-        }
-        const hostRoom = room as ServerRoom;
-        hostRoom.hostSocketId = socket.id;
-        socket.data.hostRooms.add(roomId);
-      }
-
-      const current = room as ServerRoom;
-      current.lastActive = Date.now();
-      socket.join(roomId);
-      if (decision.role === 'host' && issuedToken) store.schedulePersist();
-
-      // Role first, so the client knows its rights before the initial state arrives.
-      socket.emit("room-role", {
-        roomId,
-        role: decision.role,
-        ...(issuedToken ? { hostToken: issuedToken } : {})
-      });
-
-      // Send current state to newly joined client
-      socket.emit("canvas-init", current.state || []);
-      if (current.lastViewport) {
-        socket.emit("viewport-update", { socketId: 'host', viewport: current.lastViewport });
-      }
-      if (current.domElements) {
-        socket.emit("dom-elements-init", current.domElements);
-      }
-
-      logger.info("Socket joined room", { socketId: socket.id, roomId, role: decision.role });
-    });
-
-    // Receive full canvas snapshots (host only)
-    socket.on("canvas-update", (payload) => {
-      if (!payload || typeof payload !== 'object') return;
-      const { roomId, data } = payload as { roomId: unknown; data: unknown };
-      const room = authorizeWrite(roomId);
-      if (!room) return;
-      if (!data || typeof data !== 'object') return;
-      if (!withinSizeLimit(data, CONFIG.server.maxCanvasPayloadChars)) {
-        logger.warn("Rejected oversized canvas-update", { socketId: socket.id });
-        return;
-      }
-      room.state = data as ServerRoom['state'];
-      room.lastActive = Date.now();
-      store.schedulePersist();
-      socket.to(roomId as string).emit("canvas-update", room.state);
-    });
-
-    // Receive incremental canvas object delta updates (host only)
-    socket.on("canvas-delta", (payload) => {
-      if (!payload || typeof payload !== 'object') return;
-      const { roomId, delta } = payload as { roomId: unknown; delta: any };
-      const room = authorizeWrite(roomId);
-      if (!room || !delta || typeof delta !== 'object') return;
-      if (!withinSizeLimit(delta, CONFIG.server.maxDeltaPayloadChars)) {
-        logger.warn("Rejected oversized canvas-delta", { socketId: socket.id });
-        return;
-      }
-      const action = delta.action;
-      if (action !== "add" && action !== "modify" && action !== "remove") return;
-      if ((typeof delta.objectId !== 'string' && typeof delta.objectId !== 'number')) return;
-      if (action !== "remove" && (!delta.objectData || typeof delta.objectData !== 'object')) return;
-
-      const applyToList = (objects: any[]): any[] => {
-        if (action === "add" || action === "modify") {
-          const idx = objects.findIndex((o: any) => o && o.id === delta.objectId);
-          if (idx >= 0) {
-            objects[idx] = delta.objectData;
-          } else if (objects.length < MAX_DELTA_OBJECTS) {
-            objects.push(delta.objectData);
-          }
-          return objects;
-        }
-        return objects.filter((o: any) => !o || o.id !== delta.objectId);
-      };
-
-      if (room.state && !Array.isArray(room.state)) {
-        const stateObj = room.state as Record<string, any>;
-        stateObj.objects = applyToList(Array.isArray(stateObj.objects) ? stateObj.objects : []);
-      } else if (Array.isArray(room.state)) {
-        room.state = applyToList(room.state as any[]);
-      }
-      room.lastActive = Date.now();
-      store.schedulePersist();
-      socket.to(roomId as string).emit("canvas-delta", delta);
-    });
-
-    // Receive viewport updates (host only)
-    socket.on("viewport-update", (payload) => {
-      if (!payload || typeof payload !== 'object') return;
-      const { roomId, viewport } = payload as { roomId: unknown; viewport: unknown };
-      const room = authorizeWrite(roomId);
-      if (!room || !isFiniteNumberArray(viewport, 16)) return;
-      if (!withinSizeLimit(viewport, CONFIG.server.maxViewportPayloadChars)) return;
-      room.viewports[socket.id] = viewport;
-      room.lastViewport = viewport;
-      room.lastActive = Date.now();
-      store.schedulePersist();
-      socket.to(roomId as string).emit("viewport-update", {
-        socketId: socket.id,
-        viewport
-      });
-    });
-
-    socket.on("dom-elements-update", (payload) => {
-      if (!payload || typeof payload !== 'object') return;
-      const { roomId, domElements } = payload as { roomId: unknown; domElements: unknown };
-      const room = authorizeWrite(roomId);
-      if (!room || !domElements || typeof domElements !== "object" || Array.isArray(domElements)) return;
-      if (!withinSizeLimit(domElements, CONFIG.server.maxCanvasPayloadChars)) {
-        logger.warn("Rejected oversized dom-elements-update", { socketId: socket.id });
-        return;
-      }
-      room.domElements = domElements as ServerRoom['domElements'];
-      room.lastActive = Date.now();
-      store.schedulePersist();
-      socket.to(roomId as string).emit("dom-elements-update", room.domElements);
-    });
-
-    // `disconnecting` still has socket.rooms populated (it is empty by `disconnect`).
-    socket.on("disconnecting", () => {
-      const now = Date.now();
-      for (const roomId of socket.rooms) {
-        if (roomId === socket.id) continue;
-        const room = rooms.get(roomId);
-        if (!room) continue;
-        delete room.viewports[socket.id];
-        if (room.hostSocketId === socket.id) room.hostSocketId = null;
-        room.lastActive = now;
-      }
-    });
-
-    socket.on("disconnect", () => {
-      logger.info("Client disconnected", { socketId: socket.id });
-    });
-  });
+  const handlers = registerSocketHandlers(io, { store, roomCreateLimiter });
 
   // API routes FIRST
   app.get("/api/health", (_req, res) => {
@@ -424,6 +215,7 @@ async function startServer() {
     shuttingDown = true;
     logger.info(`Received ${signal}, flushing rooms and shutting down`);
     clearInterval(sweepTimer);
+    handlers.dispose();
     stopAllRateLimiters();
     store.flushSync();
     const force = setTimeout(() => process.exit(0), 5000);

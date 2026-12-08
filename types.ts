@@ -204,8 +204,55 @@ export interface RoomState {
   domElements: Record<string, DomElementState>;
 }
 
+// ── Student mode / live quiz payloads ─────────────────────────────────────────
+/** A quiz answer: option index / "true" / "false" / free text, a list of strings, or left->right pairs (drag-match). */
+export type QuizAnswerValue = string | string[] | Record<string, string>;
+
+export interface QuizParticipant {
+  id: string;
+  nickname: string;
+  joinedAt: number;
+  /** False while the student's socket is disconnected (answers are kept). */
+  online?: boolean;
+}
+
+export interface QuizQuestionResults {
+  /** Canonical answer key -> number of students. */
+  counts: Record<string, number>;
+  total: number;
+  /** Number of correct answers (only after the host revealed the answers; essay is never graded). */
+  correct?: number;
+}
+
+export interface QuizStudentResult {
+  nickname: string;
+  answers: Record<string, QuizAnswerValue>;
+  /** Correct answers so far (only after reveal). */
+  score?: number;
+  /** Number of auto-gradable questions (only after reveal). */
+  graded?: number;
+}
+
+export interface QuizResultsPayload {
+  widgetId: string;
+  perQuestion: Record<string, QuizQuestionResults>;
+  /** Host-only: every student's answers. */
+  perStudent?: Record<string, QuizStudentResult>;
+  participants: number;
+  locked: boolean;
+  revealed: boolean;
+  epoch: number;
+}
+
+export type QuizControlAction = 'lock' | 'unlock' | 'reset' | 'reveal';
+
+export type QuizAnswerRejectReason =
+  | 'not_joined' | 'unknown_widget' | 'unknown_question' | 'invalid_answer'
+  | 'locked' | 'rate_limited' | 'limit';
+
 // Socket.IO contract for board collaboration. Hosts emit updates; viewers receive
 // current canvas, viewport, and DOM overlay state for the joined room.
+// Students are viewers that additionally emit `student-join` and `quiz-answer`; they can never write board state.
 export interface ClientToServerEvents {
   // Join or create a collaboration room. `hostToken` proves host identity when re-joining a room.
   'join-room': (payload: { roomId: string; hostToken?: string }) => void;
@@ -217,6 +264,17 @@ export interface ClientToServerEvents {
   'viewport-update': (payload: { roomId: string; viewport: ViewportTransform }) => void;
   // Broadcast interactive DOM overlay state from the host to viewers.
   'dom-elements-update': (payload: { roomId: string; domElements: Record<string, DomElementState> }) => void;
+  // Viewer -> server: register as a student. `studentId` (from a previous `student-ack`) resumes an identity after reconnect.
+  'student-join': (payload: { roomId: string; nickname: string; studentId?: string }) => void;
+  // Student -> server: answer one question of a quiz widget.
+  'quiz-answer': (payload: { roomId: string; widgetId: string; questionId: string; answer: QuizAnswerValue }) => void;
+  // Host -> server: lock / unlock / reset / reveal a quiz widget. `correct`/`explanations` (reveal) come from the host's widget config.
+  'quiz-control': (payload: {
+    roomId: string; widgetId: string; action: QuizControlAction;
+    correct?: Record<string, QuizAnswerValue>; explanations?: Record<string, string>;
+  }) => void;
+  // Host -> server: ask for the aggregated results of one widget (or all widgets when `widgetId` is omitted).
+  'quiz-results-request': (payload: { roomId: string; widgetId?: string }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -228,14 +286,26 @@ export interface ServerToClientEvents {
   'canvas-delta': (delta: any) => void;
   // Camera transform broadcast; socketId identifies the emitting host/client.
   'viewport-update': (payload: { socketId: string; viewport: ViewportTransform }) => void;
-  // Initial DOM overlay state sent after joining.
+  // Initial DOM overlay state sent after joining (quiz answers are redacted for non-host sockets).
   'dom-elements-init': (data: Record<string, DomElementState>) => void;
-  // DOM overlay updates broadcast to viewers.
+  // DOM overlay updates broadcast to viewers (quiz answers are redacted for non-host sockets).
   'dom-elements-update': (data: Record<string, DomElementState>) => void;
   // Role assignment after joining. The first joiner becomes host and receives a `hostToken`.
   'room-role': (payload: { roomId: string; role: 'host' | 'viewer'; hostToken?: string }) => void;
-  // Reserved for server-side sync validation/reporting failures.
-  'sync-error': (payload: { message: string }) => void;
+  // Server-side sync validation/reporting failures. `code` is a stable machine-readable reason when available.
+  'sync-error': (payload: { message: string; code?: string }) => void;
+  // Host only: current roster of students.
+  'participants-update': (payload: { participants: QuizParticipant[] }) => void;
+  // Student only: join accepted (nickname may have been made unique).
+  'student-ack': (payload: { studentId: string; nickname: string }) => void;
+  // Student only: result of one `quiz-answer`.
+  'quiz-answer-ack': (payload: { widgetId: string; questionId: string; accepted: boolean; reason?: QuizAnswerRejectReason }) => void;
+  // Host only: aggregated results for one widget.
+  'quiz-results': (payload: QuizResultsPayload) => void;
+  // Everyone: the host revealed the answers of a widget.
+  'quiz-reveal': (payload: { widgetId: string; correct: Record<string, QuizAnswerValue>; explanations?: Record<string, string> }) => void;
+  // Everyone: lock / reveal state of a widget (`epoch` increments on reset so clients can drop stale local answers).
+  'quiz-state': (payload: { widgetId: string; locked: boolean; revealed: boolean; epoch: number }) => void;
 }
 
 export interface SocketInterServerEvents {}

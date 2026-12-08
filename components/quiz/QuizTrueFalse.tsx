@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { QuizResultsToggle } from './QuizResultsPanel';
+import { QUIZ_VIEWER_HINT, useQuizViewerMode } from './useQuizViewerMode';
 
 interface QuizTrueFalseProps {
   config: {
@@ -14,6 +16,7 @@ interface QuizTrueFalseProps {
 export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
   const [selected, setSelected] = useState<boolean | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const viewer = useQuizViewerMode();
 
   const statementText = config?.statement || config?.question || config?.title || 'Pernyataan Konsep Pembelajaran';
   const expectedBool = config?.isTrue !== undefined ? config.isTrue : (config?.correct !== undefined ? Boolean(config.correct) : true);
@@ -36,7 +39,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
   const isCorrect = selected === expectedBool;
 
   return (
-    <div className="flex w-full h-full flex-col bg-white p-6 font-sans select-none">
+    <div className="flex w-full h-full flex-col bg-white p-6 font-sans select-none relative">
       <div className="flex-1 flex flex-col justify-center items-center text-center">
         <span className="text-[11px] font-black tracking-widest text-trido uppercase mb-3 bg-trido/5 px-3 py-1 rounded-full">
           ⚖️ Benar atau Salah
@@ -47,7 +50,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
         
         <div className="flex gap-4 w-full px-2">
           <button
-            onClick={() => !submitted && setSelected(true)}
+            onClick={() => !submitted && !viewer && setSelected(true)}
             className={`flex-1 rounded-2xl border-2 py-5 flex flex-col justify-center items-center gap-2 transition-all duration-200 ${getBtnClass(true)}`}
           >
             <div className="bg-white p-2.5 rounded-full shadow-sm">
@@ -57,7 +60,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
           </button>
           
           <button
-            onClick={() => !submitted && setSelected(false)}
+            onClick={() => !submitted && !viewer && setSelected(false)}
             className={`flex-1 rounded-2xl border-2 py-5 flex flex-col justify-center items-center gap-2 transition-all duration-200 ${getBtnClass(false)}`}
           >
             <div className="bg-white p-2.5 rounded-full shadow-sm">
@@ -69,7 +72,9 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
       </div>
       
       <div className="mt-4 border-t border-slate-100 pt-3 flex flex-col gap-2">
-        {!submitted ? (
+        {viewer ? (
+          <p className="rounded-xl bg-slate-50 p-3 text-center text-xs font-semibold text-slate-600 no-print">{QUIZ_VIEWER_HINT}</p>
+        ) : !submitted ? (
            <button 
              disabled={selected === null}
              onClick={() => setSubmitted(true)}
@@ -102,6 +107,8 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
            </div>
         )}
       </div>
+
+      <QuizResultsToggle componentType="QUIZ_TRUE_FALSE" config={config} />
     </div>
   );
 };

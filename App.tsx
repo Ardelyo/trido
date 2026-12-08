@@ -17,6 +17,8 @@ import { QuickGuideModal } from './components/QuickGuideModal';
 import { GsapInteractionEffects } from './components/GsapInteractionEffects';
 import { SaveMenu } from './components/SaveMenu';
 import { useSocketSync } from './hooks/useSocketSync';
+import { StudentJoinGate } from './components/student/StudentJoinGate';
+import { StudentQuizPanel } from './components/student/StudentQuizPanel';
 import { useAiStatus } from './hooks/useAiStatus';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -291,6 +293,9 @@ const App: React.FC = () => {
              <Logo />
           </div>
 
+          {/* Student mode: nickname gate + live quiz panel (viewer role only) */}
+          <StudentJoinGate />
+          <StudentQuizPanel />
 
           <AnimatePresence>
             {!canvasRef.current && (

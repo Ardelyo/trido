@@ -6,6 +6,10 @@ type SharedTools = {
   buildSystemInstruction: (...args: any[]) => string;
   validateFunctionCalls: (calls: any[], canvasObjects: any[], domElements?: Record<string, any>) => { isValid: boolean; errors: string[]; fixedCalls: any[] };
   getCapability: (model: string) => any;
+  // Self-correction helpers (present once server/aiTools.ts ships them; the handler degrades gracefully otherwise).
+  applyIntentToSystemInstruction?: (systemInstruction: string, intent?: string | null, boardObservation?: string | null) => string;
+  getToolsForIntent?: (intent?: string | null) => any[];
+  filterCallsForIntent?: <T>(calls: T[], intent?: string | null) => T[];
 };
 
 let sharedTools: SharedTools | null = null;
@@ -50,7 +54,8 @@ export default async function handler(req: any, res: any) {
       selectedVertexModel,
       selectedGeminiModel,
       intent,
-      lessonContext
+      lessonContext,
+      boardObservation
     } = parsed.data;
 
     const modelName = resolveApiModel(selectedVertexModel || selectedGeminiModel);
@@ -135,9 +140,15 @@ CRITICAL EXECUTION RULES:
       ? '\n\nNOTE: User wants to CREATE something. Use tools immediately. Explain briefly what you made in your text response.'
       : '';
 
-    const systemInstruction = (shared
+    const SELF_CORRECT_TOOLS = ['drag_element', 'modify_object', 'reorganize_canvas', 'relayout_mindmap', 'pan_camera'];
+    const baseSystemInstruction = (shared
       ? shared.buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, shared.getCapability(modelName))
       : inlineSystemInstruction) + intentInstruction;
+    const systemInstruction = shared?.applyIntentToSystemInstruction
+      ? shared.applyIntentToSystemInstruction(baseSystemInstruction, intent, boardObservation)
+      : intent === 'self_correct'
+        ? `## SELF-CORRECTION MODE (layout repair only)\nYou are fixing layout problems listed below. Use only ${SELF_CORRECT_TOOLS.join('/')}; do not create new content; stop if no fix is needed.\n<board_observation>\n${String(boardObservation || '').slice(0, 4096)}\n</board_observation>\n\n${baseSystemInstruction}`
+        : baseSystemInstruction;
 
     const inlineToolsDeclarations = [
       {
@@ -438,7 +449,9 @@ CRITICAL EXECUTION RULES:
       }
     ];
 
-    const toolsDeclarations = shared ? shared.tools : inlineToolsDeclarations;
+    const toolsDeclarations = shared
+      ? (shared.getToolsForIntent ? shared.getToolsForIntent(intent) : shared.tools)
+      : (intent === 'self_correct' ? inlineToolsDeclarations.filter((t: any) => SELF_CORRECT_TOOLS.includes(t.name)) : inlineToolsDeclarations);
 
     const contents = [
       ...history.map((h: any) => ({
@@ -500,6 +513,12 @@ CRITICAL EXECUTION RULES:
       const validation = shared.validateFunctionCalls(functionCalls, canvasObjects, domElements);
       validationErrors = validation.errors;
       if (!validation.isValid) functionCalls = validation.fixedCalls;
+    }
+
+    if (intent === 'self_correct') {
+      functionCalls = shared?.filterCallsForIntent
+        ? shared.filterCallsForIntent(functionCalls, intent)
+        : functionCalls.filter((c: any) => SELF_CORRECT_TOOLS.includes(c?.name) && (c.name !== 'modify_object' || ['MOVE_TO_GRID', 'RESIZE'].includes(String(c.args?.action))));
     }
 
     if (signal.aborted) return;

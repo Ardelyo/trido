@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from '../../utils/toast';
+import { QuizResultsToggle } from './QuizResultsPanel';
+import { QUIZ_VIEWER_HINT, useQuizViewerMode } from './useQuizViewerMode';
 
 interface QuizMultipleChoiceProps {
   config: {
@@ -25,6 +27,7 @@ interface QuizMultipleChoiceProps {
 export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }) => {
   const [selected, setSelected] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const viewer = useQuizViewerMode();
 
   // Extract question from direct or nested structure
   const questionText = config?.question || 
@@ -89,7 +92,7 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
           return (
             <button
               key={i}
-              onClick={() => !submitted && setSelected(i)}
+              onClick={() => !submitted && !viewer && setSelected(i)}
               className={`w-full rounded-2xl border-2 p-3.5 text-left transition-all duration-200 ${optClass} group flex items-center gap-3`}
             >
               <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors font-bold text-xs
@@ -113,7 +116,9 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
       </div>
       
       <div className="mt-4 border-t border-slate-100 pt-3 flex flex-col gap-2">
-        {!submitted ? (
+        {viewer ? (
+          <p className="rounded-xl bg-slate-50 p-3 text-center text-xs font-semibold text-slate-600 no-print">{QUIZ_VIEWER_HINT}</p>
+        ) : !submitted ? (
            <button 
              disabled={selected === null}
              onClick={() => setSubmitted(true)}
@@ -148,6 +153,8 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
            </div>
         )}
       </div>
+
+      <QuizResultsToggle componentType="QUIZ_MULTIPLE_CHOICE" config={config} />
 
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 5px; }
