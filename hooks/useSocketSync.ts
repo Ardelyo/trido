@@ -16,6 +16,16 @@ import {
 const logger = createLogger('socket-sync');
 
 type BoardSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+/**
+ * The server keeps a room's canvas as a plain array of objects (deltas push into it), but fabric's
+ * loadFromJSON needs `{ version, objects }`. Passing the bare array loads nothing, so late joiners
+ * would never see shapes drawn before they arrived.
+ */
+export function toFabricJson(data: unknown): any {
+  if (Array.isArray(data)) return { version: '5.3.0', objects: data };
+  return data;
+}
+
 export type SocketRole = 'host' | 'viewer' | 'pending';
 export type SocketConnection = 'disabled' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -269,7 +279,8 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       }
     });
 
-    socket.on('canvas-init', (data) => {
+    socket.on('canvas-init', (raw) => {
+      const data = toFabricJson(raw);
       if (isViewerRef.current && data) {
          if (canvasRef.current) {
              try {
@@ -285,7 +296,8 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       }
     });
 
-    socket.on('canvas-update', (data) => {
+    socket.on('canvas-update', (raw) => {
+      const data = toFabricJson(raw);
       if (isViewerRef.current && canvasRef.current && data) {
          try {
            canvasRef.current.loadFromJSON(data, () => {

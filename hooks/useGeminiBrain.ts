@@ -905,7 +905,10 @@ const createCallConverter = ({ tl, br, maxCalls }: CallConverterOptions): CallCo
 
       // Stage 2: Deduplication
       const args = call.args || {};
-      const sig = [call.name, args.text || '', args.gridPosition || '', args.parentNodeText || '', args.objectId || '', args.fromNodeText || '', args.toNodeText || ''].join(':');
+      // Only byte-identical calls are duplicates. A coarser signature (name/text/gridPosition…) used to
+      // collapse legitimate calls, e.g. two text-less create_shape calls at different x/y.
+      let sig: string;
+      try { sig = `${call.name}:${JSON.stringify(args)}`; } catch { sig = `${call.name}:${seq}`; }
       if (seenSigs.has(sig)) { logger.warn(`[Dedup] Skipped: ${sig}`); return []; }
       seenSigs.add(sig);
 

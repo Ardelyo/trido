@@ -74,6 +74,23 @@ export const readStoredStudentId = (roomId: string): string | undefined => safeG
 export const storeStudentId = (roomId: string, studentId: string) => safeSet(idKey(roomId), studentId);
 export const clearStoredStudent = (roomId: string) => { safeRemove(NICK_KEY); safeRemove(idKey(roomId)); };
 
+// A student's own answers survive a reload (the server keeps and grades them, so the UI must show them too).
+const answersKey = (studentId: string) => `trido_student_answers_${studentId}`;
+const loadStoredAnswers = (studentId: string): Record<string, Record<string, LocalAnswer>> => {
+  try {
+    const parsed = JSON.parse(safeGet(answersKey(studentId)) ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+};
+const persistAnswers = (studentId: string | null, answers: Record<string, Record<string, LocalAnswer>>) => {
+  if (!studentId) return;
+  const keep: Record<string, Record<string, LocalAnswer>> = {};
+  for (const [w, byQ] of Object.entries(answers)) {
+    for (const [q, a] of Object.entries(byQ)) if (a.status !== 'rejected') (keep[w] ??= {})[q] = a;
+  }
+  safeSet(answersKey(studentId), JSON.stringify(keep));
+};
+
 let eventSeq = 0;
 const makeEvent = (e: Omit<QuizEvent, 'seq'>): QuizEvent => ({ ...e, seq: ++eventSeq });
 
@@ -96,7 +113,12 @@ export const useStudentQuizStore = create<StudentQuizState>((set, get) => ({
 
   onJoinAck: ({ studentId, nickname }) => {
     storeNickname(nickname);
-    set({ studentId, nickname, joinStatus: 'joined', joinError: null });
+    // Resume: bring back what this student already answered (unacknowledged ones are re-sent by pendingAnswers).
+    const restored = loadStoredAnswers(studentId);
+    set((s) => ({
+      studentId, nickname, joinStatus: 'joined', joinError: null,
+      answers: Object.keys(s.answers).length ? s.answers : restored,
+    }));
   },
 
   onJoinError: (code) => set((s) => (s.joinStatus === 'joined' ? s : { joinStatus: 'error', joinError: code })),
@@ -104,18 +126,22 @@ export const useStudentQuizStore = create<StudentQuizState>((set, get) => ({
   dismiss: () => set({ dismissed: true }),
   reopen: () => set((s) => ({ dismissed: false, joinStatus: s.joinStatus === 'joined' ? 'joined' : 'idle', joinError: null })),
 
-  setLocalAnswer: (widgetId, questionId, answer) => set((s) => ({
-    answers: {
+  setLocalAnswer: (widgetId, questionId, answer) => set((s) => {
+    const answers = {
       ...s.answers,
-      [widgetId]: { ...s.answers[widgetId], [questionId]: { answer, status: 'sending' } },
-    },
-  })),
+      [widgetId]: { ...s.answers[widgetId], [questionId]: { answer, status: 'sending' as const } },
+    };
+    persistAnswers(s.studentId, answers);
+    return { answers };
+  }),
 
   markAnswer: (widgetId, questionId, status, reason) => set((s) => {
     const current = s.answers[widgetId]?.[questionId];
     if (!current) return s;
+    const answers = { ...s.answers, [widgetId]: { ...s.answers[widgetId], [questionId]: { ...current, status, reason } } };
+    persistAnswers(s.studentId, answers);
     return {
-      answers: { ...s.answers, [widgetId]: { ...s.answers[widgetId], [questionId]: { ...current, status, reason } } },
+      answers,
       lastEvent: status === 'sending' ? s.lastEvent : makeEvent({ type: status === 'accepted' ? 'accepted' : 'rejected', widgetId, questionId, reason }),
     };
   }),
@@ -125,18 +151,21 @@ export const useStudentQuizStore = create<StudentQuizState>((set, get) => ({
   },
 
   onQuizState: ({ widgetId, locked, revealed, epoch }) => set((s) => {
-    const prev = s.widgets[widgetId];
+    // The server only sends quiz-state for widgets that already have state, so the FIRST state a student
+    // sees may already be a lock or a reset. Compare against the implicit initial state, not "nothing".
+    const prev: WidgetQuizState = s.widgets[widgetId] ?? { locked: false, revealed: false, epoch: 0 };
     const next: WidgetQuizState = { locked, revealed, epoch };
-    const wasReset = prev !== undefined && epoch > prev.epoch;
+    const wasReset = epoch > prev.epoch;
     const answers = wasReset ? omit(s.answers, widgetId) : s.answers;
+    if (wasReset) persistAnswers(s.studentId, answers);
     const reveals = wasReset || !revealed ? omit(s.reveals, widgetId) : s.reveals;
     const type: QuizEvent['type'] = wasReset ? 'reset' : revealed ? 'revealed' : locked ? 'locked' : 'unlocked';
-    const changed = !prev || prev.locked !== locked || prev.revealed !== revealed || wasReset;
+    const changed = prev.locked !== locked || prev.revealed !== revealed || wasReset;
     return {
       widgets: { ...s.widgets, [widgetId]: next },
       answers,
       reveals,
-      lastEvent: changed && prev ? makeEvent({ type, widgetId }) : s.lastEvent,
+      lastEvent: changed ? makeEvent({ type, widgetId }) : s.lastEvent,
     };
   }),
 
