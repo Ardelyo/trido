@@ -11,7 +11,7 @@ Welcome to the official documentation index for **Trido — AI Smartboard for In
 | [**`../README.md`**](../README.md) | All | Project overview, Pak Damar's story, architecture diagram, quick start & `.exe` download |
 | [**`../JURY_INSTALL_GUIDE.md`**](../JURY_INSTALL_GUIDE.md) | Judges & Evaluators | Step-by-step evaluation guide (`Trido-Setup-1.0.0.exe`, `start.bat`, Ollama & API Key setup) |
 | [**`../RELEASE_NOTES.md`**](../RELEASE_NOTES.md) | Users & Judges | Release highlights, distribution formats & desktop app overview |
-| [**`../CHANGELOG.md`**](../CHANGELOG.md) | Developers & Reviewers | Chronological release history (`v1.1.0`, `v1.0.0`), security fixes & feature additions |
+| [**`../CHANGELOG.md`**](../CHANGELOG.md) | Developers & Reviewers | Chronological release history (`Unreleased`, `1.1.0` feature set, `1.0.0`), security fixes & feature additions |
 
 ---
 
@@ -30,9 +30,10 @@ Welcome to the official documentation index for **Trido — AI Smartboard for In
 
 | Document | Audience | Description |
 |----------|----------|-------------|
-| [**`API_DOCUMENTATION.md`**](./API_DOCUMENTATION.md) | Engineers & Reviewers | REST API endpoints (`/api/ai/*`), Socket.IO real-time events (`canvas-delta`, `dom-elements-update`), and data schemas |
-| [**`DEPLOYMENT.md`**](./DEPLOYMENT.md) | DevOps & Engineers | Local production build, Windows Electron `.exe` packaging, Docker & Vercel deployment |
-| [**`../CONTRIBUTING.md`**](../CONTRIBUTING.md) | Contributors & Reviewers | Quality gates (`npm run check`, `npx vitest run`), UI/UX standards, and PR conventions |
+| [**`API_DOCUMENTATION.md`**](./API_DOCUMENTATION.md) | Engineers & Reviewers | REST API endpoints (`/api/ai/*`), auth, rate limits and error shape, the Socket.IO host/viewer room protocol, and data schemas |
+| [**`DEPLOYMENT.md`**](./DEPLOYMENT.md) | DevOps & Engineers | Every environment variable, local production build, Windows Electron `.exe` packaging, Docker & Vercel deployment |
+| [**`TESTING.md`**](./TESTING.md) | Contributors & QA | Vitest vs Playwright E2E, how to run them, CI gates and the accessibility known-issues allowlist |
+| [**`../CONTRIBUTING.md`**](../CONTRIBUTING.md) | Contributors & Reviewers | Quality gates (`npm run check`, `npx vitest run`, `npx playwright test`), UI/UX standards, and PR conventions |
 | [**`../SECURITY.md`**](../SECURITY.md) | Security Reviewers | SSRF protection, iframe sandboxing, DOMPurify XSS defenses & vulnerability reporting |
 | [**`../AGENTS.md`**](../AGENTS.md) | AI Coding Agents | Definitive codebase map and zero-thrashing protocol for autonomous coding agents |
 

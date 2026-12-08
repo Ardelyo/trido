@@ -1,9 +1,10 @@
 # Trido — AI-Powered Smartboard for Inclusive Classroom Education
 
 [![CI — Typecheck, Test & Build](https://github.com/Ardelyo/trido/actions/workflows/ci.yml/badge.svg)](https://github.com/Ardelyo/trido/actions/workflows/ci.yml)
-[![Release v1.1.0](https://img.shields.io/badge/release-v1.1.0-1550aa?style=flat-square)](https://github.com/Ardelyo/trido/releases/latest)
+[![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-1550aa?style=flat-square)](https://github.com/Ardelyo/trido/releases/latest)
 [![Windows Desktop .exe](https://img.shields.io/badge/Windows_Desktop-.exe_Installer-ffcc00?style=flat-square&logo=windows&logoColor=0a1a3a)](https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe)
-[![Tests](https://img.shields.io/badge/tests-126%20passing%20(17%20suites)-10b981?style=flat-square)](#testing--quality-gates)
+[![Unit tests](https://img.shields.io/badge/unit_tests-432%20passing%20(41%20files)-10b981?style=flat-square)](#6-testing--quality-gates)
+[![E2E](https://img.shields.io/badge/e2e-10%20Playwright%20tests-10b981?style=flat-square)](./docs/TESTING.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a1a3a?style=flat-square)](./LICENSE)
 
 > *"Technology is abundant. But the people who actually care about inclusion — those are rare."*
@@ -63,6 +64,8 @@ Trido supports a **Hybrid Cloud + 100% Offline Local AI** architecture configura
 | **🏠 Ollama Local (Offline)** | `trido-model:latest` (9B Flagship)<br>`trido-gemma:2b` / `gemma4:e2b` (Edge) | [Ollama](https://ollama.com) installed locally (1-click download inside Settings) | **100% Free Forever & 100% Offline** |
 | **✨ Google Gemini Cloud** | `gemini-3.8-flash` (Default)<br>`gemini-2.5-flash` / `gemini-2.5-pro` | Personal [Google AI Studio API Key](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`) | Free tier available; key stored locally in browser |
 | **🌐 Vertex AI (Demo / Enterprise)** | `gemini-3.8-flash`<br>`gemma-4-31b-it` | `GOOGLE_CLOUD_PROJECT` (Built-in `gemma4good` demo project enabled for evaluation) | Evaluation demo *(Note: built-in demo cloud will not be free forever; use Ollama Local or a personal API key for long-term use)* |
+
+> **Hosting Trido for others?** Set `TRIDO_API_TOKEN` (clients then send `x-trido-token`), `ALLOWED_ORIGIN` and `TRUST_PROXY` so strangers cannot spend your AI credentials. Rate limits, the room host/viewer protocol and every environment variable are documented in [`docs/API_DOCUMENTATION.md`](./docs/API_DOCUMENTATION.md) and [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md).
 
 ### Pulling Local Trido Models via Ollama
 ```bash
@@ -150,7 +153,9 @@ trido/
 │
 ├── electron/                       # Standalone desktop app (main.ts, preload.ts, splash.html, setup.html)
 ├── api/                            # Vercel serverless API functions (/api/ai/*, /api/health)
-├── tests/                          # 17 Vitest unit & integration test suites (126 tests)
+├── tests/                          # 41 Vitest unit & integration test files (432 passing, 2 skipped)
+├── e2e/                            # Playwright E2E + axe accessibility gate (10 tests, see docs/TESTING.md)
+├── playwright.config.ts            # Starts `server.ts` on :3100 and runs Chromium
 └── docs/                           # Comprehensive technical, pedagogical & research documentation
 ```
 
@@ -158,14 +163,20 @@ trido/
 
 ## 6. Testing & Quality Gates
 
-All pull requests and commits to `main` are validated by [`.github/workflows/ci.yml`](./.github/workflows/ci.yml):
+All pull requests and commits to `main` are validated by [`.github/workflows/ci.yml`](./.github/workflows/ci.yml), which runs, in order:
 
 ```bash
-npm run check          # Strict TypeScript compilation check (tsc --noEmit)
-npx vitest run         # Run all 17 Vitest test suites (126 tests)
-npm run build          # Build production frontend & PWA bundle (dist/)
-npm run build:electron:win  # Package Windows installer (dist-release/Trido Setup 1.0.0.exe)
+npm run check                          # Strict TypeScript check, client (tsc --noEmit)
+npx tsc -p tsconfig.server.json --noEmit   # TypeScript check, server
+npm run lint                           # ESLint (warnings allowed, errors fail)
+npx vitest run                         # 41 unit/integration files, 432 passing tests (2 skip without Python/faster_whisper)
+npm run build                          # Production frontend & PWA bundle (dist/)
+npx playwright test                    # 10 end-to-end tests in Chromium (see below)
 ```
+
+**End-to-end safety net** (`npm run e2e`, no manual server needed): smoke load with zero page errors, widget-XSS sanitization, undo keeps AI widgets, rapid page switching, host/viewer room sync with write authorization, and an axe-core WCAG 2 A/AA accessibility gate with a documented known-issues list. Details, the allowlist workflow and troubleshooting: [`docs/TESTING.md`](./docs/TESTING.md).
+
+Packaging a Windows installer (not part of CI): `npm run build:electron:win` produces `dist-release/Trido-Setup-1.0.0.exe`.
 
 ---
 
@@ -178,7 +189,8 @@ See **[`docs/README.md`](./docs/README.md)** for the full index. Key documents:
 | **Quick Start & Judging** | [`JURY_INSTALL_GUIDE.md`](./JURY_INSTALL_GUIDE.md) | Step-by-step installation, `.exe` setup & evaluation checklist |
 | **Educator Guides** | [`docs/TEACHER_GUIDE.md`](./docs/TEACHER_GUIDE.md) · [`docs/USAGE.md`](./docs/USAGE.md) | Classroom workflows, voice commands & widget guide for teachers |
 | **Comprehensive Manual** | [`docs/TRIDO_COMPREHENSIVE_GUIDE_ID.md`](./docs/TRIDO_COMPREHENSIVE_GUIDE_ID.md) · [`EN`](./docs/TRIDO_COMPREHENSIVE_GUIDE_EN.md) | Full end-to-end documentation in Bahasa Indonesia & English |
-| **Architecture & API** | [`docs/API_DOCUMENTATION.md`](./docs/API_DOCUMENTATION.md) · [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) | REST endpoints (`/api/ai/*`), Socket.IO events, Docker & Electron packaging |
+| **Architecture & API** | [`docs/API_DOCUMENTATION.md`](./docs/API_DOCUMENTATION.md) · [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) | REST endpoints (`/api/ai/*`), auth/rate limits/error shape, Socket.IO room protocol, every environment variable, Docker & Electron packaging |
+| **Testing** | [`docs/TESTING.md`](./docs/TESTING.md) | Unit vs E2E tests, how to run them, the accessibility allowlist |
 | **AI Research & Models** | [`docs/TRIDO_MODEL_FINE_TUNING_RESEARCH_REPORT.md`](./docs/TRIDO_MODEL_FINE_TUNING_RESEARCH_REPORT.md) | Teacher-Student distillation (`trido-model:latest` & `trido-gemma:2b`) & benchmarks |
 | **Governance & Security** | [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`SECURITY.md`](./SECURITY.md) · [`CHANGELOG.md`](./CHANGELOG.md) | Contribution rules, security architecture & release changelog |
 

@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Security & stability pass (2026-12-08)
+Full audit: [`docs/AUDIT-2026-12-08.md`](./docs/AUDIT-2026-12-08.md) (findings, fixes and caveats by id).
+
+**Security**
+- Collaboration rooms (Socket.IO): the first joiner becomes **host** and receives a one-time `hostToken` (`room-role`); only host sockets that are room members can write `canvas-update`, `canvas-delta`, `viewport-update`, `dom-elements-update`. Viewer/non-member writes are dropped. Room ids come from `crypto.randomUUID`; payload caps, room cap, per-IP room-creation limit, idle-room eviction and flush-on-SIGTERM added (S4, L2). Protocol documented in `docs/API_DOCUMENTATION.md`.
+- Widget/markmap HTML goes through a **DOMPurify** sanitizer (`utils/sanitizeHtml.ts`); Mermaid runs with `securityLevel: 'strict'` (S2, S3, S15). `dompurify` is now a direct dependency.
+- Electron: URL trust check parses the origin (no `@`/port-prefix/`file://` bypass), media permission is origin-checked, renderer `sandbox: true` (S1, S11).
+- AI API: model-id allowlist, per-route **rate limits** and body limits (`/generate` 30/min, `/transcribe` 10/min, `/pull-model` 3/min, ...), optional **`TRIDO_API_TOKEN`** (`x-trido-token` / Bearer), loopback-only `/pull-model` and `/telemetry/config` when no token is set, zod request validation, Ollama URL override pinned to host and port (S5-S7, S12, S13, B21).
+- Telemetry: webhook URL is never returned (masked), must be an Apps Script URL, sheet id is encoded, CSV formula injection neutralised; no transcripts or model responses in logs (S8, S16, S17).
+- Raw upstream errors only with `TRIDO_DEBUG_ERRORS=1`; unified error shape `{ error, code, retryable, ... }` (S14, B20). Gemini key only sent when a Gemini route can use it (S9).
+- fabric.js is **vendored** (`public/vendor/fabric.min.js`) instead of loaded from a CDN; the board shows an error state when it is missing (S10, B5).
+- `npm audit --omit=dev`: no critical/high advisories left.
+
+**Stability / data loss**
+- Undo/redo and page loads no longer delete AI widgets; page switches no longer overwrite the target page; viewers can no longer pan/zoom or save (B1, B2, B32, B33).
+- Sessions: serialized saves with a session index instead of loading every board on each save, capped chat history, autosave error handling (B3, B18, L3, L4).
+- Microphone: listening stops when assistive mode turns off or on unmount, bounded restarts, streams released on failure; ambient commands now require the wake word and confirm destructive actions (L1, L8-L10, B4, B13).
+- Widgets: end-timestamp timer, state survives fullscreen, attendance persisted, per-widget error boundary, pointer events for touch, CSV round-trip (B6-B8, B19, B28, B31, B34).
+- Server: honours `PORT` before `SERVER_PORT`, bounded LRU status cache, working timeouts/aborts, correct 429/401/404 classification, Vertex only "configured" with a project/credentials (B20-B24).
+
+**Behaviour change:** deployments that relied on the hard-coded demo GCP project must set `VERTEX_PROJECT_ID`/`GOOGLE_CLOUD_PROJECT`, provide credentials, or use `AI_MODE=vertex`.
+
+### Testing, CI & documentation (this wave)
+- **Playwright E2E suite** (`e2e/`, `playwright.config.ts`, `npm run e2e`): smoke, widget XSS, undo-keeps-widgets (B1), rapid page switching (B2), two-browser room sync with host/viewer authorization, and an **axe-core accessibility gate** (WCAG 2 A/AA) with a shrinking known-issues allowlist (`e2e/a11y-known-issues.json`). Runs against `server.ts` on port 3100 with an isolated rooms file.
+- **CI** (`.github/workflows/ci.yml`): now also runs the server `tsc`, ESLint, and the Playwright suite (chromium only, browsers cached, report artifact on failure).
+- Vitest ignores `e2e/**`; new devDependencies `@playwright/test`, `@axe-core/playwright`.
+- Unit tests: 292 passing at the end of the audit pass, 432 passing / 2 skipped (41 files) at the time of this entry.
+- Docs: new `docs/TESTING.md`; `docs/API_DOCUMENTATION.md` rewritten against the code (auth, rate limits, error shape, telemetry masking, Socket.IO room protocol); `docs/DEPLOYMENT.md` documents every environment variable; README badges/version consistency.
+- Version consistency: `package.json` (1.0.0) is the source of truth; README badge, release notes and release-upload examples now say 1.0.0 (the `Trido-Setup-1.0.0.exe` download URL is unchanged).
+
 ### Changed
 - Unified motion system in `design/motion.ts` (spring/tween/variants); all UI now uses `motion/react` (removed `framer-motion` imports) with `MotionConfig reducedMotion="user"`.
 - Brand colours, shape and elevation are now theme tokens (`bg-trido`, `text-ink`, `bg-sun`, `rounded-sheet`, `shadow-float`); added `.touch-target` utility; `h-screen` → `h-dvh`.
@@ -48,6 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ---
 
 ## [1.1.0] — 2026-10-14
+
+> Version note: this section documents the feature set that ships in `Trido-Setup-1.0.0.exe`. `package.json` (and therefore the installer file name, the `/download` redirect and the release tag `v1.0.0`) is still at **1.0.0**; it is the source of truth until a version bump is made.
 
 ### Added
 - **5-Layer Deterministic Mermaid Sanitizer & Self-Healing Engine (`utils/mermaidSanitizer.ts`, `components/MermaidTool.tsx`)**:

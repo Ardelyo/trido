@@ -1,6 +1,6 @@
-# 🚀 Trido v1.1.0 — Official Desktop (`.exe`), 120 FPS Smartboard & Self-Healing Mermaid Release
+# 🚀 Trido 1.0.0 — Official Desktop (`.exe`), 120 FPS Smartboard & Self-Healing Mermaid Release
 
-Welcome to **Trido v1.1.0**! This release packages the complete voice-first AI Smartboard into a standalone Windows desktop installer (`Trido-Setup-1.0.0.exe`), introduces the 5-Layer Self-Healing Mermaid Mindmap Engine, and completes a comprehensive 54-point security and performance audit.
+Welcome to **Trido 1.0.0** (the version in `package.json` and in the installer file name)! This release packages the complete voice-first AI Smartboard into a standalone Windows desktop installer (`Trido-Setup-1.0.0.exe`), introduces the 5-Layer Self-Healing Mermaid Mindmap Engine, and completes a comprehensive 54-point security and performance audit.
 
 ---
 
@@ -13,7 +13,7 @@ Welcome to **Trido v1.1.0**! This release packages the complete voice-first AI S
 
 ---
 
-## ✨ What's New in v1.1.0
+## ✨ What's New in this release
 
 1. **5-Layer Zero-Syntax-Error Mermaid Mindmap Engine (`utils/mermaidSanitizer.ts`)**
    - Automatically sanitizes LLM syntax quirks (parentheses inside child nodes, colons, quotes, Markdown bullets, duplicate roots, and indentation jumps) and includes a 2-stage self-healing renderer fallback in `MermaidTool.tsx`.

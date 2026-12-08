@@ -57,3 +57,8 @@ metadata.json
 # Empty directories
 lib/
 .vercel
+
+# Playwright
+e2e/.artifacts/
+test-results/
+playwright-report/

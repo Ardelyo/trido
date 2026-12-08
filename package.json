@@ -23,6 +23,7 @@
     "start": "tsx server.ts",
     "start:dev": "tsx server.ts",
     "lint:types": "tsc --noEmit",
+    "e2e": "playwright test",
     "format": "prettier --write \"design/**/*.ts\" \"utils/electron.ts\" \"types/**/*.ts\" \"electron/*.ts\""
   },
   "build": {
@@ -149,7 +150,9 @@
     "zustand": "^5.0.9"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/cors": "^2.8.19",
