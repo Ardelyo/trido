@@ -18,6 +18,7 @@ import { createServer } from "http";
 import { Server } from "socket.io";
 import os from "os";
 import { aiRouter } from "./server/aiRouter";
+import { createSyncRouter, readSyncConfigFromEnv } from "./server/syncRouter";
 import { CONFIG } from "./constants";
 import { SocketInterServerEvents } from "./types";
 import { createLogger } from "./utils/logger";
@@ -146,6 +147,10 @@ async function startServer() {
 
   app.use("/api/ai", aiRouter);
 
+  // Optional zero-knowledge board backup (TRIDO_SYNC=1). Disabled by default: answers 404 {code:"sync_disabled"}.
+  const syncRouter = createSyncRouter(readSyncConfigFromEnv());
+  app.use("/api/sync", syncRouter);
+
   // APP_DIST_PATH is set by Electron before requiring this bundle.
   // Falls back to process.cwd()/dist for normal tsx production runs.
   const distPath = process.env.APP_DIST_PATH || path.join(process.cwd(), 'dist');
@@ -217,6 +222,7 @@ async function startServer() {
     clearInterval(sweepTimer);
     handlers.dispose();
     stopAllRateLimiters();
+    syncRouter.dispose();
     store.flushSync();
     const force = setTimeout(() => process.exit(0), 5000);
     force.unref();
