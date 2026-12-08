@@ -697,14 +697,14 @@ const App: React.FC = () => {
                </div>
 
                {/* Page Navigation Indicator */}
-               <div role="group" aria-label={a11y.pages} data-a11y-primary="" className="absolute top-[4.75rem] right-3 @4xl:top-auto @4xl:right-auto @4xl:bottom-6 @4xl:left-6 z-10 flex items-center gap-1.5 p-1.5 max-w-[70%] overflow-x-auto @4xl:max-w-none @4xl:overflow-visible bg-white/95 backdrop-blur-xl rounded-full shadow-lg border-2 border-trido/15">
+               <div role="group" aria-label={a11y.pages} data-a11y-primary="" className="absolute top-[4.75rem] right-3 @4xl:top-4 @4xl:right-auto @4xl:bottom-auto @4xl:left-4 z-10 flex items-center gap-1.5 p-1.5 max-w-[70%] overflow-x-auto @4xl:max-w-none @4xl:overflow-visible bg-white/95 backdrop-blur-xl rounded-full shadow-lg border-2 border-trido/15">
                 {pages.map((_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     disabled={isThinking || isActing}
                     onClick={() => switchPage(idx)}
-                    aria-label={`${a11y.page} ${idx + 1}`}
+                    title={`${a11y.page} ${idx + 1}`}
                     aria-current={currentPageIndex === idx ? 'page' : undefined}
                     className={`min-w-[44px] h-11 px-2.5 rounded-full text-[13px] font-black transition-all cursor-pointer ${
                       isThinking || isActing ? 'opacity-50 cursor-not-allowed' : ''

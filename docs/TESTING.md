@@ -86,7 +86,7 @@ Other config facts: one worker, no parallelism (all tests share one server), tra
 | `undo-widgets.spec.ts` | Undo removes only the shape; the AI widget's state **and** its canvas placeholder survive, and redo restores the shape (audit B1). |
 | `pages.spec.ts` | A widget stays on page 1 and never leaks to page 2 while rapidly flipping pages with the real page buttons (audit B2). |
 | `room-sync.spec.ts` | Two browser contexts: host shape + widget reach the viewer. A raw `socket.io-client` viewer, a forged host token and a non-member all fail to change host/server state. Positive control: the real host token *can* write and a token-less rejoin is a viewer. |
-| `a11y.spec.ts` | axe-core scan (WCAG 2.0 A + AA) of landing and `/app`, see below. |
+| `a11y.spec.ts` | axe-core scan of 11 UI states plus keyboard and target-size checks, see below. |
 
 ### 3.3 Dev-only test hooks
 
@@ -110,27 +110,14 @@ Helpers live in `e2e/helpers.ts` (`openBoard`, `addWidget`, `addRect`, `boardSta
 
 ---
 
-## 4. Accessibility gate and the known-issues allowlist
+## 4. Accessibility gate
 
-`e2e/a11y.spec.ts` runs `@axe-core/playwright` with the tags `wcag2a` and `wcag2aa` against the landing page and `/app` (after entrance animations settle, so colour contrast results are deterministic).
+`e2e/a11y.spec.ts` runs `@axe-core/playwright` with the full tag set (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, `best-practice`) against **11 states**: landing, app, settings, history, export dialog, a widget on the board, the AI chat drawer, the lesson planner, the quick guide, the share dialog, and the app in high-contrast at 150% scale. It also has keyboard tests (tab order, focus trap/restore, Esc) and a target-size test (nothing interactive under 24 px; primary controls log if under 44 px).
 
-* **Artifacts:** every run writes the *complete* result (all impacts) to `e2e/.artifacts/a11y-landing.{json,html}` and `a11y-app.{json,html}` (gitignored). The HTML file is a quick human-readable list; CI uploads the folder when the job fails.
-* **Gate:** the test fails on any `critical` or `serious` violation that is **not** covered by `e2e/a11y-known-issues.json`. `moderate`/`minor` findings (e.g. `meta-viewport`) are recorded in the artifacts but do not fail the run.
-* **Allowlist format:**
-
-  ```json
-  {
-    "rule": "color-contrast",
-    "page": "landing",
-    "selector": ".mt-10.pt-6.border-trido",
-    "reason": "Landing footer copyright: text-trido/70 on #e4e3e0 = 3.29:1, needs 4.5:1."
-  }
-  ```
-  `rule` is the axe rule id; `selector` is a *substring* of the node's CSS path as reported by axe (open the artifact JSON to copy it); `page` (`landing` | `app`) is optional; `reason` must say what is wrong and where to fix it.
-* **Workflow:** the list is technical debt that must only shrink. Fix an issue, run `npm run e2e -- e2e/a11y.spec.ts`, and **delete its entry**; the test annotates entries that no longer match anything ("a11y-allowlist-stale") so you can see what to prune. Never add an entry to make a *new* regression pass; fix the regression instead. Adding an entry requires a reason and a reviewer's agreement.
-* Automated axe checks only find a subset of real accessibility problems; they do not replace manual keyboard and screen-reader testing, which matters especially for Trido's teachers with motor disabilities.
-
----
+* **Gate:** the test fails on any `critical`, `serious` or `moderate` violation. `e2e/a11y-known-issues.json` is an allowlist and is **empty (`[]`)**; keep it that way. Never add an entry to make a new regression pass; fix the regression. If a rule genuinely cannot be satisfied, an entry needs `rule`, `page`, a `selector` substring, a `reason`, and a reviewer's agreement.
+* **Artifacts:** each run writes the complete axe result to `e2e/.artifacts/a11y-*.{json,html}` (gitignored); CI uploads them when the job fails.
+* **Unit-level checks:** `tests/a11yDialogs.test.tsx`, `tests/a11yNames.test.tsx` (every button/link has an accessible name) and `tests/a11ySettings.test.ts`.
+* Automated checks find only a subset of real problems. They do not replace manual keyboard and screen-reader testing, which matters especially for this product's users; see `docs/ACCESSIBILITY.md` for what still needs human testing.
 
 ## 5. Troubleshooting
 

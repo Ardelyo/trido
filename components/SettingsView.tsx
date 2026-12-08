@@ -16,6 +16,7 @@ import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService
 import { useAiStatus } from '../hooks/useAiStatus';
 import { useDialog, useDialogIds } from './a11y/Modal';
 import { tabKeys } from './a11y/tabKeys';
+import SyncSettings from './SyncSettings';
 import { useA11yLabels } from './a11y/labels';
 import {
   loadA11ySettings, subscribeA11ySettings, updateA11ySettings, UI_SCALES, type A11ySettings, type UiScale,
@@ -1119,6 +1120,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
           {/* ════════ TAB 5: DATA & HAK CIPTA ════════ */}
           {activeTab === 'data' && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+              <SyncSettings />
               <Section title="💾 Profil Guru & Identitas Kelas" subtitle="Nama pengguna yang dicantumkan pada sesi papan tulis">
                 <Field label={t('yourName', 'Nama Pengajar / Fasilitator')}>
                   <div className="relative">

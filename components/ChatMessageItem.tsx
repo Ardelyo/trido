@@ -335,7 +335,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handlePinToBoard();
             }}
             title="Tempelkan Respons AI ini langsung ke Papan Tulis (Pin to Canvas)"
-            aria-label="Tempelkan jawaban AI ke papan tulis"
+            aria-label="Tempel ke Papan Tulis (jawaban AI)"
             className="flex items-center gap-1 px-3 min-h-9 rounded-full text-[11px] font-bold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-all cursor-pointer"
           >
             <Pin size={11} aria-hidden="true" className="rotate-45" />
