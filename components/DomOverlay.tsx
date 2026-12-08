@@ -40,6 +40,10 @@ import { toast } from '../utils/toast';
 import { sanitizeWidgetHtml } from '../utils/sanitizeHtml';
 import { normalizeWidgetConfig } from '../utils/widgetConfig';
 import { WidgetErrorBoundary } from './ErrorBoundary';
+import { ConfirmDialog } from './ConfirmDialog';
+import { useFocusTrap } from './a11y/useFocusTrap';
+import { announce } from './a11y/announce';
+import { useA11yLabels } from './a11y/labels';
 
 type DragState = { id: string; startMouseX: number; startMouseY: number; startElX: number; startElY: number };
 type ResizeState = { id: string; startMouseX: number; startMouseY: number; startWidth: number; startHeight: number };
@@ -189,6 +193,8 @@ interface WidgetFrameProps {
   onCopyImage: (el: DomElementState, e: React.MouseEvent) => void;
   onPrint: (el: DomElementState, e: React.MouseEvent) => void;
   onQuickExport: (el: DomElementState, e: React.MouseEvent) => void;
+  /** Keyboard delete: asks for confirmation first. */
+  onRequestDelete: (id: string) => void;
 }
 
 /**
@@ -199,7 +205,7 @@ interface WidgetFrameProps {
 const WidgetFrame: React.FC<WidgetFrameProps> = ({
   el, isFullscreen, isDragging, isResizing, isActing, viewportTransform,
   onTitlebarPointerDown, onResizePointerDown, onEnterFullscreen, onExitFullscreen,
-  onDelete, onExportPng, onCopyImage, onPrint, onQuickExport,
+  onDelete, onExportPng, onCopyImage, onPrint, onQuickExport, onRequestDelete,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   if (!hostRef.current && typeof document !== 'undefined') {
@@ -227,11 +233,62 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
   const transform = `matrix(${vt.join(',')}) translate(${el.x}px, ${el.y}px) rotate(${el.rotation || 0}deg) translate(${-w / 2}px, ${-h / 2}px)`;
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const a11y = useA11yLabels();
+  const fullscreenDialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(fullscreenDialogRef, isFullscreen, { onEscape: onExitFullscreen });
+  const widgetLabel = `${a11y.widget}: ${title}`;
+
+  /** Keyboard alternative to dragging: Arrow = move 10, Shift+Arrow = 50, Alt+Arrow = resize, Delete = remove. */
+  const onWidgetKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return; // keys typed inside the widget belong to the widget
+    if (e.ctrlKey || e.metaKey) return;
+    const arrows: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    };
+    if (arrows[e.key]) {
+      e.preventDefault();
+      e.stopPropagation();
+      const [dx, dy] = arrows[e.key];
+      const step = e.shiftKey ? 50 : 10;
+      const cur = useStore.getState().domElements[el.id];
+      if (!cur) return;
+      if (e.altKey) {
+        const width = Math.max(260, cur.width + dx * step);
+        const height = Math.max(180, cur.height + dy * step);
+        useStore.getState().updateDomElement(el.id, { width, height });
+        window.dispatchEvent(new CustomEvent('resizeCanvasPlaceholder', { detail: { id: el.id, width, height } }));
+        announce(`${a11y.widgetResized}: ${width} × ${height}`);
+      } else {
+        const x = cur.x + dx * step;
+        const y = cur.y + dy * step;
+        useStore.getState().updateDomElement(el.id, { x, y });
+        window.dispatchEvent(new CustomEvent('moveCanvasPlaceholder', { detail: { id: el.id, x, y } }));
+        announce(`${a11y.widgetMoved}: ${x}, ${y}`);
+      }
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      e.stopPropagation();
+      onRequestDelete(el.id);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      onEnterFullscreen(el.id);
+    }
+  };
 
   return (
     <>
       <div
         data-widget-root=""
+        data-widget-id={el.id}
+        data-keyboard-owner=""
+        role="group"
+        tabIndex={isFullscreen ? -1 : 0}
+        aria-label={widgetLabel}
+        aria-roledescription="widget"
+        aria-describedby={`widget-keys-${el.id}`}
+        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Delete Enter"
+        onKeyDown={onWidgetKeyDown}
+        aria-hidden={isFullscreen ? true : undefined}
         className={`absolute flex flex-col overflow-hidden rounded-sheet bg-white border-2 will-change-transform select-none ${
           isActing ? 'opacity-50' : 'opacity-100'
         } ${
@@ -253,22 +310,24 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
           transition: isDragging || isResizing ? 'none' : 'box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease'
         }}
       >
+        <span id={`widget-keys-${el.id}`} className="sr-only">{a11y.widgetKeys}</span>
         {/* Desktop Header / PC Window Titlebar with Generous Drag Area */}
         <div
+          data-widget-chrome=""
           onPointerDown={(e) => onTitlebarPointerDown(el, e)}
           onDoubleClick={() => onEnterFullscreen(el.id)}
           style={{ touchAction: 'none' }}
           className={`flex h-12 w-full items-center justify-between px-3.5 border-b border-slate-200/80 shrink-0 select-none transition-colors cursor-grab active:cursor-grabbing touch-none ${
             isDragging ? 'bg-trido/10' : 'bg-slate-50/90 hover:bg-slate-100/90'
           }`}
-          title="Tahan dan geser di mana saja pada judul untuk memindahkan widget • Klik ganda untuk Layar Penuh"
+          title={a11y.widgetDragHandle}
         >
           {/* Title & Icon & Drag Hitbox (Flex-1 so touching/clicking anywhere drags) */}
           <div className="flex-1 flex items-center gap-2.5 min-w-0 pr-3 py-1 cursor-grab active:cursor-grabbing">
-            <div className="flex items-center justify-center text-slate-400 group-hover:text-slate-600 shrink-0">
+            <div aria-hidden="true" className="flex items-center justify-center text-slate-500 group-hover:text-slate-600 shrink-0">
               <GripVertical size={16} />
             </div>
-            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-slate-200 shadow-2xs shrink-0">
+            <div aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-slate-200 shadow-2xs shrink-0">
               {getComponentIcon(el.componentType)}
             </div>
             <div className="font-extrabold text-[12.5px] text-ink tracking-tight truncate font-sans">
@@ -279,18 +338,22 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
           {/* PC Window Actions: Minimalist & focused */}
           <div className="flex items-center gap-1 shrink-0 no-print" onPointerDown={stop}>
             <button
+              type="button"
               onClick={() => onEnterFullscreen(el.id)}
-              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-slate-400 hover:text-trido transition cursor-pointer"
+              className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-slate-500 hover:text-trido transition cursor-pointer"
               title="Layar Penuh (Fokus)"
+              aria-label={`${a11y.widgetFullscreen}: ${title}`}
             >
-              <Maximize2 size={14} />
+              <Maximize2 size={14} aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={(e) => onDelete(el.id, e)}
-              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+              className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-rose-50 text-slate-500 hover:text-rose-600 transition cursor-pointer"
               title="Tutup Komponen"
+              aria-label={`${a11y.widgetClose}: ${title}`}
             >
-              <X size={15} strokeWidth={2.5} />
+              <X size={15} strokeWidth={2.5} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -315,8 +378,9 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
         <div
           onPointerDown={(e) => onResizePointerDown(el, e)}
           style={{ touchAction: 'none' }}
+          role="presentation"
           className="absolute bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-nwse-resize z-40 select-none group/resize touch-none"
-          title="Tarik sudut untuk mengubah ukuran widget"
+          title={a11y.widgetResizeHandle}
         >
           <div className="w-3.5 h-3.5 rounded-br-sm border-b-2 border-r-2 border-trido group-hover/resize:border-sun group-hover/resize:scale-125 transition-all" />
           {isResizing && (
@@ -348,12 +412,20 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
         >
           {isFullscreen ? (
             <div
+              aria-hidden="true"
               onClick={onExitFullscreen}
               className="fixed inset-0 bg-slate-950/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
             />
           ) : null}
 
-          <div className="relative w-full h-full max-w-7xl max-h-[95vh] bg-white rounded-sheet shadow-[0_30px_100px_rgba(0,0,0,0.6)] border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10">
+          <div
+            ref={fullscreenDialogRef}
+            role={isFullscreen ? 'dialog' : undefined}
+            aria-modal={isFullscreen ? true : undefined}
+            aria-label={isFullscreen ? `${a11y.widgetFullscreen}: ${title}` : undefined}
+            tabIndex={-1}
+            className="relative w-full h-full max-w-7xl max-h-[95vh] bg-white rounded-sheet shadow-[0_30px_100px_rgba(0,0,0,0.6)] border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10"
+          >
             {isFullscreen ? (
               <div className="flex h-14 px-6 items-center justify-between bg-slate-50 border-b border-slate-200/90 shrink-0 select-none">
                 <div className="flex items-center gap-3 min-w-0">
@@ -364,45 +436,47 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-ink tracking-tight truncate">
                       {title}
                     </h3>
-                    <p className="text-[11px] text-slate-500 font-medium">Mode Fokus Layar Penuh (Tekan ESC untuk kembali)</p>
+                    <p className="text-[11px] text-slate-600 font-medium">Mode Fokus Layar Penuh (Tekan ESC untuk kembali)</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
                     onClick={(e) => onExportPng(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 min-h-11 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Unduh Gambar PNG HD Objek"
                   >
                     <ImageIcon size={14} /> Unduh PNG
                   </button>
                   <button
                     onClick={(e) => onCopyImage(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 min-h-11 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Salin Gambar ke Clipboard"
                   >
                     <Copy size={14} /> Salin Gambar
                   </button>
                   <button
                     onClick={(e) => onPrint(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 min-h-11 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Cetak Dokumen Bersih / PDF"
                   >
                     <Printer size={14} /> Cetak / PDF
                   </button>
                   <button
                     onClick={(e) => onQuickExport(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 min-h-11 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Unduh Berkas Mandiri"
                   >
                     <Download size={14} /> Unduh Berkas
                   </button>
                   <button
                     onClick={onExitFullscreen}
-                    className="p-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition cursor-pointer ml-1"
+                    type="button"
+                    className="w-11 h-11 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition cursor-pointer ml-1"
                     title="Keluar Layar Penuh (ESC)"
+                    aria-label="Keluar Layar Penuh (Esc)"
                   >
-                    <Minimize2 size={16} />
+                    <Minimize2 size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -427,6 +501,8 @@ export const DomOverlay: React.FC = () => {
   const isActing = useStore(state => state.isActing);
   const removeDomElement = useStore(state => state.removeDomElement);
 
+  const a11yLabels = useA11yLabels();
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [fullscreenWidgetId, setFullscreenWidgetId] = useState<string | null>(null);
   const [draggingWidget, setDraggingWidget] = useState<DragState | null>(null);
   const [resizingWidget, setResizingWidget] = useState<ResizeState | null>(null);
@@ -659,9 +735,26 @@ export const DomOverlay: React.FC = () => {
             onCopyImage={handleCopyComponentImage}
             onPrint={handlePrint}
             onQuickExport={handleQuickExport}
+            onRequestDelete={setPendingDeleteId}
           />
         ))}
       </div>
+      <ConfirmDialog
+        isOpen={!!pendingDeleteId}
+        title={a11yLabels.widgetDeleteTitle}
+        message={a11yLabels.widgetDeleteMessage}
+        confirmLabel={a11yLabels.delete}
+        cancelLabel={a11yLabels.cancel}
+        onCancel={() => setPendingDeleteId(null)}
+        onConfirm={() => {
+          const id = pendingDeleteId;
+          setPendingDeleteId(null);
+          if (id) {
+            handleDelete(id);
+            announce(a11yLabels.widgetDeleted);
+          }
+        }}
+      />
     </div>
   );
 };

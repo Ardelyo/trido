@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { toast } from '../utils/toast';
 import { UploadCloud, FileText, Image as ImageIcon, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
 import { tween } from '../design/motion';
+import { isKeyboardOwnedByControl, singleKeyShortcutsEnabled } from './a11y/keyboardTargets';
 
 interface CanvasManagerProps {
   onCanvasReady: (canvas: any) => void;
@@ -248,7 +249,8 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
+      // Never hijack keys while the user types, operates a select/slider, or is inside a dialog / widget (a11y)
+      if (isKeyboardOwnedByControl(e.target) || isKeyboardOwnedByControl(document.activeElement)) return;
       if (useStore.getState().isViewerUrl) return;
 
       // Quick Save (Ctrl+S / Cmd+S)
@@ -272,15 +274,16 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
         canvas.zoomToPoint({ x: canvas.width / 2, y: canvas.height / 2 }, clampZoom(canvas.getZoom() * factor));
         setViewport(canvas.getZoom(), [...canvas.viewportTransform]);
       };
-      if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomBy(ZOOM_STEP); }
-      if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); }
-      if (e.key === '0') {
+      const charShortcuts = singleKeyShortcutsEnabled() || e.ctrlKey || e.metaKey;
+      if (charShortcuts && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomBy(ZOOM_STEP); }
+      if (charShortcuts && (e.key === '-' || e.key === '_')) { e.preventDefault(); zoomBy(1 / ZOOM_STEP); }
+      if (charShortcuts && e.key === '0') {
         e.preventDefault();
         canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
         canvas.setZoom(1);
         setViewport(1, [1, 0, 0, 1, 0, 0]);
       }
-      if (e.key === '1' && !(e.ctrlKey || e.metaKey)) {
+      if (singleKeyShortcutsEnabled() && e.key === '1' && !(e.ctrlKey || e.metaKey)) {
         // "1" = fit all content to screen
         const fit = computeFitTransform(
           getBoardContentBoundingBox(canvas, useStore.getState().domElements),

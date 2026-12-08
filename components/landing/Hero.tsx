@@ -161,7 +161,7 @@ export default function Hero({ onLaunchApp }: { onLaunchApp?: () => void }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1.3, duration: 0.8 }}
-          className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[13px] font-medium text-trido/80"
+          className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[13px] font-medium text-trido"
         >
           {t.hero.meta.map((m) => (
             <li key={m} className="flex items-center gap-2">

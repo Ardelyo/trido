@@ -235,7 +235,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           </div>
           <span className="text-[11px] font-bold text-ink">{t('assistant', 'Asisten')}</span>
           {message.tokens && (
-            <span className="text-[10px] font-mono text-slate-400 flex items-center gap-0.5" title={`Model: ${displayModel}`}>
+            <span className="text-[10px] font-mono text-slate-500 flex items-center gap-0.5" title={`Model: ${displayModel}`}>
               <Zap size={10} className="text-amber-500" /> {message.tokens} tok
               {message.latencyMs && ` • ${(message.latencyMs / 1000).toFixed(1)}s`}
             </span>
@@ -248,7 +248,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         </div>
 
         {/* Action icons */}
-        <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
           {message.telemetryId && (
             <div className="flex items-center gap-0.5 mr-1 border-r border-slate-200 pr-1.5">
               <button
@@ -266,12 +266,14 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                     toast.error('Gagal mengirim feedback. Coba lagi nanti.');
                   }
                 }}
-                className={`p-1 rounded-lg transition-colors ${
-                  rated === 'good' ? 'bg-emerald-100 text-emerald-700' : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100'
+                aria-pressed={rated === 'good'}
+                aria-label="Puas dengan jawaban ini"
+                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${
+                  rated === 'good' ? 'bg-emerald-100 text-emerald-700' : 'text-slate-500 hover:text-emerald-700 hover:bg-slate-100'
                 }`}
                 title="Puas / Bagus (Kirim ke Telemetri)"
               >
-                <ThumbsUp size={12} />
+                <ThumbsUp size={12} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -288,12 +290,14 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                     toast.error('Gagal mengirim feedback. Coba lagi nanti.');
                   }
                 }}
-                className={`p-1 rounded-lg transition-colors ${
-                  rated === 'bad' ? 'bg-rose-100 text-rose-700' : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'
+                aria-pressed={rated === 'bad'}
+                aria-label="Jawaban kurang baik, perlu perbaikan"
+                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${
+                  rated === 'bad' ? 'bg-rose-100 text-rose-700' : 'text-slate-500 hover:text-rose-700 hover:bg-slate-100'
                 }`}
                 title="Kurang / Butuh perbaikan (Kirim ke Telemetri)"
               >
-                <ThumbsDown size={12} />
+                <ThumbsDown size={12} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -304,9 +308,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handleSpeakToggle();
             }}
             title={isSpeaking ? "Hentikan Suara" : "Baca Suara (TTS)"}
-            className={`p-1 rounded-lg transition-colors ${isSpeaking ? 'bg-trido/10 text-trido' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'}`}
+            aria-label={isSpeaking ? "Hentikan suara" : "Bacakan jawaban dengan suara"}
+            aria-pressed={isSpeaking}
+            className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${isSpeaking ? 'bg-trido/10 text-trido' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'}`}
           >
-            {isSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            {isSpeaking ? <VolumeX size={13} aria-hidden="true" /> : <Volume2 size={13} aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -315,9 +321,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handleCopy();
             }}
             title="Salin Markdown"
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            aria-label="Salin jawaban sebagai Markdown"
+            className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
-            {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+            {copied ? <Check size={13} className="text-emerald-600" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
           </button>
 
           {/* Grab / Pin AI Output to Board */}
@@ -328,9 +335,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handlePinToBoard();
             }}
             title="Tempelkan Respons AI ini langsung ke Papan Tulis (Pin to Canvas)"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-all cursor-pointer"
+            aria-label="Tempelkan jawaban AI ke papan tulis"
+            className="flex items-center gap-1 px-3 min-h-9 rounded-full text-[11px] font-bold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-all cursor-pointer"
           >
-            <Pin size={11} className="rotate-45" />
+            <Pin size={11} aria-hidden="true" className="rotate-45" />
             <span className="hidden sm:inline">Tempel ke Papan</span>
           </button>
         </div>
@@ -405,12 +413,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                           navigator.clipboard.writeText(String(children).replace(/\n$/, ''));
                           toast.success('Kode disalin!');
                         }}
-                        className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer px-1.5 py-0.5 rounded bg-slate-700/60 hover:bg-slate-700 text-[10px]"
+                        className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer px-2.5 min-h-[28px] rounded bg-slate-700/60 hover:bg-slate-700 text-[11px]"
                       >
                         <Copy size={11} /> Salin
                       </button>
                     </div>
-                    <pre className="p-3.5 overflow-x-auto text-xs font-mono text-trido/20 leading-relaxed">
+                    <pre className="p-3.5 overflow-x-auto text-xs font-mono text-slate-100 leading-relaxed">
                       <code className={className} {...props}>
                         {children}
                       </code>

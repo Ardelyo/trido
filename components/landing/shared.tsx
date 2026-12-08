@@ -59,7 +59,7 @@ export function SectionPill({ n, label, light }: { n: string; label: string; lig
       <span
         className={cn(
           "text-[12px] font-semibold uppercase tracking-[0.18em]",
-          light ? "text-white/80" : "text-trido/80"
+          light ? "text-white/80" : "text-trido"
         )}
       >
         {label}

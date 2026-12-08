@@ -6,10 +6,11 @@ import {
   MousePointer, Square, Type, Eraser, Move, Maximize2,
   GitBranch, Play, RefreshCw, Cpu, ShieldCheck, WifiOff,
   Calculator, Timer, Dices, Trophy, ClipboardCheck, LineChart,
-  Layers, ExternalLink, ArrowRight, CornerDownLeft
+  Layers, ExternalLink, ArrowRight, CornerDownLeft, Keyboard
 } from 'lucide-react';
 import { useStore } from '../store';
 import { tween } from '../design/motion';
+import { useDialog, useDialogIds } from './a11y/Modal';
 
 interface QuickGuideModalProps {
   isOpen: boolean;
@@ -43,6 +44,8 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<GuideCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { titleId, descId } = useDialogIds();
+  const dialog = useDialog({ open: isOpen, onClose, labelledBy: titleId, describedBy: descId });
 
   const guideItems: GuideCardItem[] = useMemo(() => [
     // 1. KANVAS & GAMBAR
@@ -396,6 +399,26 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
         isIndo ? 'Grid sumbu kartesius X-Y presisi dengan skala adaptif' : 'Precision Cartesian X-Y grid with adaptive scaling numbers',
         isIndo ? 'Dapat dicoret langsung dengan pena digital di atas kurva' : 'Direct digital pen annotation over rendered curves'
       ]
+    },
+    // 7. AKSESIBILITAS & KEYBOARD
+    {
+      id: 'a11y-keyboard',
+      category: 'tools',
+      title: isIndo ? 'Keyboard & Aksesibilitas' : 'Keyboard & Accessibility',
+      subtitle: isIndo ? 'Semua fitur papan bisa dipakai tanpa mouse' : 'Every board feature works without a mouse',
+      description: isIndo
+        ? 'Tab / Shift+Tab berpindah antar kontrol, Esc menutup dialog. Pengaturan > Aksesibilitas: ukuran tampilan Besar, kontras tinggi, dan pintasan satu huruf.'
+        : 'Tab / Shift+Tab moves between controls, Esc closes dialogs. Settings > Accessibility: Large UI size, high contrast and single-letter shortcuts.',
+      icon: Keyboard,
+      shortcut: 'Tab',
+      badge: isIndo ? 'Aksesibilitas' : 'Accessibility',
+      details: [
+        isIndo ? 'Widget di papan: fokus lalu tekan Panah = geser 10 px, Shift+Panah = 50 px' : 'Widget on the board: focus it, then Arrow = move 10 px, Shift+Arrow = 50 px',
+        isIndo ? 'Alt+Panah mengubah ukuran widget; Enter = layar penuh; Delete = hapus (dengan konfirmasi)' : 'Alt+Arrow resizes the widget; Enter = full screen; Delete = remove (with confirmation)',
+        isIndo ? 'Pintasan alat: V pilih, P pensil, E penghapus, T teks; + / - / 0 / 1 zoom; Ctrl+S simpan' : 'Tool shortcuts: V select, P pencil, E eraser, T text; + / - / 0 / 1 zoom; Ctrl+S save',
+        isIndo ? 'Pintasan tidak aktif saat Anda mengetik di kolom isian atau berada di dalam dialog' : 'Shortcuts are inactive while you type in a field or are inside a dialog',
+        isIndo ? 'Pembaca layar: status AI, jawaban asisten, dan pemberitahuan dibacakan otomatis' : 'Screen readers: AI status, assistant replies and notifications are announced automatically',
+      ]
     }
   ], [isIndo]);
 
@@ -439,8 +462,10 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-900/40 backdrop-blur-xs font-sans">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-900/40 backdrop-blur-xs font-sans" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
           <motion.div
+            ref={dialog.ref}
+            {...dialog.props}
             initial={{ opacity: 0, scale: 0.97, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 12 }}
@@ -455,14 +480,14 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-black text-ink tracking-tight">
+                    <h2 id={titleId} className="font-display text-lg font-black text-ink tracking-tight">
                       {isIndo ? 'Panduan Penggunaan Trido' : 'Trido User Guide'}
                     </h2>
                     <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       v2.0
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p id={descId} className="text-xs text-slate-600 font-medium">
                     {isIndo 
                       ? 'Dokumentasi praktis fitur smartboard, kecerdasan buatan, dan simulasi ajar'
                       : 'Practical documentation for smartboard tools, AI capabilities, and interactive labs'}
@@ -475,19 +500,21 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 <div className="relative w-48 sm:w-64">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                   <input
-                    type="text"
+                    type="search"
+                    aria-label={isIndo ? 'Cari panduan' : 'Search guides'}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={isIndo ? 'Cari panduan, tombol, rumus...' : 'Search guides, keys, tools...'}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-100/80 border border-slate-200 rounded-full text-ink placeholder:text-slate-400 focus:outline-hidden focus:bg-white focus:border-trido transition-all font-medium"
+                    className="w-full pl-8 pr-9 min-h-11 py-1.5 text-xs bg-slate-100/80 border border-slate-200 rounded-full text-ink placeholder:text-slate-500 focus:outline-hidden focus:bg-white focus:border-trido transition-all font-medium"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label={isIndo ? 'Hapus pencarian' : 'Clear search'}
+                      className="absolute right-0.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-700 cursor-pointer"
                     >
-                      <X size={12} />
+                      <X size={12} aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -495,16 +522,17 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                  aria-label={isIndo ? 'Tutup panduan' : 'Close guide'}
+                  className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
                   title={isIndo ? 'Tutup panduan' : 'Close guide'}
                 >
-                  <X size={18} strokeWidth={2.4} />
+                  <X size={18} strokeWidth={2.4} aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             {/* Category Filter Tabs: Clean Line Pills */}
-            <div className="px-6 py-2.5 bg-[#f3f2ef] border-b border-slate-200/80 flex items-center gap-1.5 overflow-x-auto custom-scrollbar shrink-0 select-none">
+            <div role="group" aria-label={isIndo ? 'Filter kategori' : 'Category filter'} className="px-6 py-2.5 bg-[#f3f2ef] border-b border-slate-200/80 flex items-center gap-1.5 overflow-x-auto custom-scrollbar shrink-0 select-none">
               {categoryTabs.map((tab) => {
                 const isActive = activeCategory === tab.id;
                 return (
@@ -512,7 +540,8 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveCategory(tab.id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    aria-pressed={isActive}
+                    className={`flex items-center gap-1.5 px-3.5 min-h-11 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                       isActive 
                         ? 'bg-trido text-white shadow-xs' 
                         : 'bg-white text-slate-600 hover:text-ink border border-slate-200/90 hover:bg-slate-50'
@@ -520,7 +549,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                   >
                     <span>{tab.label}</span>
                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                      isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                     }`}>
                       {tab.count}
                     </span>
@@ -565,7 +594,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                                 <h3 className="font-display font-black text-sm text-ink leading-tight">
                                   {item.title}
                                 </h3>
-                                <p className="text-[11px] text-slate-500 font-medium leading-normal mt-0.5">
+                                <p className="text-[11px] text-slate-600 font-medium leading-normal mt-0.5">
                                   {item.subtitle}
                                 </p>
                               </div>
@@ -594,7 +623,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                           <div className="bg-slate-50/70 rounded-xl border border-slate-200/70 p-3 space-y-1.5 text-[11px] text-slate-600">
                             {item.details.map((detail, dIdx) => (
                               <div key={dIdx} className="flex items-start gap-2">
-                                <span className="w-1.5 h-1.5 rounded-full bg-trido shrink-0 mt-1.5" />
+                                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-trido shrink-0 mt-1.5" />
                                 <span className="leading-relaxed">{detail}</span>
                               </div>
                             ))}
@@ -604,13 +633,13 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                         {/* Interactive Prompt Action Bar (if applicable) */}
                         {item.actionPrompt && (
                           <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-mono text-slate-400 truncate max-w-[240px]" title={item.actionPrompt}>
+                            <span className="text-[10px] font-mono text-slate-500 truncate max-w-[240px]" title={item.actionPrompt}>
                               "{item.actionPrompt}"
                             </span>
                             <button
                               type="button"
                               onClick={() => handleCopyPrompt(item.actionPrompt!, item.id)}
-                              className="flex items-center gap-1 px-3 py-1 bg-trido hover:bg-ink text-white text-[11px] font-bold rounded-full transition-colors cursor-pointer shrink-0 shadow-2xs"
+                              className="flex items-center gap-1 px-3 min-h-11 bg-trido hover:bg-ink text-white text-[11px] font-bold rounded-full transition-colors cursor-pointer shrink-0 shadow-2xs"
                             >
                               {copiedId === item.id ? (
                                 <>
@@ -635,8 +664,8 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
 
             {/* Minimalist Footer */}
             <div className="px-6 py-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span>
                   {isIndo 
                     ? 'Sistem Cerdas Trido: Papan Tulis Inklusif Siap Mengajar' 
@@ -648,7 +677,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-5 py-2 bg-trido hover:bg-ink text-white text-xs font-bold rounded-full transition-all cursor-pointer shadow-xs"
+                  className="px-5 min-h-11 bg-trido hover:bg-ink text-white text-xs font-bold rounded-full transition-all cursor-pointer shadow-xs"
                 >
                   {isIndo ? 'Tutup & Mulai Mengajar' : 'Close & Start Teaching'}
                 </button>

@@ -60,10 +60,11 @@ export const NotesTool: React.FC = () => {
 
       {/* Editor */}
       <textarea
+        aria-label={t('notesPlaceholder', 'Tulis catatan pelajaran di sini...')}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t('notesPlaceholder', 'Tulis catatan pelajaran di sini...')}
-        className="flex-1 p-6 text-[15px] leading-relaxed text-slate-700 bg-transparent outline-none resize-none font-medium placeholder:text-slate-300"
+        className="flex-1 p-6 text-[15px] leading-relaxed text-slate-700 bg-transparent outline-none resize-none font-medium placeholder:text-slate-500"
       />
 
       <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-between items-center shrink-0">

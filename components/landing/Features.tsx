@@ -62,7 +62,7 @@ function Title({ t, d, light, dark }: { t: string; d: string; light?: boolean; d
       >
         {t}
       </h3>
-      <p className={cn("mt-3 max-w-[34ch] text-[15px] leading-relaxed", light ? "text-white/75" : dark ? "text-trido-deep/75" : "text-ink/65")}>{d}</p>
+      <p className={cn("mt-3 max-w-[34ch] text-[15px] leading-relaxed", light ? "text-white/75" : dark ? "text-trido-deep/75" : "text-ink/75")}>{d}</p>
     </>
   );
 }

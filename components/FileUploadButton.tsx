@@ -14,7 +14,7 @@ interface FileUploadButtonProps {
 
 export const FileUploadButton: React.FC<FileUploadButtonProps> = ({ 
   className, 
-  icon = <Paperclip size={18} />, 
+  icon = <Paperclip size={18} aria-hidden="true" />, 
   title = "Unggah file / dokumen / gambar",
   disabled = false
 }) => {
@@ -62,13 +62,16 @@ export const FileUploadButton: React.FC<FileUploadButtonProps> = ({
         type="button" 
         onClick={() => fileInputRef.current?.click()} 
         disabled={disabled || isProcessing}
-        className={`${className || "text-slate-400 hover:text-trido/50 transition-colors p-2 rounded-xl hover:bg-trido/5"} ${(disabled || isProcessing) ? 'opacity-40 pointer-events-none' : ''}`} 
+        className={`${className || "text-slate-500 hover:text-trido transition-colors p-2.5 min-w-11 min-h-11 flex items-center justify-center rounded-xl hover:bg-trido/5"} ${(disabled || isProcessing) ? 'opacity-40 pointer-events-none' : ''}`} 
         title={title}
+        aria-label={title}
       >
-        {isProcessing ? <Loader2 size={18} className="animate-spin text-trido" /> : icon}
+        {isProcessing ? <Loader2 size={18} aria-hidden="true" className="animate-spin text-trido" /> : icon}
       </button>
       <input 
         type="file" 
+        aria-label={title}
+        tabIndex={-1}
         ref={fileInputRef} 
         onChange={handleFileChange} 
         className="hidden" 

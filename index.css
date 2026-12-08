@@ -16,6 +16,11 @@
   --color-sun: #ffcc00;
   --color-sun-soft: #ffd633;
 
+  /* Accessibility (WCAG 1.4.3): neutral text greys darkened so every "muted" label reaches 4.5:1 on white,
+     slate-50 and slate-100 surfaces. Brand hues (trido / ink / sun / paper) are untouched. See design/BRAND.md. */
+  --color-slate-400: #5b6b82;
+  --color-slate-500: #4d5d74;
+
   /* Shape + elevation scale (use these instead of ad-hoc radii/shadows) */
   --radius-control: 0.75rem;   /* buttons, inputs, chips */
   --radius-surface: 1.25rem;   /* cards, panels, popovers */
@@ -96,6 +101,8 @@
   }
   html {
     scroll-behavior: smooth;
+    /* "Besar" UI scale (Settings > Aksesibilitas): rem-based sizes follow the root font size. */
+    font-size: calc(100% * var(--ui-scale, 1));
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
@@ -269,3 +276,66 @@
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
+
+/* ── ACCESSIBILITY ────────────────────────────────────────────────────────────
+ * Keyboard focus ring: ink outline + sun inner halo. Either half reaches 3:1 against light or dark surfaces
+ * (ink on white 17:1, sun on slate-900 12:1), so it is visible everywhere without changing brand colours.
+ * Unlayered on purpose: it must beat `outline-none` utilities; there is no replacement-less outline removal.
+ */
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-sun) !important;
+}
+/* The fabric canvas is focusable for keyboard shortcuts but a ring around the whole board is noise. */
+canvas:focus-visible { box-shadow: none !important; outline-offset: -3px; }
+
+/* Skip link: first tab stop, visible only while focused. */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10000;
+  padding: 0.75rem 1.25rem;
+  min-height: 44px;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.875rem;
+  transform: translateY(-200%);
+  transition: transform 0.15s ease;
+}
+.skip-link:focus { transform: translateY(0); }
+#main-content:focus { outline: none; box-shadow: none !important; }
+
+/* Honour the OS "reduce motion" request for CSS animations / transitions (motion/react is handled by MotionConfig). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* High-contrast theme: toggled in Settings, or automatically by `prefers-contrast: more` (see a11ySettings.ts).
+   Darker neutrals + borders, tints become solid, focus ring thicker. */
+html.a11y-hc {
+  --color-slate-400: #1e293b;
+  --color-slate-500: #1e293b;
+  --color-slate-600: #0f172a;
+  --color-slate-700: #0a1a3a;
+  --muted-foreground: 222 47% 11%;
+  --border: 215 25% 35%;
+  --input: 215 25% 35%;
+}
+html.a11y-hc [class*="text-ink/"] { color: var(--color-ink); }
+html.a11y-hc [class*="text-trido/"] { color: var(--color-trido-deep); }
+html.a11y-hc [class*="border-slate-"], html.a11y-hc [class*="border-trido/"], html.a11y-hc [class*="border-ink/"] { border-color: #475569; }
+html.a11y-hc [class*="backdrop-blur"] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.a11y-hc :focus-visible { outline-width: 4px; box-shadow: 0 0 0 3px var(--color-sun) !important; }
+html.a11y-hc a:not([class*="rounded"]) { text-decoration: underline; }
+@media (forced-colors: active) {
+  :focus-visible { outline: 3px solid Highlight; box-shadow: none !important; }
+}

@@ -221,7 +221,7 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
           disabled={isSpinning || items.length === 0}
           className="px-4 py-1.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
-          <Play size={13} fill="currentColor" /> {isSpinning ? 'Memutar...' : 'Putar Roda'}
+          <Play size={13} fill="currentColor" aria-hidden="true" /> {isSpinning ? 'Memutar...' : 'Putar Roda'}
         </button>
       </div>
 
@@ -231,15 +231,17 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
           ref={canvasRef}
           width={320}
           height={320}
+          role="img"
+          aria-label={`Roda pemilih dengan ${items.length} opsi`}
           className="max-w-full max-h-full drop-shadow-md"
         />
 
         {/* Winner Spotlight Banner */}
         {winner && (
-          <div className="absolute inset-x-4 top-4 p-3 bg-white/95 backdrop-blur border-2 border-amber-400 rounded-2xl shadow-xl flex items-center justify-between gap-3 animate-in zoom-in-95 duration-200">
+          <div role="status" className="absolute inset-x-4 top-4 p-3 bg-white/95 backdrop-blur border-2 border-amber-400 rounded-2xl shadow-xl flex items-center justify-between gap-3 animate-in zoom-in-95 duration-200">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                <Trophy size={18} />
+                <Trophy size={18} aria-hidden="true" />
               </div>
               <div>
                 <div className="text-[10px] font-black uppercase tracking-wider text-amber-600">Siswa / Opsi Terpilih</div>
@@ -247,10 +249,12 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
               </div>
             </div>
             <button
+              type="button"
+              aria-label="Tutup hasil"
               onClick={() => setWinner(null)}
-              className="text-xs font-bold text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+              className="text-xs font-bold text-slate-500 hover:text-slate-700 p-1 rounded-lg"
             >
-              ✕
+              <span aria-hidden="true">✕</span>
             </button>
           </div>
         )}
@@ -267,9 +271,9 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
                   type="button"
                   onClick={() => removeItem(idx)}
                   className="text-slate-400 hover:text-rose-500 cursor-pointer"
-                  title="Hapus"
+                  aria-label={`Hapus ${item}`}
                 >
-                  <Trash2 size={10} />
+                  <Trash2 size={10} aria-hidden="true" />
                 </button>
               </span>
             ))}
@@ -279,16 +283,19 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
           <input
             type="text"
             placeholder="Tambah nama..."
+            aria-label="Tambah nama atau opsi"
             value={newItemName}
             onChange={e => setNewItemName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addItem()}
             className="flex-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 outline-none focus:border-amber-500"
           />
           <button
+            type="button"
+            aria-label="Tambahkan"
             onClick={addItem}
             className="px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 cursor-pointer"
           >
-            <Plus size={14} />
+            <Plus size={14} aria-hidden="true" />
           </button>
         </div>
       </div>

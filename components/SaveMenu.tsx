@@ -112,32 +112,52 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
   };
 
   return (
-    <div className="relative font-sans" ref={menuRef}>
+    <div
+      className="relative font-sans"
+      ref={menuRef}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && isOpen) {
+          e.stopPropagation();
+          setIsOpen(false);
+          menuRef.current?.querySelector<HTMLElement>('button[aria-haspopup]:not([aria-hidden])')?.focus();
+        }
+      }}
+    >
       {/* Top Bar Trigger Button */}
       <button 
         type="button"
         onClick={() => setIsOpen(!isOpen)} 
-        className="hidden sm:flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs active:scale-95 cursor-pointer"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        aria-controls="save-menu-panel"
+        className="hidden sm:flex items-center gap-2 px-4 min-h-11 py-2.5 text-sm font-semibold text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs active:scale-95 cursor-pointer"
         title="Simpan sesi papan tulis ke penyimpanan lokal (Ctrl+S)"
       >
         <Save size={16} className={isSaving ? "animate-pulse text-trido" : isSavedDone ? "text-emerald-600" : "text-trido"} /> 
         <span className="hidden md:inline">{isSavedDone ? 'Tersimpan' : t('save', 'Simpan')}</span>
-        <ChevronDown size={14} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown size={14} aria-hidden="true" className={`text-slate-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {/* Mobile view simple trigger button */}
       <button 
         type="button"
         onClick={() => setIsOpen(!isOpen)} 
-        className="flex sm:hidden p-2.5 text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs active:scale-95 cursor-pointer"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        aria-controls="save-menu-panel"
+        aria-label="Menu simpan"
+        className="flex sm:hidden w-11 h-11 items-center justify-center text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs active:scale-95 cursor-pointer"
         title="Simpan"
       >
-        <Save size={18} className="text-trido" />
+        <Save size={18} aria-hidden="true" className="text-trido" />
       </button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            id="save-menu-panel"
+            role="group"
+            aria-label="Menu simpan dan riwayat"
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -147,11 +167,11 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
             {/* Header: Title Editor */}
             <div className="p-4 border-b border-slate-100 bg-slate-50/70 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                <label htmlFor="save-menu-title" className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                   Nama Papan Pembelajaran
                 </label>
                 {lastSavedTime && (
-                  <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                  <span className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
                     <Clock size={10} /> {lastSavedTime}
                   </span>
                 )}
@@ -160,6 +180,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
               <div className="flex items-center bg-white border border-slate-300 rounded-xl px-3 py-1.5 focus-within:border-trido focus-within:ring-2 focus-within:ring-trido/15 transition-all">
                 <input
                   ref={titleInputRef}
+                  id="save-menu-title"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -179,7 +200,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                 type="button"
                 onClick={handleSaveToDb}
                 disabled={isSaving}
-                className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left group"
+                className="w-full flex items-center justify-between p-2.5 min-h-11 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-trido/5 text-trido flex items-center justify-center shrink-0">
@@ -190,12 +211,12 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                       <span>Simpan ke Database Laptop</span>
                       {isSavedDone && <Check size={13} className="text-emerald-600" />}
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium">
+                    <div className="text-[10px] text-slate-500 font-medium">
                       IndexedDB otomatis • Cepat dibuka kembali
                     </div>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
                   Ctrl+S
                 </span>
               </button>
@@ -204,7 +225,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
               <button 
                 type="button"
                 onClick={handleSaveToDisk}
-                className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left group"
+                className="w-full flex items-center justify-between p-2.5 min-h-11 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -214,7 +235,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                     <div className="font-extrabold text-ink">
                       Unduh Berkas Proyek (.trido)
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium">
+                    <div className="text-[10px] text-slate-500 font-medium">
                       Simpan fisik ke Flashdisk / Dokumen guru
                     </div>
                   </div>
@@ -228,7 +249,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                   setIsOpen(false);
                   onExportClick();
                 }}
-                className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left group"
+                className="w-full flex items-center justify-between p-2.5 min-h-11 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-trido/5 text-trido flex items-center justify-center shrink-0">
@@ -238,12 +259,12 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                     <div className="font-extrabold text-ink">
                       Pusat Ekspor Gambar & PDF
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium">
+                    <div className="text-[10px] text-slate-500 font-medium">
                       PNG (1x/2x/4K), PDF A4, SVG & Pratinjau
                     </div>
                   </div>
                 </div>
-                <ArrowRight size={14} className="text-slate-400" />
+                <ArrowRight size={14} className="text-slate-500" />
               </button>
 
               <div className="h-px w-full bg-slate-100 my-1" />
@@ -255,7 +276,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                   setIsOpen(false);
                   toggleHistory();
                 }}
-                className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-trido/4 border border-transparent hover:border-trido/20 transition-all cursor-pointer text-left text-slate-700 hover:text-trido"
+                className="w-full flex items-center justify-between p-2.5 min-h-11 rounded-2xl hover:bg-trido/4 border border-transparent hover:border-trido/20 transition-all cursor-pointer text-left text-slate-700 hover:text-trido"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
@@ -265,19 +286,19 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                     <div className="font-extrabold text-ink">
                       Buka Riwayat Papan
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium">
+                    <div className="text-[10px] text-slate-500 font-medium">
                       Tersimpan {sessions.length} sesi pembelajaran
                     </div>
                   </div>
                 </div>
-                <ArrowRight size={14} className="text-slate-400" />
+                <ArrowRight size={14} className="text-slate-500" />
               </button>
 
               {/* Option 4: New Whiteboard */}
               <button 
                 type="button"
                 onClick={handleNewSession}
-                className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left text-slate-700 font-bold"
+                className="w-full flex items-center gap-3 p-2.5 min-h-11 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all cursor-pointer text-left text-slate-700 font-bold"
               >
                 <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                   <FilePlus size={16} />

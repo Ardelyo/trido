@@ -26,6 +26,7 @@ import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
 import { useAiStatus } from '../hooks/useAiStatus';
 import { spring } from '../design/motion';
+import { useA11yLabels } from './a11y/labels';
 
 interface ChatInterfaceProps {
   canvasRef: React.MutableRefObject<any>;
@@ -760,6 +761,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   const isBusy = isThinking || isActing || actionQueue.length > 0;
 
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const a11y = useA11yLabels();
 
   const ToolBtn = ({ tool, icon: Icon, isAction, onClick, className = '' }: { tool?: CreatorTool, icon: any, isAction?: boolean, onClick?: () => void, className?: string }) => {
     const isActive = tool && activeTool === tool;
@@ -805,17 +807,17 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         onDeleteSelection={handleDeleteSelection}
         onZoom={handleZoom}
       />
-      <input id="canvas-upload" type="file" className="hidden" accept="image/*" onChange={handleCanvasImageUpload} />
+      <input id="canvas-upload" type="file" className="hidden" accept="image/*" aria-label={a11y.upload} tabIndex={-1} onChange={handleCanvasImageUpload} />
 
       {/* Mobile canvas controls (undo/redo/delete/zoom) — desktop uses the bottom-right cards */}
-      <div className="@4xl:hidden pointer-events-auto absolute top-3 right-3 z-40 flex items-center gap-0.5 p-1 bg-white/95 backdrop-blur-xl rounded-full border-2 border-trido/15 shadow-lg">
-        <button onClick={() => undoCanvas()} aria-label="Undo" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Undo2 size={18} /></button>
-        <button onClick={() => redoCanvas()} aria-label="Redo" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Redo2 size={18} /></button>
-        <button onClick={handleDeleteSelection} aria-label="Delete" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-rose-50 active:text-rose-600"><Trash2 size={18} /></button>
+      <div role="toolbar" aria-label={a11y.canvasControls} data-a11y-primary="" className="@4xl:hidden pointer-events-auto absolute top-3 right-3 z-40 flex items-center gap-0.5 p-1 bg-white/95 backdrop-blur-xl rounded-full border-2 border-trido/15 shadow-lg">
+        <button onClick={() => undoCanvas()} type="button" aria-label={a11y.undo} className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Undo2 size={18} aria-hidden="true" /></button>
+        <button onClick={() => redoCanvas()} type="button" aria-label={a11y.redo} className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Redo2 size={18} aria-hidden="true" /></button>
+        <button onClick={handleDeleteSelection} type="button" aria-label={a11y.deleteSelection} className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-rose-50 active:text-rose-600"><Trash2 size={18} aria-hidden="true" /></button>
         <div className="w-px h-5 bg-slate-200 mx-0.5" />
-        <button onClick={() => handleZoom('out')} aria-label="Zoom out" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Minus size={18} /></button>
-        <button onClick={() => handleZoom('in')} aria-label="Zoom in" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Plus size={18} /></button>
-        <button onClick={() => handleZoom('reset')} aria-label="Fit to screen" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Maximize size={18} /></button>
+        <button onClick={() => handleZoom('out')} type="button" aria-label={a11y.zoomOut} className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Minus size={18} aria-hidden="true" /></button>
+        <button onClick={() => handleZoom('in')} type="button" aria-label={a11y.zoomIn} className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Plus size={18} aria-hidden="true" /></button>
+        <button onClick={() => handleZoom('reset')} type="button" aria-label={a11y.zoomFit} className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Maximize size={18} aria-hidden="true" /></button>
       </div>
 
       {/* ====== BOTTOM CONTROLS ====== */}
@@ -834,6 +836,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 initial={{ opacity: 0, y: 8, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                role="status"
                 className="pointer-events-auto w-[min(90vw,480px)] bg-amber-50/95 backdrop-blur-md rounded-2xl border border-amber-200/90 shadow-lg p-3 text-xs text-amber-900 flex items-start gap-2.5 z-50 mb-1"
               >
                 <AlertCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
@@ -842,10 +845,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 </div>
                 <button
                   onClick={() => setVoiceNotice(null)}
-                  className="text-amber-500 hover:text-amber-800 p-0.5 rounded cursor-pointer transition-colors"
-                  title="Tutup"
+                  type="button"
+                  aria-label={a11y.close}
+                  className="text-amber-700 hover:text-amber-900 w-9 h-9 flex items-center justify-center rounded cursor-pointer transition-colors"
+                  title={a11y.close}
                 >
-                  <X size={14} />
+                  <X size={14} aria-hidden="true" />
                 </button>
               </motion.div>
             )}
@@ -862,16 +867,18 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 className="pointer-events-auto w-[min(88vw,520px)] bg-white/97 backdrop-blur-xl rounded-sheet shadow-[0_8px_32px_rgba(0,0,0,0.12)] border border-trido/10 p-4"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-semibold text-trido/50 uppercase tracking-wider flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 bg-trido/50 rounded-full animate-pulse" />
+                  <span className="text-[11px] font-semibold text-trido uppercase tracking-wider flex items-center gap-1.5">
+                    <span aria-hidden="true" className="w-1.5 h-1.5 bg-trido rounded-full animate-pulse" />
                     Transkripsi
                   </span>
                   <button
                     onClick={() => setShowTranscript(false)}
-                    className="text-slate-400 hover:text-slate-600 transition-colors"
-                    title="Sembunyikan"
+                    type="button"
+                    aria-label={a11y.hideTranscript}
+                    className="text-slate-500 hover:text-slate-700 transition-colors w-9 h-9 flex items-center justify-center"
+                    title={a11y.hideTranscript}
                   >
-                    <ChevronDown size={16} />
+                    <ChevronDown size={16} aria-hidden="true" />
                   </button>
                 </div>
                 <div className="max-h-36 overflow-y-auto">
@@ -892,10 +899,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
+                type="button"
                 onClick={() => setShowTranscript(true)}
-                className="pointer-events-auto text-[11px] font-semibold text-trido bg-trido/5 hover:bg-trido/10 border border-trido/20 px-3 py-1 rounded-full transition-colors flex items-center gap-1"
+                className="pointer-events-auto min-h-[32px] text-[11px] font-semibold text-trido bg-trido/5 hover:bg-trido/10 border border-trido/20 px-3 py-1 rounded-full transition-colors flex items-center gap-1"
               >
-                <ChevronUp size={12} /> Tampilkan transkripsi
+                <ChevronUp size={12} aria-hidden="true" /> {a11y.showTranscript}
               </motion.button>
             )}
           </AnimatePresence>
@@ -939,7 +947,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                           voiceNotice ? '⚠️ Perhatian' :
                           t('allSystemsReady', 'Semua Sistem Siap')}
                        </span>
-                       <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] sm:max-w-none">
+                       <span className="text-[11.5px] font-medium text-slate-600 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] sm:max-w-none">
                          {progress.active && !isThinking ? (
                             <span className="text-trido font-semibold">{currentActionLabel || 'Menyusun papan…'}</span>
                          ) : isListening || isThinking ? (
@@ -972,27 +980,32 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                  <div className="flex items-center gap-1 sm:gap-1.5 border-l-2 border-slate-200/60 pl-2 sm:pl-4 shrink-0">
                     <AttachedDocumentBadge compact className="mr-2" />
                     <FileUploadButton
-                      className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-trido hover:bg-trido/5 rounded-[1.2rem] transition-colors active:scale-95"
-                      icon={<Plus size={22} />}
+                      className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-trido/5 rounded-[1.2rem] transition-colors active:scale-95"
+                      icon={<Plus size={22} aria-hidden="true" />}
                       title={t('uploadFileOrImage', 'Unggah file / dokumen / gambar')}
                     />
 
                     <button
+                      type="button"
                       onClick={() => { setShowTranscript(true); toggleListening(); }}
                       disabled={isTranscribing || isThinking}
+                      aria-pressed={isListening}
+                      aria-label={isListening ? a11y.micStop : (speechSupported ? a11y.micStart : t('recordVoiceForTranscription', 'Rekam suara'))}
                       title={speechSupported ? t('startVoiceInput', 'Mulai input suara') : t('recordVoiceForTranscription', 'Rekam suara')}
                       className={`w-12 h-12 flex items-center justify-center rounded-[1.3rem] text-white shadow-lg transition-all duration-300 ${isListening ? 'bg-red-500 shadow-red-500/25 animate-pulse scale-105 ring-4 ring-red-500/10' : 'bg-trido shadow-trido/30 hover:scale-105 hover:bg-trido/50'} disabled:opacity-50 disabled:pointer-events-none active:scale-95 shrink-0`}
                     >
-                      <Mic size={20} />
+                      <Mic size={20} aria-hidden="true" />
                     </button>
 
                     {(isThinking || isActing || actionQueue.length > 0) && (
                       <button
+                        type="button"
+                        aria-label={a11y.cancelProcess}
                         onClick={() => abortTask()}
                         className="w-12 h-12 flex items-center justify-center bg-rose-50 text-red-500 rounded-[1.3rem] hover:bg-red-100 hover:text-red-600 transition-all font-bold group active:scale-95 border border-red-100 shrink-0"
                         title={t('cancelProcess', 'Batalkan Proses')}
                       >
-                        <Square size={16} className="fill-current group-hover:scale-90 transition-transform" />
+                        <Square size={16} aria-hidden="true" className="fill-current group-hover:scale-90 transition-transform" />
                       </button>
                     )}
                  </div>
@@ -1005,54 +1018,66 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         <div className="pointer-events-auto flex-1 hidden @4xl:flex justify-end gap-3">
            {/* Sleek History & Action Card */}
            <motion.div
+             role="toolbar"
+             aria-label={a11y.undo + ' / ' + a11y.redo}
+             data-a11y-primary=""
              initial={{ opacity: 0, y: 20 }}
              animate={{ opacity: 1, y: 0 }}
              transition={{ duration: 0.5, delay: 0.05 }}
              className="flex items-center gap-1 px-2.5 py-1.5 bg-white/95 backdrop-blur-xl rounded-full border border-slate-200/80 shadow-[0_20px_40px_rgb(0,0,0,0.08)]"
            >
              <button
+               type="button"
                onClick={() => undoCanvas()}
-               title={language === 'en' ? 'Undo' : 'Batal (Undo)'}
-               className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-slate-50 rounded-xl transition-colors active:scale-90"
+               title={a11y.undo}
+               aria-label={a11y.undo}
+               className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-slate-50 rounded-xl transition-colors active:scale-90"
              >
-               <Undo2 size={16} />
+               <Undo2 size={16} aria-hidden="true" />
              </button>
              <button
+               type="button"
                onClick={() => redoCanvas()}
-               title={language === 'en' ? 'Redo' : 'Ulangi (Redo)'}
-               className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-slate-50 rounded-xl transition-colors active:scale-90"
+               title={a11y.redo}
+               aria-label={a11y.redo}
+               className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-slate-50 rounded-xl transition-colors active:scale-90"
              >
-               <Redo2 size={16} />
+               <Redo2 size={16} aria-hidden="true" />
              </button>
              <div className="w-px h-5 bg-slate-200/80 mx-1.5" />
              <button
+               type="button"
                onClick={handleDeleteSelection}
-               title={language === 'en' ? 'Delete Selected Element' : 'Hapus Elemen Terpilih'}
-               className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors active:scale-90"
+               title={a11y.deleteSelection}
+               aria-label={a11y.deleteSelection}
+               className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors active:scale-90"
              >
-               <Trash2 size={16} />
+               <Trash2 size={16} aria-hidden="true" />
              </button>
            </motion.div>
 
            {/* Zoom Controls Card */}
            <motion.div
+             role="group"
+             aria-label={a11y.zoomLevel}
+             data-a11y-primary=""
              initial={{ opacity: 0, y: 20 }}
              animate={{ opacity: 1, y: 0 }}
              transition={{ duration: 0.5, delay: 0.1 }}
              className="flex items-center gap-1.5 px-3 py-2 bg-white/95 backdrop-blur-xl rounded-sheet shadow-[0_20px_40px_rgb(0,0,0,0.08)] border border-white/80"
            >
-             <button onClick={() => handleZoom('out')} className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95">
-               <Minus size={18} />
+             <button type="button" onClick={() => handleZoom('out')} aria-label={a11y.zoomOut} title={a11y.zoomOut} className="w-11 h-11 flex items-center justify-center text-slate-600 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95">
+               <Minus size={18} aria-hidden="true" />
              </button>
-             <span className="text-[13.5px] font-extrabold text-slate-700 min-w-14 text-center tracking-tight">
+             <span role="status" aria-label={`${a11y.zoomLevel} ${Math.round(zoom * 100)}%`} className="text-[13.5px] font-extrabold text-slate-700 min-w-14 text-center tracking-tight">
                 {Math.round(zoom * 100)}%
              </span>
-             <button onClick={() => handleZoom('in')} className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95">
-               <Plus size={18} />
+             <button type="button" onClick={() => handleZoom('in')} aria-label={a11y.zoomIn} title={a11y.zoomIn} className="w-11 h-11 flex items-center justify-center text-slate-600 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95">
+               <Plus size={18} aria-hidden="true" />
              </button>
              <div className="w-0.5 h-5 bg-slate-200/80 mx-1.5 rounded-full" />
-             <button onClick={() => handleZoom('reset')} className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95" title={t('fitToScreen', 'Paskan ke Layar')}>
-               <Maximize size={18} />
+             <button type="button" onClick={() => handleZoom('reset')} aria-label={a11y.zoomFit} className="w-11 h-11 flex items-center justify-center text-slate-600 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95" title={a11y.zoomFit}>
+               <Maximize size={18} aria-hidden="true" />
              </button>
            </motion.div>
         </div>
@@ -1062,6 +1087,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
           ref={audioUploadInputRef}
           type="file"
           accept="audio/mp3,audio/wav,audio/webm,audio/ogg,audio/m4a,audio/*"
+          aria-label={a11y.upload}
+          tabIndex={-1}
           className="hidden"
           onChange={handleAudioFileUpload}
         />

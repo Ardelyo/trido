@@ -24,6 +24,8 @@ import {
   downloadFile
 } from '../utils/smartExport';
 import { tween } from '../design/motion';
+import { useDialog, useDialogIds } from './a11y/Modal';
+import { tabKeys } from './a11y/tabKeys';
 
 interface ExportDialogProps {
   isOpen: boolean;
@@ -31,10 +33,14 @@ interface ExportDialogProps {
   canvasRef: React.RefObject<any>;
 }
 
+const EXPORT_TABS = ['visual', 'project', 'objects'] as const;
+
 export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, canvasRef }) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'visual' | 'project' | 'objects'>('visual');
   const [copiedMermaid, setCopiedMermaid] = useState(false);
+  const { titleId, descId } = useDialogIds();
+  const dialog = useDialog({ open: isOpen, onClose, labelledBy: titleId, describedBy: descId });
 
   const projectFileInputRef = useRef<HTMLInputElement>(null);
   const imageFileInputRef = useRef<HTMLInputElement>(null);
@@ -58,6 +64,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs font-sans">
           <motion.div
+            aria-hidden="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -65,6 +72,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
             className="fixed inset-0"
           />
           <motion.div
+            ref={dialog.ref}
+            {...dialog.props}
             initial={{ opacity: 0, scale: 0.95, y: 15 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
@@ -78,10 +87,10 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                   <Download size={20} strokeWidth={2.4} />
                 </div>
                 <div>
-                  <h3 className="font-display text-base font-extrabold text-ink">
+                  <h2 id={titleId} className="font-display text-base font-extrabold text-ink">
                     Pusat Ekspor & Impor Papan Tulis
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  </h2>
+                  <p id={descId} className="text-xs text-slate-600 font-medium">
                     Pratinjau langsung • Anti-layar hitam • Kompatibel Canva, Word & PDF
                   </p>
                 </div>
@@ -90,19 +99,26 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-slate-200/60 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                aria-label="Tutup"
+                className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-slate-200/60 text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
                 title="Tutup"
               >
-                <X size={18} strokeWidth={2.4} />
+                <X size={18} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex p-1.5 bg-slate-100 border-b border-slate-200 gap-1 px-6 shrink-0">
+            <div role="tablist" aria-label="Jenis ekspor dan impor" className="flex p-1.5 bg-slate-100 border-b border-slate-200 gap-1 px-6 shrink-0 overflow-x-auto">
               <button
                 type="button"
+                role="tab"
+                id="export-tab-visual"
+                aria-selected={activeTab === 'visual'}
+                aria-controls="export-panel"
+                tabIndex={activeTab === 'visual' ? 0 : -1}
+                onKeyDown={tabKeys(EXPORT_TABS, activeTab, (v) => setActiveTab(v))}
                 onClick={() => setActiveTab('visual')}
-                className={`py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`min-h-11 py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
                   activeTab === 'visual'
                     ? 'bg-white text-trido shadow-2xs'
                     : 'text-slate-600 hover:text-ink'
@@ -114,8 +130,14 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
 
               <button
                 type="button"
+                role="tab"
+                id="export-tab-project"
+                aria-selected={activeTab === 'project'}
+                aria-controls="export-panel"
+                tabIndex={activeTab === 'project' ? 0 : -1}
+                onKeyDown={tabKeys(EXPORT_TABS, activeTab, (v) => setActiveTab(v))}
                 onClick={() => setActiveTab('project')}
-                className={`py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`min-h-11 py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
                   activeTab === 'project'
                     ? 'bg-white text-trido shadow-2xs'
                     : 'text-slate-600 hover:text-ink'
@@ -127,8 +149,14 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
 
               <button
                 type="button"
+                role="tab"
+                id="export-tab-objects"
+                aria-selected={activeTab === 'objects'}
+                aria-controls="export-panel"
+                tabIndex={activeTab === 'objects' ? 0 : -1}
+                onKeyDown={tabKeys(EXPORT_TABS, activeTab, (v) => setActiveTab(v))}
                 onClick={() => setActiveTab('objects')}
-                className={`py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`min-h-11 py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
                   activeTab === 'objects'
                     ? 'bg-white text-trido shadow-2xs'
                     : 'text-slate-600 hover:text-ink'
@@ -144,6 +172,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
               ref={projectFileInputRef}
               type="file"
               accept=".json,.trido"
+              aria-label="Impor berkas proyek"
+              tabIndex={-1}
               className="hidden"
               onChange={handleProjectFileChange}
             />
@@ -151,12 +181,14 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
               ref={imageFileInputRef}
               type="file"
               accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              aria-label="Impor gambar"
+              tabIndex={-1}
               className="hidden"
               onChange={handleImageFileChange}
             />
 
             {/* Content Area */}
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
+            <div id="export-panel" role="tabpanel" aria-labelledby={`export-tab-${activeTab}`} className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
               
               {/* TAB 1: GAMBAR & DOKUMEN DENGAN LIVE PREVIEW */}
               {activeTab === 'visual' && (
@@ -242,7 +274,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                             <ImageIcon size={18} />
                           </div>
                           <div>
-                            <h4 className="font-display font-extrabold text-sm text-ink">Gambar PNG Berkualitas Tinggi</h4>
+                            <h3 className="font-display font-extrabold text-sm text-ink">Gambar PNG Berkualitas Tinggi</h3>
                             <p className="text-[11px] text-slate-500 font-medium">Anti-layar hitam, resolusi tajam untuk presentasi</p>
                           </div>
                         </div>
@@ -292,7 +324,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                           <FileText size={18} />
                         </div>
                         <div>
-                          <h4 className="font-display font-extrabold text-sm text-ink">Dokumen PDF Siap Cetak (A4)</h4>
+                          <h3 className="font-display font-extrabold text-sm text-ink">Dokumen PDF Siap Cetak (A4)</h3>
                           <p className="text-[11px] text-slate-500 font-medium">Layout landscape rapi untuk lembar kerja & hand-out siswa</p>
                         </div>
                       </div>
@@ -315,7 +347,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                           <FileCode size={18} />
                         </div>
                         <div>
-                          <h4 className="font-display font-extrabold text-sm text-ink">Vektor Skalabel SVG</h4>
+                          <h3 className="font-display font-extrabold text-sm text-ink">Vektor Skalabel SVG</h3>
                           <p className="text-[11px] text-slate-500 font-medium">Dapat dibuka & diedit kembali di Canva, Figma, Illustrator</p>
                         </div>
                       </div>
@@ -343,7 +375,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                         <div className="w-8 h-8 rounded-xl bg-trido/10 text-trido flex items-center justify-center">
                           <Download size={16} />
                         </div>
-                        <h4 className="font-display font-extrabold text-sm text-ink">Cadangkan Proyek Lengkap</h4>
+                        <h3 className="font-display font-extrabold text-sm text-ink">Cadangkan Proyek Lengkap</h3>
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed font-medium">
                         Simpan seluruh status kanvas, halaman, elemen interaktif, dan riwayat obrolan ke berkas tunggal <code>.trido</code>.
@@ -364,7 +396,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                         <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
                           <ImageIcon size={16} />
                         </div>
-                        <h4 className="font-display font-extrabold text-sm text-ink">Sisipkan Gambar ke Papan</h4>
+                        <h3 className="font-display font-extrabold text-sm text-ink">Sisipkan Gambar ke Papan</h3>
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed font-medium">
                         Masukkan diagram, foto materi pelajaran, atau bagan (PNG, JPG, SVG) langsung ke posisi tengah papan aktif.
@@ -386,9 +418,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                       <FolderUp size={24} />
                     </div>
                     <div className="space-y-1">
-                      <h4 className="font-display font-extrabold text-sm text-ink">
+                      <h3 className="font-display font-extrabold text-sm text-ink">
                         Pulihkan / Buka Berkas Proyek Trido
-                      </h4>
+                      </h3>
                       <p className="text-xs text-slate-500 font-medium max-w-sm mx-auto">
                         Pilih berkas cadangan <code>.trido</code> atau <code>.json</code> untuk melanjutkan sesi mengajar sebelumnya.
                       </p>
@@ -412,7 +444,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                           <span className="text-xs text-slate-400 font-mono">{pendingImportData.sizeKb} KB</span>
                         </div>
                         <div>
-                          <h5 className="font-extrabold text-sm text-ink">{pendingImportData.title}</h5>
+                          <h4 className="font-extrabold text-sm text-ink">{pendingImportData.title}</h4>
                           <p className="text-xs text-slate-500">
                             Terdiri dari {pendingImportData.pageCount} halaman • Dicadangkan {pendingImportData.exportedAt}
                           </p>
@@ -455,7 +487,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                     <div key={el.id} className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
                       <div className="flex items-center gap-2">
                         <GitBranch size={16} className="text-trido" />
-                        <h4 className="font-display font-extrabold text-sm text-ink">{el.config?.title || 'Diagram Mermaid'}</h4>
+                        <h3 className="font-display font-extrabold text-sm text-ink">{el.config?.title || 'Diagram Mermaid'}</h3>
                       </div>
                       <div className="p-3 bg-slate-50 rounded-xl font-mono text-xs text-ink max-h-32 overflow-y-auto custom-scrollbar border border-slate-200 whitespace-pre-wrap">
                         {el.config?.code || ''}
@@ -493,7 +525,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                     <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
                       <div className="flex items-center gap-2">
                         <GitBranch size={16} className="text-trido" />
-                        <h4 className="font-display font-extrabold text-sm text-ink">Diagram Mindmap Kanvas ({detected.mindmap.rootText})</h4>
+                        <h3 className="font-display font-extrabold text-sm text-ink">Diagram Mindmap Kanvas ({detected.mindmap.rootText})</h3>
                       </div>
                       <div className="p-3 bg-slate-50 rounded-xl font-mono text-xs text-ink max-h-32 overflow-y-auto custom-scrollbar border border-slate-200 whitespace-pre-wrap">
                         {exportMindmapToMermaid(activeMindmapNodes)}
@@ -546,7 +578,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <CheckSquare size={16} className="text-trido" />
-                          <h4 className="font-display font-extrabold text-sm text-ink">Kuis & Evaluasi ({detected.quizzes.length})</h4>
+                          <h3 className="font-display font-extrabold text-sm text-ink">Kuis & Evaluasi ({detected.quizzes.length})</h3>
                         </div>
                         <button
                           type="button"
@@ -585,7 +617,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                     <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-2.5">
                       <div className="flex items-center gap-2">
                         <FileText size={16} className="text-trido" />
-                        <h4 className="font-display font-extrabold text-sm text-ink">Dokumen & Catatan ({detected.documents.length})</h4>
+                        <h3 className="font-display font-extrabold text-sm text-ink">Dokumen & Catatan ({detected.documents.length})</h3>
                       </div>
                       {detected.documents.map((doc) => (
                         <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
@@ -623,7 +655,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                     <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-2.5">
                       <div className="flex items-center gap-2">
                         <FileCode size={16} className="text-trido" />
-                        <h4 className="font-display font-extrabold text-sm text-ink">Simulasi & Aplikasi Mini</h4>
+                        <h3 className="font-display font-extrabold text-sm text-ink">Simulasi & Aplikasi Mini</h3>
                       </div>
                       {detected.apps.filter(a => a.html).map((app) => (
                         <div key={app.id} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">

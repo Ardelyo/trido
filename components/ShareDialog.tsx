@@ -5,6 +5,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
 import { tween } from '../design/motion';
+import { useDialog, useDialogIds } from './a11y/Modal';
+import { tabKeys } from './a11y/tabKeys';
 
 interface ShareDialogProps {
   isOpen: boolean;
@@ -20,12 +22,16 @@ interface NetworkInfo {
   hostname: string;
 }
 
+const SHARE_TABS = ['qr', 'link'] as const;
+
 export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomId }) => {
   const { t } = useTranslation();
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPin, setCopiedPin] = useState(false);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [activeTab, setActiveTab] = useState<'qr' | 'link'>('qr');
+  const { titleId, descId } = useDialogIds();
+  const dialog = useDialog({ open: isOpen, onClose, labelledBy: titleId, describedBy: descId });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -62,6 +68,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs font-sans">
           <motion.div
+            aria-hidden="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -69,6 +76,8 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
             className="fixed inset-0"
           />
           <motion.div
+            ref={dialog.ref}
+            {...dialog.props}
             initial={{ opacity: 0, scale: 0.95, y: 15 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
@@ -82,10 +91,10 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                   <Share2 size={18} strokeWidth={2.4} />
                 </div>
                 <div>
-                  <h3 className="font-display font-extrabold text-sm text-ink">
+                  <h2 id={titleId} className="font-display font-extrabold text-sm text-ink">
                     {t('share', 'Bagikan')} Papan Tulis
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">
+                  </h2>
+                  <p id={descId} className="text-[11px] text-slate-600 font-medium">
                     Sinkronisasi interaktif langsung ke layar siswa
                   </p>
                 </div>
@@ -94,19 +103,26 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-slate-200/60 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                aria-label="Tutup"
+                className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-slate-200/60 text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
                 title="Tutup"
               >
-                <X size={18} strokeWidth={2.4} />
+                <X size={18} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </div>
 
             {/* View Mode Toggle: QR Code vs Direct Link */}
-            <div className="flex p-1.5 bg-slate-100 border-b border-slate-200 gap-1 px-4">
+            <div role="tablist" aria-label="Cara berbagi" className="flex p-1.5 bg-slate-100 border-b border-slate-200 gap-1 px-4">
               <button
                 type="button"
+                role="tab"
+                id="share-tab-qr"
+                aria-selected={activeTab === 'qr'}
+                aria-controls="share-panel"
+                tabIndex={activeTab === 'qr' ? 0 : -1}
+                onKeyDown={tabKeys(SHARE_TABS, activeTab, (v) => setActiveTab(v))}
                 onClick={() => setActiveTab('qr')}
-                className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 min-h-11 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   activeTab === 'qr'
                     ? 'bg-white text-trido shadow-2xs'
                     : 'text-slate-600 hover:text-ink'
@@ -117,8 +133,14 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
               </button>
               <button
                 type="button"
+                role="tab"
+                id="share-tab-link"
+                aria-selected={activeTab === 'link'}
+                aria-controls="share-panel"
+                tabIndex={activeTab === 'link' ? 0 : -1}
+                onKeyDown={tabKeys(SHARE_TABS, activeTab, (v) => setActiveTab(v))}
                 onClick={() => setActiveTab('link')}
-                className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 min-h-11 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   activeTab === 'link'
                     ? 'bg-white text-trido shadow-2xs'
                     : 'text-slate-600 hover:text-ink'
@@ -130,12 +152,15 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
             </div>
 
             {/* Content Body */}
-            <div className="p-6 flex flex-col items-center gap-5 text-center">
+            <div id="share-panel" role="tabpanel" aria-labelledby={`share-tab-${activeTab}`} className="p-6 flex flex-col items-center gap-5 text-center">
               {activeTab === 'qr' ? (
                 /* 1. QR Code Mode (Zero Internet Needed, Instant Scan) */
                 <div className="flex flex-col items-center gap-3">
                   <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-md">
                     <QRCodeSVG
+                      role="img"
+                      title={`QR code: ${shareUrl}`}
+                      aria-label={`QR code untuk bergabung: ${shareUrl}`}
                       value={shareUrl}
                       size={170}
                       level="M"
@@ -147,7 +172,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                       <Smartphone size={14} className="text-trido" />
                       <span>Arahkan Kamera HP / Tablet Siswa</span>
                     </p>
-                    <p className="text-[11px] text-slate-500 font-medium max-w-xs leading-relaxed">
+                    <p className="text-[11px] text-slate-600 font-medium max-w-xs leading-relaxed">
                       Siswa otomatis terhubung dan melihat pergerakan papan tulis secara live tanpa perlu login.
                     </p>
                   </div>
@@ -157,7 +182,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                 <div className="w-full space-y-4 text-left">
                   {/* Room PIN Code */}
                   <div className="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 space-y-1.5">
-                    <div className="flex justify-between items-center text-[10px] uppercase font-mono font-bold text-slate-400">
+                    <div className="flex justify-between items-center text-[10px] uppercase font-mono font-bold text-slate-500">
                       <span>Kode Sesi / PIN Ruang</span>
                       <span className="text-emerald-600 flex items-center gap-1 font-sans">
                         <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
@@ -171,7 +196,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                       <button
                         type="button"
                         onClick={handleCopyPin}
-                        className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-300 transition-colors flex items-center gap-1 cursor-pointer"
+                        className="px-3 min-h-11 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-300 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         {copiedPin ? <CheckCircle2 size={13} className="text-emerald-600" /> : <Copy size={13} />}
                         <span>{copiedPin ? 'Tersalin' : 'Salin PIN'}</span>
@@ -181,12 +206,13 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
 
                   {/* Direct Classroom URL */}
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                    <label htmlFor="share-url-field" className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
                       <Wifi size={13} className="text-trido" />
                       <span>Tautan WiFi / Jaringan Kelas:</span>
                     </label>
                     <div className="flex items-center gap-2 p-1.5 bg-slate-50 rounded-xl border border-slate-300">
                       <input
+                        id="share-url-field"
                         type="text"
                         readOnly
                         value={shareUrl}
@@ -195,7 +221,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                       <button
                         type="button"
                         onClick={handleCopyLink}
-                        className="px-3.5 py-1.5 bg-trido hover:bg-ink text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+                        className="px-3.5 min-h-11 bg-trido hover:bg-ink text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         {copiedLink ? <CheckCircle2 size={13} /> : <Copy size={13} />}
                         <span>{copiedLink ? 'Tersalin' : 'Salin'}</span>
@@ -211,7 +237,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   <span>Jaringan: {networkInfo?.primaryIp || 'Lokal'}</span>
                 </span>
-                <span className="font-mono text-slate-400">Port :3030</span>
+                <span className="font-mono text-slate-500">Port :3030</span>
               </div>
             </div>
           </motion.div>

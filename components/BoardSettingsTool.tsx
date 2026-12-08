@@ -57,6 +57,7 @@ export const BoardSettingsTool: React.FC = () => {
         <div>
           <h4 className="font-display text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">{t('aiProvider', 'Penyedia AI')}</h4>
           <select 
+            aria-label={t('aiProvider', 'Penyedia AI')}
             value={aiPreference}
             onChange={(e) => setAiPreference(e.target.value as any)}
             className="w-full bg-slate-50 border-none rounded-xl py-2.5 px-3 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-trido/50 outline-none transition-all"
@@ -77,6 +78,7 @@ export const BoardSettingsTool: React.FC = () => {
             <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest">{t('geminiApiKeyOverride', 'Kunci API Gemini')}</label>
             <input 
               type="password"
+              aria-label={t('geminiApiKeyOverride', 'Kunci API Gemini')}
               value={geminiApiKey}
               onChange={(e) => handleGeminiKeyChange(e.target.value)}
               placeholder={t('geminiApiKeyPlaceholder', 'Masukkan Kunci API Gemini...')}
@@ -94,6 +96,7 @@ export const BoardSettingsTool: React.FC = () => {
             <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest">{t('localOllamaUrlLabel', 'URL Ollama Lokal')}</label>
             <input 
               type="text"
+              aria-label={t('localOllamaUrlLabel', 'URL Ollama Lokal')}
               value={ollamaBaseUrl}
               onChange={(e) => handleOllamaUrlChange(e.target.value)}
               placeholder="http://localhost:11434"

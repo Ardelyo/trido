@@ -514,7 +514,7 @@ export default function BoardDemo() {
 
       {/* scenario chips */}
       <div className="mt-5 flex flex-col gap-3 sm:mt-6">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-trido/70">{t.hero.try}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-trido">{t.hero.try}</p>
         <div className="no-scrollbar -mx-5 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {t.demo.tabs.map((label, i) => {
             const active = i === idx;
@@ -529,7 +529,7 @@ export default function BoardDemo() {
                 aria-pressed={active}
               >
                 <span className="display block text-[15px]" style={{ letterSpacing: "-0.03em" }}>{label}</span>
-                <span className={cn("mt-0.5 block max-w-[17rem] text-[12px] leading-snug", active ? "text-white/75" : "text-trido/60")}>
+                <span className={cn("mt-0.5 block max-w-[17rem] text-[12px] leading-snug", active ? "text-white/75" : "text-trido")}>
                   “{t.demo.say[i]}”
                 </span>
                 {active && phase !== "idle" && (

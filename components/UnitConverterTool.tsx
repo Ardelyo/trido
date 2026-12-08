@@ -85,10 +85,11 @@ export const UnitConverterTool: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-slate-50 font-sans p-4">
       <div className="mb-4">
-        <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest block mb-2">
+        <label htmlFor="unit-category" className="text-[11px] font-black text-slate-500 uppercase tracking-widest block mb-2">
           {t('unitConverterCategory', 'Kategori Set')}
         </label>
         <select 
+          id="unit-category"
           className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-bold text-slate-700 outline-none focus:border-trido/50"
           value={category}
           onChange={(e) => {
@@ -111,6 +112,7 @@ export const UnitConverterTool: React.FC = () => {
           <select 
             className="bg-transparent font-bold text-slate-500 text-sm mb-2 outline-none" 
             value={fromUnitIndex} 
+            aria-label={activeLang === 'en' ? 'From unit' : 'Dari satuan'}
             onChange={e => setFromUnitIndex(parseInt(e.target.value))}
           >
             {currentUnitsList.map((unitName, index) => (
@@ -119,6 +121,7 @@ export const UnitConverterTool: React.FC = () => {
           </select>
           <input 
             type="number" 
+            aria-label={activeLang === 'en' ? 'Value to convert' : 'Nilai yang dikonversi'}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="w-full text-3xl font-black text-ink bg-transparent outline-none"
@@ -132,10 +135,10 @@ export const UnitConverterTool: React.FC = () => {
               setFromUnitIndex(toUnitIndex);
               setToUnitIndex(fromUnitIndex);
             }}
-            className="w-10 h-10 rounded-full bg-trido/50 text-white flex items-center justify-center shadow-lg hover:bg-trido active:scale-95 transition-all cursor-pointer"
-            title="Tukar Satuan"
+            className="w-10 h-10 rounded-full bg-trido text-white flex items-center justify-center shadow-lg hover:bg-trido active:scale-95 transition-all cursor-pointer"
+            aria-label={activeLang === 'en' ? 'Swap units' : 'Tukar satuan'}
           >
-            <ArrowRightLeft size={18} />
+            <ArrowRightLeft size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -143,13 +146,14 @@ export const UnitConverterTool: React.FC = () => {
           <select 
             className="bg-transparent font-bold text-slate-500 text-sm mb-2 outline-none" 
             value={toUnitIndex} 
+            aria-label={activeLang === 'en' ? 'To unit' : 'Ke satuan'}
             onChange={e => setToUnitIndex(parseInt(e.target.value))}
           >
             {currentUnitsList.map((unitName, index) => (
               <option key={index} value={index}>{unitName}</option>
             ))}
           </select>
-          <div className="w-full text-3xl font-black text-ink">
+          <div role="status" aria-label={activeLang === 'en' ? 'Result' : 'Hasil'} className="w-full text-3xl font-black text-ink">
             {convert(value)}
           </div>
         </div>

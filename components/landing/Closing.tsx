@@ -130,7 +130,7 @@ export function Cta({ onLaunchApp }: { onLaunchApp?: () => void }) {
                         }}
                         placeholder={t.cta.placeholder}
                         className={cn(
-                          "w-full rounded-full border-2 bg-white/70 px-6 py-4 text-[16px] text-ink outline-none transition-colors placeholder:text-trido/40 focus:bg-white",
+                          "w-full rounded-full border-2 bg-white/70 px-6 py-4 text-[16px] text-ink outline-none transition-colors placeholder:text-slate-500 focus:bg-white",
                           state === "err" ? "border-red-500" : "border-trido/30 focus:border-trido"
                         )}
                       />
@@ -214,7 +214,7 @@ export function Footer() {
           </a>
         </div>
       </div>
-      <p className="mt-10 border-t border-trido/20 pt-6 text-[13px] text-trido/70">{t.footer.rights}</p>
+      <p className="mt-10 border-t border-trido/20 pt-6 text-[13px] text-trido">{t.footer.rights}</p>
     </footer>
   );
 }

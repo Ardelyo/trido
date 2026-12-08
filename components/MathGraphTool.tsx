@@ -169,9 +169,9 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
       {/* Interactive Parameter Sliders */}
       <div className="p-3 bg-slate-800/90 border-t border-slate-700 text-xs flex items-center justify-around gap-4 shrink-0 font-mono">
         <div className="flex items-center gap-2">
-          <span className="text-slate-400">a:</span>
+          <span aria-hidden="true" className="text-slate-300">a:</span>
           <input
-            type="range" min="-3" max="3" step="0.5" value={a}
+            type="range" aria-label="Parameter a" min="-3" max="3" step="0.5" value={a}
             onChange={e => setA(Number(e.target.value))}
             className="w-18 accent-cyan-400"
           />
@@ -179,9 +179,9 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-slate-400">b:</span>
+          <span aria-hidden="true" className="text-slate-300">b:</span>
           <input
-            type="range" min="-5" max="5" step="0.5" value={b}
+            type="range" aria-label="Parameter b" min="-5" max="5" step="0.5" value={b}
             onChange={e => setB(Number(e.target.value))}
             className="w-18 accent-cyan-400"
           />
@@ -189,9 +189,9 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-slate-400">c:</span>
+          <span aria-hidden="true" className="text-slate-300">c:</span>
           <input
-            type="range" min="-6" max="6" step="1" value={c}
+            type="range" aria-label="Parameter c" min="-6" max="6" step="1" value={c}
             onChange={e => setC(Number(e.target.value))}
             className="w-18 accent-cyan-400"
           />

@@ -12,11 +12,13 @@ interface SidebarItemProps {
 
 export const SidebarItem: React.FC<SidebarItemProps> = ({ icon: Icon, label, active = false, onClick }) => (
   <motion.button
+    type="button"
+    aria-current={active ? 'page' : undefined}
     whileHover={{ scale: 1.025 }}
     whileTap={{ scale: 0.975 }}
     onClick={onClick}
     className={`relative flex items-center gap-3 w-full px-4 py-3 rounded-full transition-colors cursor-pointer select-none ${
-      active ? 'text-white font-bold' : 'text-ink/70 hover:text-ink hover:bg-slate-100/60 font-medium'
+      active ? 'text-white font-bold' : 'text-ink hover:text-ink hover:bg-slate-100/60 font-medium'
     }`}
   >
     {active && (
@@ -26,7 +28,7 @@ export const SidebarItem: React.FC<SidebarItemProps> = ({ icon: Icon, label, act
         transition={spring.snappy}
       />
     )}
-    <Icon size={19} className={`relative z-10 transition-colors ${active ? 'text-sun' : 'text-trido/80'}`} />
+    <Icon size={19} aria-hidden="true" className={`relative z-10 transition-colors ${active ? 'text-sun' : 'text-trido'}`} />
     <span className="relative z-10 text-[14px] tracking-tight">{label}</span>
   </motion.button>
 );

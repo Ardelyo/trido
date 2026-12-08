@@ -84,7 +84,7 @@ export default function Award() {
                 <div className="display text-[3.6rem] text-trido sm:text-[6rem]" style={{ letterSpacing: "-0.07em" }}>
                   <Count to={Number(s.n)} suffix={s.s} />
                 </div>
-                <p className="mt-1 text-[13px] font-semibold uppercase tracking-[0.12em] text-trido/70">{s.l}</p>
+                <p className="mt-1 text-[13px] font-semibold uppercase tracking-[0.12em] text-trido">{s.l}</p>
               </div>
             </Reveal>
           ))}
@@ -92,7 +92,7 @@ export default function Award() {
 
         {/* credits */}
         <Reveal className="mt-10">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-trido/60">{a.by}</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-trido">{a.by}</p>
           <div className="mt-3 flex flex-wrap gap-3">
             {["Ardellio Satria Anindito", "Muhammad Azhar Ayyatullah Al Faridzi"].map((n) => (
               <span key={n} className="display rounded-full border border-trido px-5 py-2.5 text-[1.05rem] text-trido sm:text-[1.3rem]" style={{ letterSpacing: "-0.035em" }}>

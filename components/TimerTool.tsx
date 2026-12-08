@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Play, Pause, RotateCcw, Clock, Timer as TimerIcon, StopCircle, Bell, Eye, Volume2 } from 'lucide-react';
 import { toast } from '../utils/toast';
 import { useTranslation } from '../utils/translations';
+import { announce } from './a11y/announce';
+import { getA11yLabels } from './a11y/labels';
 import { useStore } from '../store';
 import { parseTimerConfig, computeTimeLeft, hasExpired, computeElapsedSeconds, type TimerMode } from '../utils/timerMath';
 
@@ -110,6 +112,7 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
           now.getSeconds() < 2
         ) {
           playChime();
+          announce(t('timerAlarmRinging', '⏰ Alarm berbunyi! Waktunya telah tiba!'), 'assertive');
           toast.warning(t('timerAlarmRinging', '⏰ Alarm berbunyi! Waktunya telah tiba!'));
           setIsAlarmActive(false);
         }
@@ -138,6 +141,7 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
           clearInterval(id);
           setIsActive(false);
           playChime();
+          announce(getA11yLabels(language).timerDone, 'assertive');
           toast.success('Waktu habis! Sesi selesai.');
         }
       }, 250);
@@ -182,10 +186,13 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
   return (
     <div className="flex flex-col h-full bg-white font-sans overflow-hidden">
       {/* Tabs */}
-      <div className="flex border-b border-slate-100 bg-slate-50/50">
+      <div role="tablist" aria-label="Mode jam" className="flex border-b border-slate-100 bg-slate-50/50">
         {(['CLOCK', 'TIMER', 'STOPWATCH', 'ALARM'] as Mode[]).map((m) => (
           <button
             key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
             onClick={() => setMode(m)}
             className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest transition-all ${
               mode === m ? 'text-trido bg-white border-b-2 border-trido' : 'text-slate-400 hover:text-slate-600'
@@ -262,6 +269,8 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
 
                 <div className="mt-3 flex items-center gap-3">
                   <button
+                    type="button"
+                    aria-pressed={isVisualPie}
                     onClick={() => setIsVisualPie(!isVisualPie)}
                     className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1.5 cursor-pointer ${
                       isVisualPie
@@ -270,37 +279,47 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                     }`}
                     title="Beralih Mode Visual Lingkaran"
                   >
-                    <Eye size={12} /> {isVisualPie ? 'Mode Visual' : 'Mode Angka'}
+                    <Eye size={12} aria-hidden="true" /> {isVisualPie ? 'Mode Visual' : 'Mode Angka'}
                   </button>
                 </div>
 
                 {/* Classroom Presets */}
                 <div className="flex flex-wrap items-center justify-center gap-1 mt-2.5">
                   <button
+                    type="button"
+                    aria-label="Setel 25 menit"
                     onClick={() => { setIsActive(false); setTotalSeconds(1500); setTimeLeft(1500); }}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
                   >
                     🍅 25m
                   </button>
                   <button
+                    type="button"
+                    aria-label="Setel 10 menit"
                     onClick={() => { setIsActive(false); setTotalSeconds(600); setTimeLeft(600); }}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
                   >
                     🗣️ 10m
                   </button>
                   <button
+                    type="button"
+                    aria-label="Setel 5 menit"
                     onClick={() => { setIsActive(false); setTotalSeconds(300); setTimeLeft(300); }}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
                   >
                     🎤 5m
                   </button>
                   <button
+                    type="button"
+                    aria-label="Setel 3 menit"
                     onClick={() => { setIsActive(false); setTotalSeconds(180); setTimeLeft(180); }}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
                   >
                     ⚖️ 3m
                   </button>
                   <button
+                    type="button"
+                    aria-label="Setel 1 menit"
                     onClick={() => { setIsActive(false); setTotalSeconds(60); setTimeLeft(60); }}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
                   >
@@ -309,11 +328,11 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                 </div>
 
                 <div className="mt-5 flex gap-4">
-                  <button onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
-                    {isActive ? <Pause size={20} /> : <Play size={20} className="ml-1" />}
+                  <button type="button" aria-label={isActive ? 'Jeda' : 'Mulai'} onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
+                    {isActive ? <Pause size={20} aria-hidden="true" /> : <Play size={20} className="ml-1" aria-hidden="true" />}
                   </button>
-                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-slate-200 hover:bg-slate-300 text-slate-600 shadow-lg transition-all active:scale-90">
-                    <RotateCcw size={20} />
+                  <button type="button" aria-label="Atur ulang" onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-slate-200 hover:bg-slate-300 text-slate-600 shadow-lg transition-all active:scale-90">
+                    <RotateCcw size={20} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -325,11 +344,11 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                   {formatTime(stopwatchTime)}
                 </div>
                 <div className="mt-6 flex gap-4">
-                  <button onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
-                    {isActive ? <Pause size={20} /> : <Play size={20} className="ml-1" />}
+                  <button type="button" aria-label={isActive ? 'Jeda' : 'Mulai'} onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
+                    {isActive ? <Pause size={20} aria-hidden="true" /> : <Play size={20} className="ml-1" aria-hidden="true" />}
                   </button>
-                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-slate-200 hover:bg-slate-300 text-slate-600 shadow-lg transition-all active:scale-90">
-                    <RotateCcw size={20} />
+                  <button type="button" aria-label="Atur ulang" onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-slate-200 hover:bg-slate-300 text-slate-600 shadow-lg transition-all active:scale-90">
+                    <RotateCcw size={20} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -337,9 +356,10 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
 
             {mode === 'ALARM' && (
               <div className="flex flex-col items-center w-full max-w-[200px]">
-                <Bell size={40} className={`mb-4 ${isAlarmActive ? 'text-trido animate-bounce' : 'text-slate-300'}`} />
+                <Bell size={40} aria-hidden="true" className={`mb-4 ${isAlarmActive ? 'text-trido animate-bounce' : 'text-slate-300'}`} />
                 <input
                   type="time"
+                  aria-label="Waktu alarm"
                   value={alarmTime}
                   onChange={(e) => setAlarmTime(e.target.value)}
                   className="w-full text-2xl font-black text-center border-b-2 border-slate-200 focus:border-trido/50 outline-none py-2 bg-transparent text-ink"

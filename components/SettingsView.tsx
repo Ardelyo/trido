@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId, useLayoutEffect } from 'react';
 import { clear as clearIdb } from 'idb-keyval';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -6,7 +6,7 @@ import {
   Eye, EyeOff, ExternalLink, Wifi, WifiOff, Zap, Shield, HardDrive,
   ChevronRight, RotateCcw, Trash2, Volume2, VolumeX, Info,
   Mic, Radio, Upload, Sparkles, Database, FileSpreadsheet, Download,
-  Shapes, Users, Flame, Workflow, HeartHandshake, AlertCircle
+  Shapes, Users, Flame, Workflow, HeartHandshake, AlertCircle, Accessibility
 } from 'lucide-react';
 import { useStore } from '../store';
 import { toast } from '../utils/toast';
@@ -14,6 +14,12 @@ import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
 import { SupportedLanguage } from '../types';
 import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService';
 import { useAiStatus } from '../hooks/useAiStatus';
+import { useDialog, useDialogIds } from './a11y/Modal';
+import { tabKeys } from './a11y/tabKeys';
+import { useA11yLabels } from './a11y/labels';
+import {
+  loadA11ySettings, subscribeA11ySettings, updateA11ySettings, UI_SCALES, type A11ySettings, type UiScale,
+} from './a11y/a11ySettings';
 import {
   getVoiceEnginePref, setVoiceEnginePref, resolveVoiceEngine, describeVoiceEngine, type VoiceEnginePref
 } from '../hooks/offlineVoice';
@@ -52,27 +58,43 @@ interface SettingsViewProps {
   onClose: () => void;
 }
 
-type SettingsTab = 'ai' | 'features' | 'audio' | 'language' | 'data';
+type SettingsTab = 'ai' | 'features' | 'audio' | 'language' | 'access' | 'data';
+const SETTINGS_TAB_IDS: readonly SettingsTab[] = ['ai', 'features', 'audio', 'language', 'access', 'data'];
 
 const Section: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
   <div className="bg-white rounded-sheet border border-slate-200/70 shadow-xs overflow-hidden">
     <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
       <h3 className="font-display font-extrabold text-ink text-sm tracking-tight">{title}</h3>
-      {subtitle && <p className="text-xs text-slate-500 font-medium mt-0.5">{subtitle}</p>}
+      {subtitle && <p className="text-xs text-slate-600 font-medium mt-0.5">{subtitle}</p>}
     </div>
     <div className="p-6 space-y-4">{children}</div>
   </div>
 );
 
-const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
-  <div className="space-y-1.5">
-    <label className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest">{label}</label>
-    {children}
-    {hint && <p className="text-[11px] text-slate-400 font-medium leading-relaxed">{hint}</p>}
-  </div>
-);
+const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => {
+  const base = useId();
+  const labelId = `${base}-label`;
+  const hintId = `${base}-hint`;
+  const ref = useRef<HTMLDivElement>(null);
+  // Programmatic label association for whatever control the field wraps (input / select / textarea),
+  // also when it is nested inside a layout wrapper. Skips controls that already carry their own name.
+  useLayoutEffect(() => {
+    const control = ref.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea');
+    if (!control) return;
+    const named = control.getAttribute('aria-label') || control.getAttribute('aria-labelledby') || (control as HTMLInputElement).labels?.length;
+    if (!named) control.setAttribute('aria-labelledby', labelId);
+    if (hint && !control.getAttribute('aria-describedby')) control.setAttribute('aria-describedby', hintId);
+  });
+  return (
+    <div ref={ref} className="space-y-1.5">
+      <label id={labelId} className="block text-[11px] font-extrabold text-slate-600 uppercase tracking-widest">{label}</label>
+      {children}
+      {hint && <p id={hintId} className="text-[11px] text-slate-600 font-medium leading-relaxed">{hint}</p>}
+    </div>
+  );
+};
 
-const inputCls = "w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3.5 text-sm font-semibold text-ink placeholder:text-slate-400 focus:outline-none focus:border-trido focus:ring-4 focus:ring-trido/10 transition-all";
+const inputCls = "w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3.5 text-sm font-semibold text-ink placeholder:text-slate-500 focus:outline-none focus:border-trido focus:ring-4 focus:ring-trido/10 transition-all";
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   const { t } = useTranslation();
@@ -93,6 +115,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('ai');
+  const { titleId, descId } = useDialogIds();
+  const dialog = useDialog({ open: true, onClose, labelledBy: titleId, describedBy: descId });
+  const a11y = useA11yLabels();
+  const [a11ySettings, setA11ySettings] = useState<A11ySettings>(() => loadA11ySettings());
+  useEffect(() => subscribeA11ySettings(setA11ySettings), []);
 
   // Local state — only commit to store/localStorage on Save
   const [localKey, setLocalKey] = useState(geminiApiKey);
@@ -319,11 +346,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     { id: 'features', label: 'Fitur Smartboard', icon: Sparkles },
     { id: 'audio', label: 'Audio & Inklusif', icon: Mic },
     { id: 'language', label: 'Bahasa & Tema', icon: Globe },
+    { id: 'access', label: a11y.accessibility, icon: Accessibility },
     { id: 'data', label: 'Data & Hak Cipta', icon: Database },
   ];
 
   return (
     <motion.div
+      ref={dialog.ref}
+      {...dialog.props}
       initial={{ opacity: 0, y: 20, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 20, scale: 0.99 }}
@@ -333,14 +363,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
       {/* Header */}
       <div className="h-20 lg:h-22 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-slate-200/80 shrink-0">
         <div>
-          <h2 className="font-display text-xl lg:text-2xl font-black text-ink tracking-tight">{t('settingsTitle', 'Pengaturan')}</h2>
-          <p className="text-xs lg:text-sm font-semibold text-slate-500 mt-0.5">{t('settingsSubtitle', 'Konfigurasi AI cerdas, fitur kelas, dan preferensi smartboard')}</p>
+          <h2 id={titleId} className="font-display text-xl lg:text-2xl font-black text-ink tracking-tight">{t('settingsTitle', 'Pengaturan')}</h2>
+          <p id={descId} className="text-xs lg:text-sm font-semibold text-slate-600 mt-0.5">{t('settingsSubtitle', 'Konfigurasi AI cerdas, fitur kelas, dan preferensi smartboard')}</p>
         </div>
         <div className="flex items-center gap-3">
           <motion.button
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+            type="button"
             onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2.5 bg-trido text-white rounded-xl font-bold text-sm shadow-md shadow-trido/20 hover:bg-trido-deep transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-5 min-h-11 py-2.5 bg-trido text-white rounded-xl font-bold text-sm shadow-md shadow-trido/20 hover:bg-trido-deep transition-colors cursor-pointer"
           >
             <AnimatePresence mode="wait">
               {saved ? (
@@ -355,31 +386,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
             </AnimatePresence>
           </motion.button>
           <button
+            type="button"
             onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+            aria-label={a11y.close}
+            title={a11y.close}
+            className="w-11 h-11 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* Modern Horizontal Navigation Tabs */}
       <div className="bg-white border-b border-slate-200/80 px-6 lg:px-12 shrink-0">
-        <div className="flex items-center gap-2 overflow-x-auto py-2.5 custom-scrollbar">
+        <div role="tablist" aria-label={t('settingsTitle', 'Pengaturan')} className="flex items-center gap-2 overflow-x-auto py-2.5 custom-scrollbar">
           {TABS.map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${tab.id}`}
+                aria-selected={isActive}
+                aria-controls="settings-panel"
+                tabIndex={isActive ? 0 : -1}
+                onKeyDown={tabKeys(SETTINGS_TAB_IDS, activeTab, (v) => setActiveTab(v))}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-4 min-h-11 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   isActive
                     ? 'bg-trido text-white shadow-sm shadow-trido/20'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-ink'
                 }`}
               >
-                <Icon size={15} />
+                <Icon size={15} aria-hidden="true" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -388,7 +429,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
       </div>
 
       {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto p-6 lg:p-10 custom-scrollbar">
+      <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`} className="flex-1 overflow-y-auto p-6 lg:p-10 custom-scrollbar">
         <div className="max-w-3xl mx-auto space-y-6">
 
           {/* ════════ TAB 1: KECERDASAN AI ════════ */}
@@ -965,12 +1006,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   <Field label={t('theme', 'Tema Kanvas')}>
                     <div className="flex bg-slate-50 p-1.5 rounded-2xl gap-1 border border-slate-200/80">
                       <button
+                        type="button"
+                        aria-pressed={theme === 'light'}
                         onClick={() => theme === 'dark' && toggleTheme()}
                         className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'light' ? 'bg-white shadow-xs text-trido' : 'text-slate-500 hover:text-slate-700'}`}
                       >
                         <Sun size={15} /> {t('light', 'Terang')}
                       </button>
                       <button
+                        type="button"
+                        aria-pressed={theme === 'dark'}
                         onClick={() => theme === 'light' && toggleTheme()}
                         className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'dark' ? 'bg-white shadow-xs text-trido' : 'text-slate-500 hover:text-slate-700'}`}
                       >
@@ -981,6 +1026,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
                   <Field label={t('aiSoundEffects', 'Efek Suara Audio')}>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={soundEnabled}
                       onClick={() => setSoundEnabled(v => !v)}
                       className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 font-bold text-xs transition-all w-full cursor-pointer ${soundEnabled ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-500 bg-white'}`}
                     >
@@ -988,6 +1036,81 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                       {soundEnabled ? t('soundEnabled', 'Suara Interaksi Aktif') : t('soundDisabled', 'Suara Nonaktif')}
                     </button>
                   </Field>
+                </div>
+              </Section>
+            </motion.div>
+          )}
+
+          {/* ════════ TAB: AKSESIBILITAS ════════ */}
+          {activeTab === 'access' && (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+              <Section title={a11y.accessibility} subtitle={a11y.accessibilityHint}>
+                <div role="radiogroup" aria-label={a11y.uiScale} className="space-y-2">
+                  <div className="text-[11px] font-extrabold text-slate-600 uppercase tracking-widest" aria-hidden="true">{a11y.uiScale}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {UI_SCALES.map((scale: UiScale) => {
+                      const label = scale === 100 ? a11y.uiScaleNormal : scale === 125 ? a11y.uiScaleLarge : a11y.uiScaleXLarge;
+                      const on = a11ySettings.uiScale === scale;
+                      return (
+                        <button
+                          key={scale}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          tabIndex={on ? 0 : -1}
+                          onClick={() => updateA11ySettings({ uiScale: scale })}
+                          onKeyDown={(e) => {
+                            const i = UI_SCALES.indexOf(a11ySettings.uiScale);
+                            const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                            if (!dir) return;
+                            e.preventDefault();
+                            const next = UI_SCALES[(i + dir + UI_SCALES.length) % UI_SCALES.length];
+                            updateA11ySettings({ uiScale: next });
+                            requestAnimationFrame(() => (e.currentTarget.parentElement?.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus());
+                          }}
+                          className={`min-h-11 px-4 py-2.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${on ? 'border-trido bg-trido/5 text-trido' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div role="radiogroup" aria-label={a11y.contrast} className="space-y-2">
+                  <div className="text-[11px] font-extrabold text-slate-600 uppercase tracking-widest" aria-hidden="true">{a11y.contrast}</div>
+                  <p className="text-[11px] text-slate-600 font-medium">{a11y.contrastHint}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {([['system', a11y.contrastSystem, null], ['on', a11y.contrastOn, true], ['off', a11y.contrastOff, false]] as const).map(([key, label, value]) => {
+                      const on = a11ySettings.highContrast === value;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => updateA11ySettings({ highContrast: value })}
+                          className={`min-h-11 px-4 py-2.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${on ? 'border-trido bg-trido/5 text-trido' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={a11ySettings.singleKeyShortcuts}
+                    aria-describedby="single-key-hint"
+                    onClick={() => updateA11ySettings({ singleKeyShortcuts: !a11ySettings.singleKeyShortcuts })}
+                    className={`flex items-center justify-center gap-2 min-h-11 px-4 py-2.5 rounded-xl border-2 font-bold text-xs transition-all w-full cursor-pointer ${a11ySettings.singleKeyShortcuts ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-300 text-slate-700 bg-white'}`}
+                  >
+                    {a11y.singleKey}: {a11ySettings.singleKeyShortcuts ? a11y.contrastOn : a11y.contrastOff}
+                  </button>
+                  <p id="single-key-hint" className="text-[11px] text-slate-600 font-medium">{a11y.singleKeyHint}</p>
                 </div>
               </Section>
             </motion.div>

@@ -11,6 +11,7 @@ import { toast } from '../utils/toast';
 import { BoardSession } from '../types';
 import { downloadFile } from '../utils/smartExport';
 import { tween } from '../design/motion';
+import { useDialog, useDialogIds } from './a11y/Modal';
 
 const formatSize = (bytes: number) => {
   if (!bytes || bytes === 0) return '0 B';
@@ -35,6 +36,8 @@ interface HistoryViewProps {
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
+  const { titleId, descId } = useDialogIds();
+  const dialog = useDialog({ open: true, onClose, labelledBy: titleId, describedBy: descId });
   const { 
     sessions, currentSessionId, loadSessions, 
     loadSessionData, deleteSession, saveCurrentSession,
@@ -179,6 +182,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
   return (
     <>
       <motion.div
+        ref={dialog.ref}
+        {...dialog.props}
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.98 }}
@@ -193,14 +198,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-lg font-black text-ink tracking-tight">
+                <h2 id={titleId} className="font-display text-lg font-black text-ink tracking-tight">
                   Riwayat Papan Tulis Lokal
                 </h2>
                 <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                   {sessions.length} Sesi
                 </span>
               </div>
-              <p className="text-xs text-slate-500 font-medium">
+              <p id={descId} className="text-xs text-slate-600 font-medium">
                 Tersimpan di memori laptop (IndexedDB) • Akses tanpa kuota internet
               </p>
             </div>
@@ -209,21 +214,23 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           <div className="flex items-center gap-3">
             {/* Search Input */}
             <div className="relative hidden sm:block w-64">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={15} />
               <input
-                type="text"
+                type="search"
+                aria-label="Cari riwayat papan"
                 placeholder="Cari riwayat papan..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-100/80 border border-slate-200 rounded-full py-1.5 pl-9 pr-3 text-xs font-semibold text-ink outline-hidden focus:bg-white focus:border-trido transition-all placeholder:text-slate-400"
+                className="w-full bg-slate-100/80 border border-slate-200 rounded-full min-h-11 py-1.5 pl-9 pr-10 text-xs font-semibold text-ink outline-hidden focus:bg-white focus:border-trido transition-all placeholder:text-slate-500"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label="Hapus pencarian"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-slate-500 hover:text-slate-700 cursor-pointer"
                 >
-                  <X size={12} />
+                  <X size={12} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -232,7 +239,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={handleSaveActiveNow}
-              className="hidden md:flex items-center gap-1.5 px-4 py-2 bg-trido hover:bg-ink text-white text-xs font-bold rounded-full transition-all shadow-xs cursor-pointer"
+              className="hidden md:flex items-center gap-1.5 px-4 min-h-11 bg-trido hover:bg-ink text-white text-xs font-bold rounded-full transition-all shadow-xs cursor-pointer"
             >
               <Plus size={14} />
               <span>Simpan Papan Aktif</span>
@@ -242,10 +249,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
+              aria-label="Tutup riwayat"
+              className="w-11 h-11 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
               title="Tutup riwayat"
             >
-              <X size={18} strokeWidth={2.4} />
+              <X size={18} strokeWidth={2.4} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -255,9 +263,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           
           {/* Mobile Search */}
           <div className="relative sm:hidden">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={15} />
             <input
-              type="text"
+              type="search"
+              aria-label="Cari riwayat papan"
               placeholder="Cari riwayat papan..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
@@ -289,13 +298,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                       {hasValidPreview ? (
                         <img
                           src={thumb}
-                          alt={item.title}
+                          alt={`Pratinjau papan: ${item.title}`}
                           className="max-w-full max-h-full object-contain rounded transition-transform group-hover:scale-102 duration-300"
                         />
                       ) : (
-                        <div className="text-center space-y-1 text-slate-400 select-none">
+                        <div className="text-center space-y-1 text-slate-500 select-none">
                           <Layers size={28} className="mx-auto opacity-40 text-trido" />
-                          <span className="text-[10px] font-bold block uppercase tracking-wider text-slate-400">
+                          <span className="text-[10px] font-bold block uppercase tracking-wider text-slate-500">
                             Papan Pelajaran
                           </span>
                         </div>
@@ -307,37 +316,40 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           {getPageCount(item)} Hlm
                         </span>
                         {isActiveSession && (
-                          <span className="bg-trido text-white px-2 py-0.5 rounded-md text-[9px] font-black tracking-wide uppercase shadow-2xs">
+                          <span className="bg-trido text-white px-2 py-0.5 rounded-md text-[10px] font-black tracking-wide uppercase shadow-2xs">
                             Aktif
                           </span>
                         )}
                       </div>
 
                       {/* Quick Card Top Actions */}
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity">
                         <button
                           type="button"
                           title="Duplikasi sesi papan"
+                          aria-label={`Duplikasi sesi papan: ${item.title}`}
                           onClick={() => handleDuplicateSession(item)}
-                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="w-10 h-10 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
-                          <Copy size={13} />
+                          <Copy size={13} aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           title="Unduh berkas cadangan (.trido)"
+                          aria-label={`Unduh berkas cadangan (.trido): ${item.title}`}
                           onClick={() => handleExportProjectFile(item)}
-                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="w-10 h-10 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
-                          <Download size={13} />
+                          <Download size={13} aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           title="Hapus sesi"
+                          aria-label={`Hapus sesi: ${item.title}`}
                           onClick={() => setConfirmDelete(item)}
-                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-rose-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="w-10 h-10 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-rose-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={13} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -356,12 +368,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                                 if (e.key === 'Enter') handleSaveRename(item);
                                 if (e.key === 'Escape') setEditingTitleId(null);
                               }}
-                              className="flex-1 text-xs font-bold border border-trido rounded px-2 py-1 outline-hidden"
+                              aria-label="Nama papan"
+                              className="flex-1 min-h-11 text-xs font-bold border border-trido rounded px-2 py-1 outline-hidden"
                             />
                             <button
                               type="button"
                               onClick={() => handleSaveRename(item)}
-                              className="px-2 py-1 bg-trido text-white text-[10px] font-bold rounded cursor-pointer"
+                              className="px-3 min-h-11 bg-trido text-white text-xs font-bold rounded cursor-pointer"
                             >
                               Simpan
                             </button>
@@ -384,15 +397,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                                 setEditingTitleId(item.id);
                                 setNewTitleValue(item.title);
                               }}
-                              className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                              className="text-slate-500 hover:text-slate-700 w-10 h-10 -mt-2 -mr-2 flex items-center justify-center cursor-pointer shrink-0"
                               title="Ubah nama papan"
+                              aria-label={`Ubah nama papan: ${item.title}`}
                             >
-                              <Edit2 size={12} />
+                              <Edit2 size={12} aria-hidden="true" />
                             </button>
                           </div>
                         )}
 
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400 font-medium">
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
                           <span>{formatDate(item.updatedAt)}</span>
                           <span className="w-1 h-1 rounded-full bg-slate-300" />
                           <span className="font-mono">{formatSize(item.sizeBytes || 0)}</span>
@@ -407,7 +421,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           toast.success(`Memuat sesi "${item.title}"`);
                           onClose();
                         }}
-                        className={`w-full py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        className={`w-full min-h-11 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                           isActiveSession 
                             ? 'bg-trido/5 text-trido border border-trido/20' 
                             : 'bg-trido hover:bg-ink text-white shadow-2xs'
@@ -424,7 +438,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           ) : (
             /* Empty State */
             <div className="flex flex-col items-center justify-center h-80 text-center space-y-3">
-              <div className="w-16 h-16 bg-slate-100 rounded-sheet flex items-center justify-center text-slate-400 mx-auto">
+              <div className="w-16 h-16 bg-slate-100 rounded-sheet flex items-center justify-center text-slate-500 mx-auto">
                 <Search size={28} />
               </div>
               <h3 className="font-display text-base font-extrabold text-ink">
@@ -447,7 +461,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-ink font-bold rounded-full transition-colors cursor-pointer"
+            className="px-5 min-h-11 bg-slate-100 hover:bg-slate-200 text-ink font-bold rounded-full transition-colors cursor-pointer"
           >
             Tutup
           </button>

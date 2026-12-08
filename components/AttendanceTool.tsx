@@ -347,6 +347,8 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
           ref={fileInputRef}
           type="file"
           accept=".csv"
+          aria-label="Impor daftar siswa dari CSV"
+          tabIndex={-1}
           className="hidden"
           onChange={handleImportCSV}
         />
@@ -354,6 +356,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
         <div className="flex gap-1 items-center">
           <input
             type="text"
+            aria-label="Nama siswa baru"
             placeholder="Tambah nama..."
             value={newStudentName}
             onChange={e => setNewStudentName(e.target.value)}
