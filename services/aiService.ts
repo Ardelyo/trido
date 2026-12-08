@@ -23,6 +23,55 @@ export class AiServiceError extends Error {
   }
 }
 
+/**
+ * The Gemini key is only ever sent when the user's provider can actually use it ('gemini', or 'auto' which may
+ * fall back to Gemini) - never for 'vertex' or 'ollama'. Returns undefined so JSON.stringify omits it.
+ */
+export const geminiKeyForPreference = (aiPreference: string | undefined, geminiApiKey: string | undefined): string | undefined => {
+  if ((aiPreference === 'gemini' || aiPreference === 'auto') && geminiApiKey) return geminiApiKey;
+  return undefined;
+};
+
+/** Optional shared-secret header for servers that require `x-trido-token` on /api/ai routes. */
+export const getAiAuthHeaders = (): Record<string, string> => {
+  try {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('trido_api_token') : null;
+    if (token && token.trim()) return { 'x-trido-token': token.trim() };
+  } catch {
+    /* storage unavailable */
+  }
+  return {};
+};
+
+const withAiAuth = (url: string, init: RequestInit): RequestInit => {
+  if (!url.includes('/api/ai')) return init;
+  const auth = getAiAuthHeaders();
+  if (!auth['x-trido-token']) return init;
+  const headers = new Headers(init.headers as HeadersInit | undefined);
+  headers.set('x-trido-token', auth['x-trido-token']);
+  return { ...init, headers };
+};
+
+/**
+ * Builds the `history` sent to the server: excludes the just-added user message (it is sent as `prompt`),
+ * limits to the last `depth` turns, and drops leading model turns so the history starts with a user turn.
+ */
+export const buildHistory = (
+  messages: ReadonlyArray<{ role: 'user' | 'model'; text: string }>,
+  opts: { currentPrompt?: string; depth?: number } = {}
+): { role: 'user' | 'model'; text: string }[] => {
+  const depth = opts.depth ?? 8;
+  const list = messages.filter(m => m && typeof m.text === 'string' && m.text.trim().length > 0);
+  const last = list[list.length - 1];
+  if (last && last.role === 'user') {
+    const cur = opts.currentPrompt?.trim();
+    if (cur === undefined || last.text.trim() === cur || cur.includes(last.text.trim())) list.pop();
+  }
+  const tail = list.slice(-depth);
+  while (tail.length > 0 && tail[0].role !== 'user') tail.shift();
+  return tail.map(m => ({ role: m.role, text: m.text }));
+};
+
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 const friendlyMessageForStatus = (status: number, fallback?: string) => {
@@ -71,7 +120,7 @@ const requestJson = async <T>(url: string, init: RequestInit = { method: 'GET' }
 
     try {
       const response = await fetch(url, {
-        ...init,
+        ...withAiAuth(url, init),
         signal: controller.signal
       });
       clearTimeout(timeoutId);
@@ -159,7 +208,7 @@ export const generateAgentActions = async (
       pageContext,
       domElements,
       aiPreference,
-      geminiApiKey,
+      geminiApiKey: geminiKeyForPreference(aiPreference, geminiApiKey),
       ollamaBaseUrl,
       selectedGeminiModel,
       selectedOllamaModel,
@@ -177,7 +226,7 @@ export const generateToolContent = async (toolId: string, prompt: string): Promi
   const data = await requestJson<{ result: any }>(`${apiUrl}/api/ai/tool-content`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ toolId, prompt, aiPreference, geminiApiKey, ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel })
+    body: JSON.stringify({ toolId, prompt, aiPreference, geminiApiKey: geminiKeyForPreference(aiPreference, geminiApiKey), ollamaBaseUrl, selectedGeminiModel, selectedOllamaModel, selectedVertexModel })
   });
 
   return data.result;

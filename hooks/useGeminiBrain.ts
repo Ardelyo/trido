@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { useStore } from '../store';
-import { AiServiceError, generateAgentActions } from '../services/aiService';
+import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
 import { CALCULATOR_TEMPLATE, TIMER_TEMPLATE } from '../services/componentTemplates';
 import { createLogger } from '../utils/logger';
@@ -422,9 +422,17 @@ const detectLessonStart = (prompt: string): ParsedLesson => {
     'penjaskes': 'PJOK', 'olahraga': 'PJOK'
   };
   
-  const gradePattern = /kelas\s*(\d+[a-zA-Z]?)|grade\s*(\d+)|sd|smp|sma/i;
+  // Unicode-aware word boundaries: "ipa" must not match inside "pipa", "ips" not inside "tips".
+  const WB_BEFORE = '(?<![\\p{L}\\p{N}])';
+  const WB_AFTER = '(?![\\p{L}\\p{N}])';
+  const escapeRe = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const keyPattern = (key: string) => new RegExp(`${WB_BEFORE}${escapeRe(key)}${WB_AFTER}`, 'iu');
+  const gradePattern = new RegExp(`kelas\\s*(\\d+[a-zA-Z]?)|grade\\s*(\\d+)|${WB_BEFORE}(?:sd|smp|sma)${WB_AFTER}`, 'iu');
   const lessonStartWords = /^(hari ini|materi|topik|belajar|ajar|teach|today|lesson about)/i;
-  const subjectPattern = new RegExp(Object.keys(subjectMap).join('|'), 'i');
+  const subjectPattern = new RegExp(
+    `${WB_BEFORE}(?:${Object.keys(subjectMap).map(escapeRe).join('|')})${WB_AFTER}`,
+    'iu'
+  );
   
   const hasLessonStart = lessonStartWords.test(prompt.trim());
   const hasSubject = subjectPattern.test(prompt);
@@ -437,7 +445,7 @@ const detectLessonStart = (prompt: string): ParsedLesson => {
   // Extract subject
   let detectedSubject = 'Umum';
   for (const [key, value] of Object.entries(subjectMap)) {
-    if (prompt.toLowerCase().includes(key)) {
+    if (keyPattern(key).test(prompt)) {
       detectedSubject = value;
       break;
     }
@@ -447,9 +455,9 @@ const detectLessonStart = (prompt: string): ParsedLesson => {
   let detectedGrade = '';
   if (gradeMatch) {
     detectedGrade = `Kelas ${gradeMatch[1] || gradeMatch[2] || ''}`.trim();
-    if (prompt.toLowerCase().includes('sd')) detectedGrade += ' SD';
-    if (prompt.toLowerCase().includes('smp')) detectedGrade += ' SMP';
-    if (prompt.toLowerCase().includes('sma')) detectedGrade += ' SMA';
+    if (keyPattern('sd').test(prompt)) detectedGrade += ' SD';
+    if (keyPattern('smp').test(prompt)) detectedGrade += ' SMP';
+    if (keyPattern('sma').test(prompt)) detectedGrade += ' SMA';
   }
   
   // Extract topic cleanly from the first line or sentence to prevent bloated topic strings
@@ -480,7 +488,11 @@ const withComponentOutlines = (doms: Record<string, any>): Record<string, any> =
   Object.fromEntries(Object.entries(doms || {}).map(([id, el]) => [id, { ...el, outline: describeComponentForAI(el) }]));
 
 export const useGeminiBrain = () => {
-  const { setThinking, addAction, addLog, addMessage, setAgentMessage } = useStore();
+  const setThinking = useStore((s) => s.setThinking);
+  const addAction = useStore((s) => s.addAction);
+  const addLog = useStore((s) => s.addLog);
+  const addMessage = useStore((s) => s.addMessage);
+  const setAgentMessage = useStore((s) => s.setAgentMessage);
   const isProcessingRef = React.useRef(false); // Ref Lock
 
   const processUserPrompt = useCallback(async (
@@ -499,10 +511,11 @@ export const useGeminiBrain = () => {
 
     isProcessingGlobal = true;
     isProcessingRef.current = true;
+    let thinkingStarted = false;
 
+    // Everything after the lock is taken lives in this try so the lock ALWAYS releases (B39).
+    try {
     if (!canvasRef.current) {
-      isProcessingGlobal = false;
-      isProcessingRef.current = false;
       return;
     }
     const canvas = canvasRef.current;
@@ -523,8 +536,6 @@ export const useGeminiBrain = () => {
         });
         setAgentMessage(reply);
         addLog(`⚡ Jev System 1 Reflex: ${jevResult.actionTaken} (<15ms)`);
-        isProcessingGlobal = false;
-        isProcessingRef.current = false;
         return;
       }
       if (jevResult.lockIntent === 'modification') {
@@ -533,6 +544,7 @@ export const useGeminiBrain = () => {
     }
 
     setThinking(true);
+    thinkingStarted = true;
     sounds.play('thinking');
     addLog(`Pemindaian neural dimulai...`);
 
@@ -541,15 +553,20 @@ export const useGeminiBrain = () => {
 
     const lessonDetection = detectLessonStart(prompt);
     if (lessonDetection.isLessonStart) {
-      storeState.startLesson(
-        lessonDetection.subject!,
-        lessonDetection.topic!,
-        lessonDetection.gradeLevel!
-      );
-      addLog(`📚 Lesson started: ${lessonDetection.subject} - ${lessonDetection.topic}`);
+      // Do not restart (and wipe the progress of) a lesson that is already running for the same subject.
+      const existingPlan = useStore.getState().lessonPlan;
+      if (existingPlan && existingPlan.subject === lessonDetection.subject) {
+        addLog(`📚 Lesson already active (${existingPlan.subject}); continuing.`);
+      } else {
+        storeState.startLesson(
+          lessonDetection.subject!,
+          lessonDetection.topic!,
+          lessonDetection.gradeLevel!
+        );
+        addLog(`📚 Lesson started: ${lessonDetection.subject} - ${lessonDetection.topic}`);
+      }
     }
 
-    try {
       // --- 1. VIEWPORT CAPTURE ---
       const vpt = [...canvas.viewportTransform];
       const width = canvas.width;
@@ -691,6 +708,9 @@ ${jevDirective}
 
       const expConfig = storeState.experimentalConfig;
       const historyDepth = (expConfig?.enabled && expConfig?.breakTheLimitAi !== false) ? 20 : 8;
+      // The user's current message is already in the store but is sent as `prompt`: exclude it from history
+      // and start history on a user turn (no duplicated prompt / leading model turn).
+      const history = buildHistory(storeState.messages, { currentPrompt: prompt, depth: historyDepth });
 
       const _aiResult = await generateAgentActions(
         enrichedPrompt,
@@ -698,7 +718,7 @@ ${jevDirective}
         objectsJson,
         { width: br.x - tl.x, height: br.y - tl.y },
         inputDocMedia,
-        storeState.messages.slice(-historyDepth).map(m => ({ role: m.role, text: m.text })),
+        history,
         { current: storeState.currentPageIndex, total: storeState.pages.length },
         withComponentOutlines(storeState.domElements),
         intent,
@@ -1121,9 +1141,14 @@ ${jevDirective}
             actionType = 'EDIT_HTML';
             const [id, el] = scoreEntry;
             const teams = Array.isArray(el.config?.teams) ? [...el.config.teams] : [];
-            const idx = teams.findIndex((t: any) => t.name?.toLowerCase().includes((args.teamName || '').toLowerCase()));
+            const teamKey = String(args.teamName || '').toLowerCase().trim();
+            const delta = Number(args.deltaScore) || 0;
+            const idx = teams.findIndex((t: any) => teamKey && String(t.name || '').toLowerCase().includes(teamKey));
             if (idx >= 0) {
-              teams[idx] = { ...teams[idx], score: (teams[idx].score || 0) + args.deltaScore };
+              teams[idx] = { ...teams[idx], score: (Number(teams[idx].score) || 0) + delta };
+            } else if (teamKey) {
+              // Unknown team: add it instead of silently dropping the update.
+              teams.push({ name: String(args.teamName).trim(), score: Math.max(0, delta) });
             }
             payload = { objectId: id, config: { ...el.config, teams } };
           } else {
@@ -1137,7 +1162,7 @@ ${jevDirective}
               componentType: 'SCOREBOARD',
               config: {
                 title: 'Papan Skor Kelompok',
-                teams: [{ name: args.teamName, score: Math.max(0, args.deltaScore) }]
+                teams: [{ name: args.teamName, score: Math.max(0, Number(args.deltaScore) || 0) }]
               }
             };
           }
@@ -1228,7 +1253,7 @@ ${jevDirective}
       [...shapeActions, ...pathActions, ...otherActions].forEach(a => addAction(a));
 
     } catch (error: any) {
-      if (error?.name === 'AbortError' || error?.message?.includes('dibatalkan') || !useStore.getState().isThinking) {
+      if (error?.name === 'AbortError' || error?.message?.includes('dibatalkan') || (thinkingStarted && !useStore.getState().isThinking)) {
         logger.info('[GeminiBrain] Task was aborted cleanly by user. Suppressing error alerts.');
         return;
       }

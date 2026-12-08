@@ -608,8 +608,10 @@ export const buildSystemInstruction = (
   },
   modelCapability?: ModelCapability
 ): string => {
-  const vw = viewport.width;
-  const vh = viewport.height;
+  canvasObjects = Array.isArray(canvasObjects) ? canvasObjects : [];
+  domElements = domElements && typeof domElements === 'object' ? domElements : {};
+  const vw = Number(viewport?.width) || 1920;
+  const vh = Number(viewport?.height) || 1080;
 
   // Grid coordinate mapping
   const gridMap = {
@@ -638,17 +640,22 @@ export const buildSystemInstruction = (
   // DOM components with rich semantic content for continuous multi-turn awareness
   const domEntries = Object.entries(domElements)
     .map(([id, el]) => {
+      if (!el || typeof el !== 'object') return `  - [${id}] Widget`;
       const type = el.componentType || 'Widget';
-      const cfg = el.config || {};
+      const cfg = el.config && typeof el.config === 'object' ? el.config : {};
       const elTitle = el.title || cfg.title || '';
       let detail = '';
       if (type === 'MERMAID_DIAGRAM' || type === 'MARKMAP_MINDMAP') {
         const title = elTitle ? ` "${elTitle}"` : '';
-        const code = cfg.code ? `\n    Code: ${cfg.code.replace(/\n/g, ' ')}` : cfg.markdown ? `\n    Markdown: ${cfg.markdown.replace(/\n/g, ' ')}` : '';
+        const code = typeof cfg.code === 'string' && cfg.code
+          ? `\n    Code: ${cfg.code.replace(/\n/g, ' ')}`
+          : typeof cfg.markdown === 'string' && cfg.markdown
+            ? `\n    Markdown: ${cfg.markdown.replace(/\n/g, ' ')}`
+            : '';
         detail = `${title}${code}`;
       } else if (type === 'DOCUMENT_PAGE' || type === 'MARKDOWN_NOTE') {
         const title = elTitle ? ` "${elTitle}"` : '';
-        const snippet = cfg.markdown ? ` | Preview: ${cfg.markdown.slice(0, 150).replace(/\n/g, ' ')}...` : '';
+        const snippet = typeof cfg.markdown === 'string' && cfg.markdown ? ` | Preview: ${cfg.markdown.slice(0, 150).replace(/\n/g, ' ')}...` : '';
         detail = `${title}${snippet}`;
       } else if (String(type).startsWith('QUIZ')) {
         const q = cfg.question || cfg.statement || '';

@@ -79,7 +79,11 @@ export const CALCULATOR_TEMPLATE = `
 </script>
 `;
 
-export const TIMER_TEMPLATE = (seconds = 300) => `
+export const TIMER_TEMPLATE = (rawSeconds: unknown = 300) => {
+  // AI-supplied value is interpolated into a <script>: force it to a bounded integer.
+  const n = Math.floor(Number(rawSeconds));
+  const seconds = Number.isFinite(n) ? Math.min(Math.max(n, 1), 24 * 3600) : 300;
+  return `
 <div class="h-full flex flex-col bg-slate-50 p-6 font-sans select-none items-center justify-center">
   <div id="timer-display" class="text-6xl font-mono font-black text-slate-800 tracking-tighter mb-8">
     ${formatTime(seconds)}
@@ -139,6 +143,7 @@ export const TIMER_TEMPLATE = (seconds = 300) => `
   };
 </script>
 `;
+};
 
 function formatTime(s: number) {
   const m = Math.floor(s / 60);

@@ -9,10 +9,16 @@ import { PeriodicTableTool } from './PeriodicTableTool';
 import { AttendanceTool } from './AttendanceTool';
 import { TodoListTool } from './TodoListTool';
 import { BoardSettingsTool } from './BoardSettingsTool';
+import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
 import { Clock, PencilRuler, FileText, HelpCircle, Activity, Network, Users, CheckSquare, Settings } from 'lucide-react';
 
+// Module-level constant: an inline `config={{...}}` is a new object every render and used to reset the timer.
+const FLOATING_TIMER_CONFIG = { mode: 'TIMER', seconds: 300 };
+
 export const ToolOverlay: React.FC = () => {
+  // Shallow-compared slice: only the open flags (and stable toggle fns) re-render the overlay, not
+  // cursor movement / logs / viewport changes.
   const {
     isTimerOpen, toggleTimer,
     isCalculatorOpen, toggleCalculator,
@@ -23,7 +29,17 @@ export const ToolOverlay: React.FC = () => {
     isAttendanceOpen, toggleAttendance,
     isTodoListOpen, toggleTodoList,
     isBoardSettingsOpen, toggleBoardSettings
-  } = useStore();
+  } = useStore(useShallow((s) => ({
+    isTimerOpen: s.isTimerOpen, toggleTimer: s.toggleTimer,
+    isCalculatorOpen: s.isCalculatorOpen, toggleCalculator: s.toggleCalculator,
+    isNotesOpen: s.isNotesOpen, toggleNotes: s.toggleNotes,
+    isQuizOpen: s.isQuizOpen, toggleQuiz: s.toggleQuiz,
+    isUnitConverterOpen: s.isUnitConverterOpen, toggleUnitConverter: s.toggleUnitConverter,
+    isPeriodicTableOpen: s.isPeriodicTableOpen, togglePeriodicTable: s.togglePeriodicTable,
+    isAttendanceOpen: s.isAttendanceOpen, toggleAttendance: s.toggleAttendance,
+    isTodoListOpen: s.isTodoListOpen, toggleTodoList: s.toggleTodoList,
+    isBoardSettingsOpen: s.isBoardSettingsOpen, toggleBoardSettings: s.toggleBoardSettings,
+  })));
 
   return (
     <React.Fragment>
@@ -35,7 +51,7 @@ export const ToolOverlay: React.FC = () => {
         defaultPosition={{ x: 100, y: 100 }}
         height={400}
       >
-        <TimerTool config={{ mode: 'TIMER', seconds: 300 }} />
+        <TimerTool config={FLOATING_TIMER_CONFIG} />
       </FloatingToolContainer>
 
       <FloatingToolContainer 

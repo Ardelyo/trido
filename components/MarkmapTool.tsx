@@ -4,6 +4,7 @@ import { Markmap } from 'markmap-view';
 import { Maximize2, Copy, Download, RefreshCw, ZoomIn, ZoomOut, Check } from 'lucide-react';
 import { toast } from '../utils/toast';
 import { downloadFile, slugify } from '../utils/smartExport';
+import { sanitizeHtmlFragment } from '../utils/sanitizeHtml';
 
 interface MarkmapToolProps {
   config: {
@@ -38,6 +39,18 @@ const DEFAULT_MARKDOWN = `# Sistem Tata Surya
 
 const transformer = new Transformer();
 
+interface MarkmapNode { content?: string; children?: MarkmapNode[]; [key: string]: unknown }
+
+/**
+ * markmap-lib renders markdown with `html: true` and markmap-view writes `content` through innerHTML,
+ * so AI/imported markdown like `- <img src=x onerror=...>` would execute. Sanitise every node.
+ */
+function sanitizeTree(node: MarkmapNode, depth = 0): MarkmapNode {
+  node.content = sanitizeHtmlFragment(node.content);
+  if (Array.isArray(node.children) && depth < 64) node.children.forEach(c => sanitizeTree(c, depth + 1));
+  return node;
+}
+
 export const MarkmapTool: React.FC<MarkmapToolProps> = ({ config }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const markmapRef = useRef<Markmap | null>(null);
@@ -51,7 +64,8 @@ export const MarkmapTool: React.FC<MarkmapToolProps> = ({ config }) => {
     if (!svgRef.current) return;
 
     try {
-      const { root } = transformer.transform(rawMarkdown);
+      const { root: rawRoot } = transformer.transform(rawMarkdown);
+      const root = sanitizeTree(rawRoot as unknown as MarkmapNode) as unknown as typeof rawRoot;
 
       if (!markmapRef.current) {
         // Initial creation
@@ -74,6 +88,14 @@ export const MarkmapTool: React.FC<MarkmapToolProps> = ({ config }) => {
       console.error('Failed to render markmap:', err);
     }
   }, [rawMarkdown]);
+
+  // Release d3 listeners/DOM when the widget unmounts
+  useEffect(() => {
+    return () => {
+      try { markmapRef.current?.destroy(); } catch { /* already gone */ }
+      markmapRef.current = null;
+    };
+  }, []);
 
   // Handle auto-fit on container resize
   useEffect(() => {

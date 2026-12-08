@@ -52,11 +52,34 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
   }, [loadSessions]);
 
   const filtered = sessions.filter(i => 
-    i.title.toLowerCase().includes(searchQuery.toLowerCase())
+    (i.title || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // List items are lightweight index entries (no canvas/dom/messages). Anything that exports, duplicates or
+  // re-saves a board MUST work from the full record, otherwise it would overwrite the real session with a stub.
+  const getPageCount = (item: BoardSession) => item.pages?.length ?? item.pageCount ?? 0;
+  const getThumbnail = (item: BoardSession) => item.thumbnail || item.pages?.[0]?.previewDataUrl || '';
+  const loadFullSession = async (item: BoardSession): Promise<BoardSession | null> => {
+    if (!item.isMeta) return item;
+    try {
+      const { getSessionFromDb } = await import('../services/db');
+      const full = await getSessionFromDb(item.metaSourceId || item.id);
+      if (!full) {
+        toast.error('Data papan tidak ditemukan di penyimpanan lokal.');
+        return null;
+      }
+      return full;
+    } catch (err) {
+      console.error('Failed to load full session:', err);
+      toast.error('Gagal memuat data papan.');
+      return null;
+    }
+  };
+
   // Direct download of project file (.trido) from history
-  const handleExportProjectFile = (item: BoardSession) => {
+  const handleExportProjectFile = async (listItem: BoardSession) => {
+    const item = await loadFullSession(listItem);
+    if (!item) return;
     const exportData = {
       app: 'trido',
       version: '1.0.0',
@@ -74,7 +97,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
   };
 
   // Duplicate an existing session
-  const handleDuplicateSession = async (item: BoardSession) => {
+  const handleDuplicateSession = async (listItem: BoardSession) => {
+    const item = await loadFullSession(listItem);
+    if (!item) return;
     const newId = Date.now().toString();
     const duplicated: BoardSession = {
       ...item,
@@ -83,6 +108,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
+    delete duplicated.isMeta;
+    delete duplicated.metaSourceId;
 
     const { saveSessionToDb } = await import('../services/db');
     await saveSessionToDb(duplicated);
@@ -91,8 +118,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
   };
 
   // Inline Rename
-  const handleSaveRename = async (item: BoardSession) => {
-    if (!newTitleValue.trim() || newTitleValue === item.title) {
+  const handleSaveRename = async (listItem: BoardSession) => {
+    if (!newTitleValue.trim() || newTitleValue === listItem.title) {
+      setEditingTitleId(null);
+      return;
+    }
+
+    const item = await loadFullSession(listItem);
+    if (!item) {
       setEditingTitleId(null);
       return;
     }
@@ -112,7 +145,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
 
   // Download preview as PNG image
   const handleDownloadPreview = (item: BoardSession) => {
-    const previewUrl = item.pages[0]?.previewDataUrl;
+    const previewUrl = getThumbnail(item);
 
     if (!previewUrl || previewUrl.startsWith('http')) {
       toast.info('Pratinjau gambar belum tersedia. Buka sesi ini lalu simpan untuk menghasilkan gambar.');
@@ -236,7 +269,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {filtered.map((item, idx) => {
                 const isActiveSession = currentSessionId === item.id;
-                const hasValidPreview = item.pages[0]?.previewDataUrl && item.pages[0]?.previewDataUrl.startsWith('data:image');
+                const thumb = getThumbnail(item);
+                const hasValidPreview = !!thumb && thumb.startsWith('data:image');
 
                 return (
                   <motion.div
@@ -254,7 +288,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                     <div className="h-36 bg-slate-100 relative overflow-hidden flex items-center justify-center p-2 border-b border-slate-100">
                       {hasValidPreview ? (
                         <img
-                          src={item.pages[0].previewDataUrl}
+                          src={thumb}
                           alt={item.title}
                           className="max-w-full max-h-full object-contain rounded transition-transform group-hover:scale-102 duration-300"
                         />
@@ -270,7 +304,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                       {/* Top Badges */}
                       <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                         <span className="bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-700 border border-slate-200 shadow-2xs">
-                          {item.pages.length} Hlm
+                          {getPageCount(item)} Hlm
                         </span>
                         {isActiveSession && (
                           <span className="bg-trido text-white px-2 py-0.5 rounded-md text-[9px] font-black tracking-wide uppercase shadow-2xs">

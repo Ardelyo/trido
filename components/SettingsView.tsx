@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { clear as clearIdb } from 'idb-keyval';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X, Key, Cpu, Globe, Moon, Sun, User, Save, CheckCircle2,
@@ -11,7 +12,7 @@ import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
 import { SupportedLanguage } from '../types';
-import { getTelemetryDownloadUrl } from '../services/aiService';
+import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService';
 import { useAiStatus } from '../hooks/useAiStatus';
 
 interface SettingsViewProps {
@@ -99,17 +100,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     m === localOllamaModel || m.startsWith(localOllamaModel.split(':')[0])
   );
 
+  // Cancel the pull stream when Settings closes (otherwise the reader loop keeps running and setting state)
+  const pullAbortRef = useRef<AbortController | null>(null);
+  const probeAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    pullAbortRef.current?.abort();
+    probeAbortRef.current?.abort();
+  }, []);
+
+  const handleProbe = useCallback(async () => {
+    probeAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    probeAbortRef.current = ctrl;
+    setAiStatus('checking');
+    try {
+      const res = await fetch('/api/ai/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAiAuthHeaders() },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          // Only ship the Gemini key when a Gemini route can actually use it
+          geminiApiKey: localAiPref === 'gemini' || localAiPref === 'auto' ? localKey : undefined,
+          ollamaBaseUrl: localOllamaUrl,
+          selectedOllamaModel: localOllamaModel,
+          aiPreference: localAiPref
+        })
+      });
+      const data = await res.json();
+      if (ctrl.signal.aborted) return;
+      setAiStatus(data.online !== false && data.mode !== 'unavailable' ? 'online' : 'offline');
+    } catch {
+      if (ctrl.signal.aborted) return;
+      setAiStatus('offline');
+    }
+  }, [localKey, localOllamaUrl, localOllamaModel, localAiPref]);
+
+  // Debounced probe: typing a key / URL must not fire one request per keystroke
+  useEffect(() => {
+    const id = setTimeout(() => { void handleProbe(); }, 500);
+    return () => {
+      clearTimeout(id);
+      probeAbortRef.current?.abort();
+    };
+  }, [handleProbe]);
+
   const handlePullModel = async () => {
+    pullAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    pullAbortRef.current = ctrl;
+    const { signal } = ctrl;
+
     setIsPullingModel(true);
     setPullProgress({ status: 'Memulai pengunduhan model...' });
 
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
       const response = await fetch('/api/ai/pull-model', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'text/event-stream'
+          'Accept': 'text/event-stream',
+          ...getAiAuthHeaders()
         },
+        signal,
         body: JSON.stringify({
           model: localOllamaModel,
           ollamaUrl: localOllamaUrl,
@@ -121,11 +174,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
         throw new Error(`Server merespon ${response.status}: ${response.statusText}`);
       }
 
-      const reader = response.body.getReader();
+      reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let finished = false;
 
-      while (true) {
+      while (!finished && !signal.aborted) {
         const { done, value } = await reader.read();
         if (done) break;
 
@@ -138,59 +192,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
           const jsonStr = line.replace(/^data:\s*/, '').trim();
           if (!jsonStr) continue;
 
+          let data: any;
           try {
-            const data = JSON.parse(jsonStr);
-            if (data.error) {
-              setPullProgress({ status: 'Gagal', error: data.error });
-              toast.error(data.error);
-              setIsPullingModel(false);
-              return;
-            }
+            data = JSON.parse(jsonStr);
+          } catch {
+            continue;
+          }
+          if (signal.aborted) return;
 
-            setPullProgress(data);
+          if (data.error) {
+            setPullProgress({ status: 'Gagal', error: data.error });
+            toast.error(data.error);
+            finished = true;
+            break;
+          }
 
-            if (data.status === 'success' || data.completed === true) {
-              toast.success(`Model ${localOllamaModel} berhasil diunduh dan terkalibrasi!`);
-              setIsPullingModel(false);
-              handleProbe();
-              return;
-            }
-          } catch {}
+          setPullProgress(data);
+
+          if (data.status === 'success' || data.completed === true) {
+            toast.success(`Model ${localOllamaModel} berhasil diunduh dan terkalibrasi!`);
+            finished = true;
+            void handleProbe();
+            break;
+          }
         }
       }
 
-      setIsPullingModel(false);
-      handleProbe();
+      if (signal.aborted) return;
+      if (!finished) void handleProbe();
     } catch (err: any) {
-      setIsPullingModel(false);
+      if (signal.aborted || err?.name === 'AbortError') return;
       setPullProgress({ status: 'Gagal', error: err.message || 'Gagal terhubung' });
       toast.error('Gagal mengunduh model: ' + (err.message || ''));
+    } finally {
+      // Always release the stream (early returns / errors / unmount) so the server can stop pulling
+      try { await reader?.cancel(); } catch { /* already closed */ }
+      if (!signal.aborted) setIsPullingModel(false);
     }
   };
-
-  const handleProbe = async () => {
-    setAiStatus('checking');
-    try {
-      const res = await fetch('/api/ai/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          geminiApiKey: localKey, 
-          ollamaBaseUrl: localOllamaUrl,
-          selectedOllamaModel: localOllamaModel,
-          aiPreference: localAiPref
-        })
-      });
-      const data = await res.json();
-      setAiStatus(data.online !== false && data.mode !== 'unavailable' ? 'online' : 'offline');
-    } catch {
-      setAiStatus('offline');
-    }
-  };
-
-  useEffect(() => {
-    handleProbe();
-  }, [localAiPref, localOllamaModel]);
 
   const handleSave = () => {
     setGeminiApiKey(localKey);
@@ -220,11 +259,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const handleClearAllData = () => {
+  const handleClearAllData = async () => {
     if (!window.confirm(t('clearDataConfirm', 'Hapus semua data lokal termasuk sesi tersimpan dan kunci API? Tindakan ini tidak bisa dibatalkan.'))) return;
-    localStorage.clear();
+    // Sessions (student boards) live in IndexedDB: wipe it too, otherwise they survive on shared PCs
+    try { await clearIdb(); } catch (err) { console.warn('IndexedDB clear failed:', err); }
+    try {
+      const dbs = await (indexedDB as any).databases?.();
+      if (Array.isArray(dbs)) {
+        dbs.forEach((db: { name?: string }) => { if (db?.name) indexedDB.deleteDatabase(db.name); });
+      }
+    } catch { /* databases() unsupported */ }
+    try { localStorage.clear(); } catch { /* ignore */ }
+    try { sessionStorage.clear(); } catch { /* ignore */ }
     toast.success(t('clearDataSuccess', 'Semua data lokal telah dihapus. Memuat ulang...'));
-    setTimeout(() => window.location.reload(), 1500);
+    setTimeout(() => window.location.reload(), 800);
   };
 
   const isGeminiMode = localAiPref === 'gemini' || localAiPref === 'auto';

@@ -1,21 +1,22 @@
 import { tools, buildSystemInstruction, validateFunctionCalls, extractThinking, ViewportBounds, getCapability } from './aiTools';
+import { CONFIG } from '../constants';
+import { combineSignals } from './abortUtil';
+import { AiRequestError } from './aiErrors';
+import {
+  VERTEX_FALLBACK_MODEL,
+  buildVertexUrl,
+  getInlineCredentials,
+  resolveVertexLocation,
+  resolveVertexModel,
+  resolveVertexProject
+} from './vertexConfig';
 
 let authClient: any = null;
-
-const cleanEnv = (val?: string) => (val ? val.trim() : undefined);
 
 export const getAuthClient = async () => {
   if (!authClient) {
     const { GoogleAuth } = await import('google-auth-library');
-    let credentials: any = undefined;
-    const rawJson = cleanEnv(process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON) || cleanEnv(process.env.GCP_SERVICE_ACCOUNT_KEY);
-    if (rawJson) {
-      try {
-        credentials = JSON.parse(rawJson);
-      } catch (e) {
-        console.error('Failed to parse JSON credentials', e);
-      }
-    }
+    const credentials = getInlineCredentials();
 
     authClient = new GoogleAuth({
       ...(credentials ? { credentials } : {}),
@@ -25,35 +26,52 @@ export const getAuthClient = async () => {
   return authClient;
 };
 
-export async function callVertexRestApi(projectId: string, location: string, modelName: string, payload: any) {
+const getVertexTarget = () => {
+  const projectId = resolveVertexProject();
+  if (!projectId) {
+    throw new AiRequestError('Vertex AI project is not configured', {
+      status: 503,
+      aiCode: 'no_internet',
+      publicMessage: 'Vertex AI belum dikonfigurasi di server ini.',
+      retryable: false
+    });
+  }
+  return { projectId, location: resolveVertexLocation() };
+};
+
+export async function callVertexRestApi(
+  projectId: string,
+  location: string,
+  modelName: string,
+  payload: any,
+  signal?: AbortSignal
+) {
+  // Validates project/location/model and URL-encodes each segment.
+  const url = buildVertexUrl(projectId, location, modelName);
+
   const auth = await getAuthClient();
   const client = await auth.getClient();
   const tokenResponse = await client.getAccessToken();
   const token = tokenResponse.token;
 
-  const cleanProj = (projectId || 'gemma4good-494311').trim();
-  const cleanLoc = (location || 'global').trim();
-  const cleanModel = (modelName || 'gemini-3.8-flash').trim();
-
-  const host = cleanLoc === 'global' ? 'aiplatform.googleapis.com' : `${cleanLoc}-aiplatform.googleapis.com`;
-  const url = `https://${host}/v1/projects/${cleanProj}/locations/${cleanLoc}/publishers/google/models/${cleanModel}:generateContent`;
-
+  const timeoutMs = (CONFIG.ai.vertex as any).generateTimeoutMs ?? 120_000;
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
+    signal: combineSignals(timeoutMs, signal)
   });
 
-  const data = await response.json();
+  const data: any = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const errorMsg = data.error?.message || response.statusText;
+    const errorMsg = String(data?.error?.message || response.statusText || `HTTP ${response.status}`).slice(0, 500);
     const error: any = new Error(errorMsg);
     error.status = response.status;
-    error.code = data.error?.code;
+    error.code = data?.error?.code;
     throw error;
   }
 
@@ -72,7 +90,8 @@ export const generateAgentActionsVertex = async (
   intent?: string,
   forceTools?: boolean,
   lessonContext?: any,
-  modelOverride?: string
+  modelOverride?: string,
+  signal?: AbortSignal
 ) => {
   const extractImagePayload = (rawUri?: string | null) => {
     if (!rawUri || typeof rawUri !== 'string') return null;
@@ -88,12 +107,11 @@ export const generateAgentActionsVertex = async (
   const canvasPayload = extractImagePayload(canvasImageBase64);
   const inputImagePayload = extractImagePayload(highResInputImage);
 
-  const projectId = cleanEnv(process.env.GOOGLE_CLOUD_PROJECT) || cleanEnv(process.env.VERTEX_PROJECT_ID) || 'gemma4good-494311';
-  const location = cleanEnv(process.env.GOOGLE_CLOUD_LOCATION) || cleanEnv(process.env.VERTEX_LOCATION) || 'global';
-  const selectedModel = cleanEnv(modelOverride) || cleanEnv(process.env.VERTEX_MODEL) || 'gemini-3.8-flash';
+  const { projectId, location } = getVertexTarget();
+  const selectedModel = resolveVertexModel(modelOverride);
 
   const capability = getCapability(selectedModel);
-  let systemInstruction = buildSystemInstruction(canvasObjects, viewport, pageContext, domElements, lessonContext, capability);
+  let systemInstruction = buildSystemInstruction(canvasObjects || [], viewport, pageContext, domElements || {}, lessonContext, capability);
 
   const intentInstruction = intent === 'question'
     ? '\n\nNOTE: User is asking a QUESTION. Prioritize a helpful text answer. Only use tools if visualization would genuinely help.'
@@ -104,9 +122,9 @@ export const generateAgentActionsVertex = async (
   systemInstruction += intentInstruction;
 
   const contents = [
-    ...history.map(h => ({
+    ...(Array.isArray(history) ? history : []).map(h => ({
       role: h.role === 'model' ? 'model' : 'user',
-      parts: [{ text: h.text }]
+      parts: [{ text: String(h?.text ?? '') }]
     })),
     {
       role: "user",
@@ -139,7 +157,7 @@ export const generateAgentActionsVertex = async (
     }
   };
 
-  let data = await callVertexRestApi(projectId, location, selectedModel, payload);
+  const data = await callVertexRestApi(projectId, location, selectedModel, payload, signal);
 
   const candidate = data.candidates?.[0];
   const parts = candidate?.content?.parts || [];
@@ -161,7 +179,7 @@ export const generateAgentActionsVertex = async (
 
   const thought = extractThinking({ text: textResponse, candidates: data.candidates });
 
-  const validation = validateFunctionCalls(functionCalls, canvasObjects, domElements);
+  const validation = validateFunctionCalls(functionCalls, canvasObjects || [], domElements || {});
   if (!validation.isValid) {
     functionCalls = validation.fixedCalls;
   }
@@ -175,10 +193,9 @@ export const generateAgentActionsVertex = async (
   };
 };
 
-export const generateToolContentVertex = async (toolId: string, prompt: string, modelOverride?: string): Promise<any> => {
-  const projectId = cleanEnv(process.env.GOOGLE_CLOUD_PROJECT) || cleanEnv(process.env.VERTEX_PROJECT_ID) || 'gemma4good-494311';
-  const location = cleanEnv(process.env.GOOGLE_CLOUD_LOCATION) || cleanEnv(process.env.VERTEX_LOCATION) || 'global';
-  const modelName = cleanEnv(modelOverride) || cleanEnv(process.env.VERTEX_MODEL) || 'gemini-3.8-flash';
+export const generateToolContentVertex = async (toolId: string, prompt: string, modelOverride?: string, signal?: AbortSignal): Promise<any> => {
+  const { projectId, location } = getVertexTarget();
+  const modelName = resolveVertexModel(modelOverride);
 
   let promptText = "";
   if (toolId === 'mindmap') {
@@ -226,10 +243,10 @@ Rules:
 
   let data;
   try {
-    data = await callVertexRestApi(projectId, location, modelName, payload);
+    data = await callVertexRestApi(projectId, location, modelName, payload, signal);
   } catch (error: any) {
-    if (error.status === 404 && modelName !== 'gemini-2.5-flash') {
-      data = await callVertexRestApi(projectId, location, 'gemini-2.5-flash', payload);
+    if (error.status === 404 && modelName !== VERTEX_FALLBACK_MODEL) {
+      data = await callVertexRestApi(projectId, location, VERTEX_FALLBACK_MODEL, payload, signal);
     } else {
       throw error;
     }
@@ -246,17 +263,17 @@ Rules:
   }
 };
 
-export const transcribeAudioVertex = async (audioBase64: string, mimeType = 'audio/webm', modelOverride?: string): Promise<string> => {
-  const projectId = cleanEnv(process.env.GOOGLE_CLOUD_PROJECT) || cleanEnv(process.env.VERTEX_PROJECT_ID) || 'gemma4good-494311';
-  const location = cleanEnv(process.env.GOOGLE_CLOUD_LOCATION) || cleanEnv(process.env.VERTEX_LOCATION) || 'global';
-  const modelName = cleanEnv(modelOverride) || cleanEnv(process.env.VERTEX_MODEL) || 'gemini-3.8-flash';
-  const cleanAudio = audioBase64.replace(/^data:audio\/\w+;base64,/, "");
+export const transcribeAudioVertex = async (audioBase64: string, mimeType = 'audio/webm', modelOverride?: string, signal?: AbortSignal): Promise<string> => {
+  const { projectId, location } = getVertexTarget();
+  const modelName = resolveVertexModel(modelOverride);
+  const safeMime = /^audio\/[a-zA-Z0-9.+-]+$/.test(mimeType) ? mimeType : 'audio/webm';
+  const cleanAudio = audioBase64.replace(/^data:audio\/[a-zA-Z0-9.+-]+(?:;[a-zA-Z0-9=._+-]+)*;base64,/, "");
 
   const payload = {
     contents: [{
       role: 'user',
       parts: [
-        { inlineData: { mimeType, data: cleanAudio } },
+        { inlineData: { mimeType: safeMime, data: cleanAudio } },
         { text: "Transkripsikan rekaman suara audio ini secara akurat ke dalam teks bahasa Indonesia. Tangkap istilah pembelajaran, instruksi papan tulis, rumus, atau pertanyaan secara jelas dan tepat. Kembalikan HANYA teks transkripsi murni tanpa tanda petik pembuka/penutup atau catatan tambahan." }
       ]
     }],
@@ -270,12 +287,12 @@ export const transcribeAudioVertex = async (audioBase64: string, mimeType = 'aud
   };
 
   try {
-    const data = await callVertexRestApi(projectId, location, modelName, payload);
+    const data = await callVertexRestApi(projectId, location, modelName, payload, signal);
     let text = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
     return text.replace(/^["']|["']$/g, '').trim();
   } catch (error: any) {
-    if (error.status === 404 && modelName !== 'gemini-2.5-flash') {
-      const fallbackData = await callVertexRestApi(projectId, location, 'gemini-2.5-flash', payload);
+    if (error.status === 404 && modelName !== VERTEX_FALLBACK_MODEL) {
+      const fallbackData = await callVertexRestApi(projectId, location, VERTEX_FALLBACK_MODEL, payload, signal);
       let text = fallbackData.candidates?.[0]?.content?.parts?.[0]?.text || "";
       return text.replace(/^["']|["']$/g, '').trim();
     }

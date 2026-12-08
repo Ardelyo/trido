@@ -43,13 +43,23 @@ export const CONFIG = {
     request: {
       retryCount: 2,
       retryBaseDelayMs: 400,
-      bodyLimit: '50mb',
+      // Upper bound for media-carrying routes (/generate, /transcribe). Hard-capped at 25 MB in the router.
+      bodyLimit: '25mb',
+      // Every other /api/ai route (status, tool-content, telemetry, ...).
+      defaultBodyLimit: '2mb',
     },
   },
   server: {
     defaultPort: 3000,
     host: '0.0.0.0',
     roomsPersistenceFile: 'rooms_persistence.json',
+    // Socket.IO collaboration limits
+    maxRooms: 500,
+    roomTtlMs: 24 * 60 * 60 * 1000,
+    roomSweepIntervalMs: 10 * 60 * 1000,
+    maxCanvasPayloadChars: 5_000_000,
+    maxDeltaPayloadChars: 1_000_000,
+    maxViewportPayloadChars: 2_000,
   },
   ui: {
     mobileBreakpointPx: 1024,

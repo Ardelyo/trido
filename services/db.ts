@@ -1,11 +1,45 @@
-import { get, set, del, keys, update } from 'idb-keyval';
+import { get, set, del } from 'idb-keyval';
 import { BoardSession } from '../types';
+import {
+  SESSION_STORE_PREFIX as STORE_PREFIX,
+  SESSION_INDEX_KEY,
+  metaFromSession,
+  metaToListItem,
+  getSessionIndex,
+  upsertIndexEntry,
+  removeIndexEntry,
+  readAllFullSessions,
+} from './sessionIndex';
 
-const STORE_PREFIX = 'board_session_';
+// Re-exported for convenience (the store imports these from ./services/sessionIndex directly).
+export { SESSION_INDEX_KEY, metaFromSession, metaToListItem, getSessionIndex };
+
+// ── Full session CRUD ───────────────────────────────────────────────────────
 
 export async function saveSessionToDb(session: BoardSession): Promise<void> {
-  const key = STORE_PREFIX + session.id;
-  await set(key, session);
+  let toStore = session;
+
+  // List items (from the index) carry no real page data. Writing them verbatim would wipe the board,
+  // so merge their metadata (rename / duplicate) onto the stored full session instead.
+  if (session.isMeta) {
+    const base = (await get(STORE_PREFIX + (session.metaSourceId || session.id))) as BoardSession | undefined;
+    if (!base) throw new Error('Sesi sumber tidak ditemukan; tidak dapat menyimpan perubahan.');
+    toStore = {
+      ...base,
+      id: session.id,
+      title: session.title,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+    };
+  }
+
+  const clean: BoardSession = { ...toStore };
+  delete clean.isMeta;
+  delete clean.metaSourceId;
+  delete clean.pageCount;
+
+  await set(STORE_PREFIX + clean.id, clean);
+  await upsertIndexEntry(metaFromSession(clean));
 }
 
 export async function getSessionFromDb(id: string): Promise<BoardSession | undefined> {
@@ -16,20 +50,12 @@ export async function getSessionFromDb(id: string): Promise<BoardSession | undef
 export async function deleteSessionFromDb(id: string): Promise<void> {
   const key = STORE_PREFIX + id;
   await del(key);
+  await removeIndexEntry(id);
 }
 
+/** Loads every FULL session. Heavy — avoid in UI paths; use `getSessionIndex()` for lists. */
 export async function getAllSessionsFromDb(): Promise<BoardSession[]> {
-  const allKeys = await keys();
-  const sessionKeys = allKeys.filter(k => typeof k === 'string' && k.startsWith(STORE_PREFIX));
-  
-  const sessions: BoardSession[] = [];
-  for (const key of sessionKeys) {
-    const session = await get(key);
-    if (session) {
-      sessions.push(session as BoardSession);
-    }
-  }
-  
+  const sessions = await readAllFullSessions();
   // Sort descending by updatedAt
   return sessions.sort((a, b) => b.updatedAt - a.updatedAt);
 }

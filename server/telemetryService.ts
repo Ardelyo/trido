@@ -1,6 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 import { createLogger } from '../utils/logger';
+import {
+  isValidSheetId,
+  isValidWebhookUrl,
+  maskWebhookUrl,
+  neutralizeFormula,
+  neutralizeRow,
+  validateTelemetryConfigInput,
+  type TelemetryConfigInput
+} from './telemetrySafety';
 
 const logger = createLogger('telemetry');
 
@@ -100,7 +109,10 @@ class TelemetryService {
   private enabled = false;
 
   constructor() {
-    // Telemetry archived & stopped — zero disk writes and zero timers running
+    // Telemetry archived & stopped — zero disk writes and zero timers running.
+    // The (read-only) saved config is still loaded so settings survive a restart (B26).
+    // loadRecords()/startPeriodicSync() stay unwired while `enabled` is false.
+    this.loadConfig();
   }
 
   private initStorage() {
@@ -118,26 +130,59 @@ class TelemetryService {
       if (fs.existsSync(CONFIG_FILE)) {
         const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
         const parsed = JSON.parse(raw);
-        this.config = { ...this.config, ...parsed };
+        // Re-validate anything read from disk; drop values that no longer pass the allowlists.
+        const checked = validateTelemetryConfigInput(parsed);
+        if (checked.ok) {
+          this.config = { ...this.config, ...checked.value };
+        }
       }
     } catch (e) {
       logger.warn('Failed to load telemetry config file, using env defaults', e);
     }
   }
 
-  public saveConfig(newConfig: Partial<TelemetryConfig>) {
-    this.config = { ...this.config, ...newConfig };
+  /** Validates then applies a config patch. Returns the validation result (nothing is saved on failure). */
+  public updateConfig(input: unknown) {
+    const checked = validateTelemetryConfigInput(input);
+    if (checked.ok) this.saveConfig(checked.value);
+    return checked;
+  }
+
+  public saveConfig(newConfig: TelemetryConfigInput) {
+    const next: TelemetryConfig = { ...this.config, ...newConfig, autoSync: newConfig.autoSync ?? this.config.autoSync };
+    // Defence in depth: never persist a webhook / sheet id that fails the allowlists.
+    if (next.googleSheetWebhookUrl && !isValidWebhookUrl(next.googleSheetWebhookUrl)) next.googleSheetWebhookUrl = '';
+    if (next.googleSheetId && !isValidSheetId(next.googleSheetId)) next.googleSheetId = '';
+    this.config = next;
     try {
       this.initStorage();
-      fs.writeFileSync(CONFIG_FILE, JSON.stringify(this.config, null, 2), 'utf8');
-      logger.info('Telemetry config updated', this.config);
+      fs.writeFileSync(CONFIG_FILE, JSON.stringify(this.config, null, 2), { encoding: 'utf8', mode: 0o600 });
+      // Config values (webhook URL, sheet id) are deliberately not logged.
+      logger.info('Telemetry config updated');
     } catch (e) {
       logger.error('Failed to save telemetry config', e);
     }
   }
 
+  /** Internal use only (contains the webhook URL). Never send this to clients. */
   public getConfig(): TelemetryConfig {
     return { ...this.config };
+  }
+
+  /**
+   * Client-safe view of the config: the webhook URL is masked and only reported as configured/not.
+   * `googleSheetWebhookUrl` is a masked display string ('' when unset), never the real URL.
+   */
+  public getPublicConfig() {
+    const hasWebhook = Boolean(this.config.googleSheetWebhookUrl);
+    return {
+      googleSheetId: this.config.googleSheetId || '',
+      googleSheetName: this.config.googleSheetName || '',
+      googleSheetWebhookUrl: maskWebhookUrl(this.config.googleSheetWebhookUrl),
+      webhookConfigured: hasWebhook,
+      configured: hasWebhook || Boolean(this.config.googleSheetId),
+      autoSync: this.config.autoSync
+    };
   }
 
   private loadRecords() {
@@ -473,7 +518,8 @@ class TelemetryService {
 
     const escapeCsv = (str: any) => {
       if (str === null || str === undefined) return '""';
-      const s = String(str).replace(/"/g, '""');
+      // Neutralise formula injection (= + - @ TAB CR) before quoting.
+      const s = String(neutralizeFormula(String(str))).replace(/"/g, '""');
       return `"${s}"`;
     };
 
@@ -512,13 +558,17 @@ class TelemetryService {
     // 1. Try Google Apps Script Webhook first if configured (most friction-free)
     if (this.config.googleSheetWebhookUrl) {
       try {
+        if (!isValidWebhookUrl(this.config.googleSheetWebhookUrl)) {
+          throw new Error('Webhook URL failed allowlist validation');
+        }
         const response = await fetch(this.config.googleSheetWebhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({
             action: 'append_row',
             sheetName: this.config.googleSheetName || 'Trido_Telemetry',
-            row: {
+            row: neutralizeRow({
               id: record.id,
               timestampLocal: record.timestampLocal,
               timestamp: record.timestamp,
@@ -539,7 +589,7 @@ class TelemetryService {
               userRating: record.userRating || '',
               userFeedback: record.userFeedback || '',
               errorMessage: record.errorMessage || ''
-            }
+            })
           })
         });
 
@@ -567,8 +617,11 @@ class TelemetryService {
         const token = tokenRes.token;
 
         const sheetId = this.config.googleSheetId;
+        if (!isValidSheetId(sheetId)) {
+          throw new Error('Sheet id failed allowlist validation');
+        }
         const sheetName = this.config.googleSheetName || 'Trido_Telemetry';
-        const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(sheetName)}!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
+        const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(sheetName)}!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
 
         const rowValues = [
           record.id,
@@ -589,7 +642,7 @@ class TelemetryService {
           record.userRating || '',
           record.userFeedback || '',
           record.errorMessage || ''
-        ];
+        ].map(neutralizeFormula);
 
         const response = await fetch(url, {
           method: 'POST',
@@ -597,6 +650,7 @@ class TelemetryService {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
+          signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({
             values: [rowValues]
           })
@@ -607,8 +661,7 @@ class TelemetryService {
           this.scheduleSave();
           return true;
         } else {
-          const errData = await response.json().catch(() => ({}));
-          logger.warn('Google Sheets API append failed', errData);
+          logger.warn(`Google Sheets API append failed: HTTP ${response.status}`);
           record.sheetSyncStatus = 'failed';
         }
       } catch (err: any) {

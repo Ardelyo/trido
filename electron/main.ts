@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell, session, dialog, type IpcMainInvoke
 import net from 'net';
 import path from 'path';
 import fs from 'fs';
+import { isTrustedUrl as isTrustedUrlPure } from './trust';
 // __dirname and require are provided by esbuild's CJS output
 declare const __dirname: string;
 declare function require(id: string): any;
@@ -93,7 +94,7 @@ function setupAutoUpdate(): void {
 // ── Trust checks ───────────────────────────────────────────────────────────────
 
 function isTrustedUrl(url: string): boolean {
-  return url.startsWith(`http://localhost:${PORT}`) || url.startsWith('file://');
+  return isTrustedUrlPure(url, PORT, __dirname);
 }
 
 /** IPC is only honoured for frames served by our own local server or bundled pages. */
@@ -146,6 +147,7 @@ function startServer(): void {
   process.env.ROOMS_FILE_PATH = path.join(app.getPath('userData'), 'rooms.json');
   process.env.NODE_ENV = 'production';
   process.env.SERVER_PORT = String(PORT);
+  process.env.PORT = String(PORT); // server.ts reads PORT first; keep it in sync with the port Electron picked
 
   // Apply any saved API key
   const savedKey = loadSavedApiKey();
@@ -180,10 +182,11 @@ function setupPermissions(): void {
       && isTrustedUrl(webContents.getURL());
     callback(allowed);
   });
-  // Allow microphone access from localhost (needed for getUserMedia)
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
-    if (['media', 'microphone', 'audioCapture'].includes(permission)) return true;
-    return false;
+  // Allow microphone access only for our own origin (needed for getUserMedia)
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    if (!['media', 'microphone', 'audioCapture'].includes(permission)) return false;
+    const origin = requestingOrigin || (details as { requestingUrl?: string } | undefined)?.requestingUrl || webContents?.getURL() || '';
+    return isTrustedUrl(origin);
   });
 }
 
@@ -226,7 +229,7 @@ async function createWindow(): Promise<void> {
       preload: path.join(__dirname, 'preload.cjs'),
       // Required for getUserMedia and Web Speech API to work from localhost
       allowRunningInsecureContent: false,
-      sandbox: false, // preload is a bundled CJS file; contextIsolation + no nodeIntegration still apply
+      sandbox: true, // preload only uses contextBridge + ipcRenderer (allowed in sandboxed preloads)
       webSecurity: true,
     },
   });
@@ -279,7 +282,7 @@ async function createWindow(): Promise<void> {
     // Server failed — show error page
     await mainWindow.loadFile(path.join(__dirname, 'splash.html'));
     mainWindow.webContents.executeJavaScript(
-      `document.querySelector('.status').textContent = '❌ Server failed to start. See logs: ${app.getPath('userData').replace(/\\/g, '/')}/logs/main.log';
+      `document.querySelector('.status').textContent = ${JSON.stringify(`❌ Server failed to start. See logs: ${app.getPath('userData').replace(/\\/g, '/')}/logs/main.log`)};
        document.querySelector('.spinner').style.display = 'none';`
     ).catch(() => {});
   }

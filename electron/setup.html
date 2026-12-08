@@ -184,8 +184,14 @@
   </div>
 
   <script>
+    // The main process passes the server port as ?port=NNNN when loading this page.
+    var APP_PORT = (function () {
+      var p = parseInt(new URLSearchParams(window.location.search).get('port') || '', 10);
+      return p > 0 && p < 65536 ? p : 3030;
+    })();
+    function appUrl() { return 'http://localhost:' + APP_PORT + '/?app=true'; }
     function skipToBoard() {
-      window.location.href = 'http://localhost:3030/?app=true';
+      window.location.href = appUrl();
     }
 
     async function save() {
@@ -206,7 +212,7 @@
 
       const result = await window.electronAPI.saveApiKey(key);
       if (result.ok) {
-        window.location.href = 'http://localhost:3030/?app=true';
+        window.location.href = appUrl();
       } else {
         loading.style.display = 'none';
         btn.disabled = false;

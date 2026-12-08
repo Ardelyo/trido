@@ -30,8 +30,10 @@ import { SidebarItem } from './components/SidebarItem';
 import { AiStatusBadge } from './components/AiStatusBadge';
 import { ChatMessageItem } from './components/ChatMessageItem';
 import { Logo } from './components/landing/shared';
+import { useShallow } from 'zustand/react/shallow';
 import { useStore } from './store';
 import { toast } from './utils/toast';
+import { getAiAuthHeaders } from './services/aiService';
 import { ToastContainer } from './components/Toast';
 import { useTranslation } from './utils/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -55,16 +57,26 @@ const App: React.FC = () => {
   const [isMobileLayout, setIsMobileLayout] = useState(false);
 
   const { roomId, isViewer } = useSocketSync(canvasRef);
-  const { loadSessions } = useStore();
+  const loadSessions = useStore((s) => s.loadSessions);
 
+  // Per-field subscription (shallow): the old bare useStore() re-rendered the whole App on every cursor frame.
   const {
-    logs, inputMode, setInputMode, messages, isAiDrawerOpen, toggleAiDrawer,
-    language, chatInputText, setChatInputText, lastUploadedImage, setLastUploadedImage,
-    attachedDocument, setAttachedDocument,
+    messages, isAiDrawerOpen, toggleAiDrawer,
+    language, chatInputText, setChatInputText, lastUploadedImage,
+    attachedDocument,
     userName, setUserName,
     pages, currentPageIndex, switchPage, addPage, isThinking, isActing,
     abortTask, isVoiceListening, interimInputText
-  } = useStore();
+  } = useStore(useShallow((s) => ({
+    messages: s.messages, isAiDrawerOpen: s.isAiDrawerOpen, toggleAiDrawer: s.toggleAiDrawer,
+    language: s.language, chatInputText: s.chatInputText, setChatInputText: s.setChatInputText,
+    lastUploadedImage: s.lastUploadedImage,
+    attachedDocument: s.attachedDocument,
+    userName: s.userName, setUserName: s.setUserName,
+    pages: s.pages, currentPageIndex: s.currentPageIndex, switchPage: s.switchPage, addPage: s.addPage,
+    isThinking: s.isThinking, isActing: s.isActing,
+    abortTask: s.abortTask, isVoiceListening: s.isVoiceListening, interimInputText: s.interimInputText,
+  })));
 
   // Desktop (.exe): announce auto-updates downloaded in the background
   useEffect(() => {
@@ -228,7 +240,7 @@ const App: React.FC = () => {
 
   const pullOllamaModel = async () => {
     try {
-      const res = await fetch('/api/ai/pull-model', { method: 'POST' });
+      const res = await fetch('/api/ai/pull-model', { method: 'POST', headers: { ...getAiAuthHeaders() } });
       if (res.ok) {
         toast.info(t('downloadingBackground', 'Proses pengunduhan model dimulai di latar belakang. Silakan tunggu beberapa menit.'));
       } else {
@@ -246,13 +258,8 @@ const App: React.FC = () => {
     setReady(true);
   };
 
-  const {
-    isTimerOpen, toggleTimer,
-    isCalculatorOpen, toggleCalculator,
-    isNotesOpen, toggleNotes,
-    isQuizOpen, toggleQuiz,
-    isHistoryOpen, toggleHistory
-  } = useStore();
+  const isHistoryOpen = useStore((s) => s.isHistoryOpen);
+  const toggleHistory = useStore((s) => s.toggleHistory);
 
   return (
     <div className="flex flex-col h-dvh w-full overflow-hidden bg-paper font-sans text-ink selection:bg-sun selection:text-ink">
@@ -274,7 +281,7 @@ const App: React.FC = () => {
 
           {/* Clean Whiteboard Stage */}
           <main className="flex-1 flex flex-col m-2 lg:m-4 rounded-[2.5rem] bg-white shadow-2xl border border-white relative overflow-hidden group">
-             <div className="absolute inset-0 z-10">
+             <div data-board-root className="absolute inset-0 z-10">
                 <CanvasManager onCanvasReady={handleCanvasReady} />
              </div>
           </main>
@@ -585,7 +592,7 @@ const App: React.FC = () => {
                />
 
                {/* Canvas Container */}
-               <div className="absolute inset-0 z-0 flex rounded-4xl overflow-hidden">
+               <div data-board-root className="absolute inset-0 z-0 flex rounded-4xl overflow-hidden">
                    <CanvasManager onCanvasReady={handleCanvasReady} />
                </div>
 
@@ -745,7 +752,7 @@ const App: React.FC = () => {
                       <motion.div
                         initial={{ opacity: 0, y: 10, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        key={i}
+                        key={msg.id ?? `msg-${i}`}
                         className="w-full"
                       >
                         <ChatMessageItem
@@ -883,11 +890,11 @@ const App: React.FC = () => {
                             }}
                             disabled={isThinking}
                             className={`transition-all p-2.5 rounded-full active:scale-95 cursor-pointer ${
-                              useStore.getState().isVoiceListening
+                              isVoiceListening
                                 ? 'bg-red-500 text-white animate-pulse shadow-sm'
                                 : 'text-slate-400 hover:text-trido hover:bg-trido/5'
                             } ${isThinking ? 'opacity-40 pointer-events-none' : ''}`}
-                            title={useStore.getState().isVoiceListening ? 'Hentikan & Kirim Suara' : t('switchToVoice', 'Bicara dengan Suara (Sinkron dengan Smartboard)')}
+                            title={isVoiceListening ? 'Hentikan & Kirim Suara' : t('switchToVoice', 'Bicara dengan Suara (Sinkron dengan Smartboard)')}
                           >
                             <Mic size={20} />
                           </button>

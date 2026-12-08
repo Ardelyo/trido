@@ -2,7 +2,9 @@
 import { create } from 'zustand';
 import { CONFIG } from './constants';
 import { AgentState, AiTransaction, AgentAction, Point, ChatMessage, DomElementState, CreatorTool, FontFamily, BoardSession, PageState, AiPreference, LessonPlan, MindmapNodeRecord, LessonPhase, LessonStep, TranscribeMode, VoiceConfig, AttachedDocument, ExperimentalConfig, SupportedLanguage, SmartboardLayoutMode } from './types';
-import { saveSessionToDb, getSessionFromDb, deleteSessionFromDb, getAllSessionsFromDb } from './services/db';
+import { saveSessionToDb, getSessionFromDb, deleteSessionFromDb } from './services/db';
+import { getSessionIndex, metaFromSession, metaToListItem } from './services/sessionIndex';
+import { toast } from './utils/toast';
 import { findMatchingMindmapNode } from './utils/mindmapLayout';
 
 interface AppStore extends AgentState {
@@ -147,6 +149,10 @@ interface AppStore extends AgentState {
   switchPage: (index: number) => void;
   updatePageData: (index: number, canvasData: object, domData: Record<string, DomElementState>, previewDataUrl?: string, mindmapNodes?: MindmapNodeRecord[]) => void;
   removePage: (index: number) => void;
+  /** Incremented whenever the visible board changes identity (page switch/add/remove, session load/new/import). */
+  boardGeneration: number;
+  /** Last persistent save failure (autosave retries are in progress or exhausted); null when healthy. */
+  lastSaveError: string | null;
   
   addAction: (action: AgentAction) => void;
   addMessage: (msg: ChatMessage) => void;
@@ -191,11 +197,170 @@ interface AppStore extends AgentState {
   
   // Mindmap tracking
   registerMindmapNode: (node: MindmapNodeRecord) => void;
+  /** Renames a registered mindmap node (matched case-insensitively by old text) and re-parents its children. */
+  renameMindmapNode: (oldText: string, newText: string) => void;
   clearMindmapNodes: () => void;
   getMindmapNodeByText: (text: string) => MindmapNodeRecord | undefined;
 }
 
-let autoSaveTimeout: ReturnType<typeof setTimeout>;
+// ============================================================================
+// SESSION PERSISTENCE MACHINERY (serialized saves, autosave retry, message caps)
+// ============================================================================
+const MAX_STORED_MESSAGES = 100;
+const MAX_LIVE_MESSAGES = 300;
+const GREETING_TEXT = 'Halo! Saya Trido AI. Ada yang bisa dibantu?';
+
+let msgCounter = 0;
+const newMessageId = (): string => {
+  const c: any = typeof globalThis !== 'undefined' ? (globalThis as any).crypto : undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  msgCounter += 1;
+  return `msg_${Date.now().toString(36)}_${msgCounter.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+};
+
+const withMessageIds = (msgs: ChatMessage[]): ChatMessage[] =>
+  msgs.map(m => (m.id ? m : { ...m, id: newMessageId() }));
+
+/** Drops the oldest messages beyond `max` while keeping a leading model greeting. */
+const capMessages = (msgs: ChatMessage[], max = MAX_LIVE_MESSAGES): ChatMessage[] => {
+  if (msgs.length <= max) return msgs;
+  if (msgs[0]?.role === 'model') return [msgs[0], ...msgs.slice(-(max - 1))];
+  return msgs.slice(-max);
+};
+
+const prepareMessages = (msgs: ChatMessage[]): ChatMessage[] => capMessages(withMessageIds(msgs));
+
+let autoSaveTimeout: ReturnType<typeof setTimeout> | undefined;
+let autoSaveFailures = 0;
+let saveChain: Promise<void> = Promise.resolve();
+/** True while saveCurrentSession is asking the canvas to snapshot itself (must not re-arm autosave). */
+let snapshotInProgress = false;
+let loadToken = 0;
+
+const clearPendingAutoSave = () => {
+  if (autoSaveTimeout !== undefined) {
+    clearTimeout(autoSaveTimeout);
+    autoSaveTimeout = undefined;
+  }
+};
+
+const describeError = (err: unknown): string =>
+  err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+
+const handleAutoSaveFailure = (err: unknown) => {
+  autoSaveFailures += 1;
+  const quota = err instanceof Error && /quota/i.test(`${err.name} ${err.message}`);
+  const msg = quota ? 'Penyimpanan peramban penuh' : 'Gagal menyimpan otomatis';
+  console.error('[autosave] save failed:', describeError(err));
+  useStore.setState({ lastSaveError: msg });
+  if (autoSaveFailures === 1) {
+    toast.error(`${msg}. Trido akan mencoba lagi; unduh cadangan (.trido) agar karya aman.`);
+  }
+  // Keep retry state: back off 5s, 10s, 20s, 40s, 60s and then wait for the next edit to re-arm.
+  if (autoSaveFailures <= 5 && useStore.getState().currentSessionId) {
+    scheduleAutoSave(Math.min(60000, 5000 * Math.pow(2, autoSaveFailures - 1)));
+  }
+};
+
+function scheduleAutoSave(delayMs: number = CONFIG.ui.autoSaveDebounceMs) {
+  clearPendingAutoSave();
+  autoSaveTimeout = setTimeout(() => {
+    autoSaveTimeout = undefined;
+    if (!useStore.getState().currentSessionId) return;
+    useStore.getState().saveCurrentSession().catch(handleAutoSaveFailure);
+  }, delayMs);
+}
+
+/** Persist unsaved edits of the board we are about to leave (synchronous snapshot, async write). */
+const flushPendingAutoSave = () => {
+  if (autoSaveTimeout === undefined) return;
+  clearPendingAutoSave();
+  if (useStore.getState().currentSessionId) {
+    useStore.getState().saveCurrentSession().catch(handleAutoSaveFailure);
+  }
+};
+
+const isBlankBoard = (pages: PageState[], currentPageIndex: number, domElements: Record<string, DomElementState>, messages: ChatMessage[]): boolean => {
+  if (messages.some(m => m.role === 'user')) return false;
+  return pages.every((page, i) => {
+    const objs = (page.canvas as any)?.objects;
+    const hasObjects = Array.isArray(objs) && objs.length > 0;
+    const dom = i === currentPageIndex ? domElements : page.dom;
+    return !hasObjects && Object.keys(dom || {}).length === 0;
+  });
+};
+
+interface SaveJob {
+  session: BoardSession;
+  needsStoredMeta: boolean;
+}
+
+/**
+ * Synchronous half of a save: snapshot the canvas and capture exactly what will be written, so edits made
+ * (or a board switch) while the DB write is queued/in flight can never leak into this record.
+ */
+function prepareSave(title: string | undefined, skipSnapshot: boolean): SaveJob | null {
+  if (!skipSnapshot && typeof window !== 'undefined' && typeof (window as any).__snapshotCanvas === 'function') {
+    snapshotInProgress = true;
+    try {
+      (window as any).__snapshotCanvas();
+    } catch (err) {
+      console.warn('Canvas snapshot before save failed:', describeError(err));
+    } finally {
+      snapshotInProgress = false;
+    }
+  }
+
+  const state = useStore.getState();
+  const startedWith = state.currentSessionId;
+  const { pages, messages, lessonPlan, sessions, currentPageIndex, domElements } = state;
+
+  // Never persist an empty board as a brand-new "Papan Tanpa Judul" (stray autosave / double click).
+  if (startedWith === null && title === undefined && isBlankBoard(pages, currentPageIndex, domElements, messages)) {
+    return null;
+  }
+
+  const now = Date.now();
+  const id = startedWith || `${now}${Math.floor(Math.random() * 1000)}`.slice(0, 16);
+  const existing = startedWith ? sessions.find(s => s.id === startedWith) : undefined;
+
+  // The new id becomes current immediately (synchronously), so a second save or a board switch can never
+  // observe "no session" and create a duplicate / overwrite another record (B3).
+  if (startedWith === null) useStore.setState({ currentSessionId: id });
+
+  const session: BoardSession = {
+    id,
+    title: title || existing?.title || 'Papan Tanpa Judul',
+    updatedAt: now,
+    createdAt: existing?.createdAt || now,
+    thumbnail: pages[0]?.previewDataUrl || 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=500&q=80',
+    sizeBytes: estimateSessionSize(pages),
+    pages,
+    messages: messages.slice(-MAX_STORED_MESSAGES),
+    lessonPlan,
+  };
+  return { session, needsStoredMeta: Boolean(startedWith && !existing && !title) };
+}
+
+async function commitSave(job: SaveJob): Promise<void> {
+  const session = { ...job.session };
+  if (job.needsStoredMeta) {
+    // The list was not loaded yet: keep the stored title/createdAt rather than resetting them.
+    const stored = await getSessionFromDb(session.id);
+    if (stored) {
+      session.title = stored.title || session.title;
+      session.createdAt = stored.createdAt || session.createdAt;
+    }
+  }
+  await saveSessionToDb(session);
+  autoSaveFailures = 0;
+  // Update only this entry in the list instead of re-reading every session.
+  const item = metaToListItem(metaFromSession(session));
+  useStore.setState(state => ({
+    lastSaveError: null,
+    sessions: [item, ...state.sessions.filter(s => s.id !== item.id)].sort((a, b) => b.updatedAt - a.updatedAt),
+  }));
+}
 
 const getInitialAiPreference = (): AiPreference => {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return 'vertex';
@@ -337,71 +502,49 @@ export const useStore = create<AppStore>((set, get) => ({
   currentSessionId: null,
   sessionLoadTimestamp: 0,
   sessions: [],
+  boardGeneration: 0,
+  lastSaveError: null,
   
   loadSessions: async () => {
-    const sessions = await getAllSessionsFromDb();
-    set({ sessions });
+    const index = await getSessionIndex();
+    set({ sessions: index.map(metaToListItem) });
   },
   
-  saveCurrentSession: async (title) => {
-    // Snapshot current active canvas state if running in browser
-    if (typeof window !== 'undefined' && typeof (window as any).__snapshotCanvas === 'function') {
-      try {
-        (window as any).__snapshotCanvas();
-      } catch (err) {
-        console.warn('Canvas snapshot before save failed:', err);
-      }
-    }
-
-    const { currentSessionId, pages, domElements, sessions, messages, lessonPlan } = get();
-    const id = currentSessionId || Date.now().toString();
-    const now = Date.now();
-    
-    // Attempt to get a title
-    let sessionTitle = title;
-    if (!sessionTitle) {
-      if (currentSessionId) {
-        const existing = sessions.find(s => s.id === currentSessionId);
-        sessionTitle = existing?.title || 'Papan Tanpa Judul';
-      } else {
-        sessionTitle = 'Papan Tanpa Judul';
-      }
-    }
-
-    const session: BoardSession = {
-      id,
-      title: sessionTitle,
-      updatedAt: now,
-      createdAt: currentSessionId ? (sessions.find(s => s.id === currentSessionId)?.createdAt || now) : now,
-      thumbnail: pages[0]?.previewDataUrl || 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=500&q=80',
-      sizeBytes: estimateSessionSize(pages), // ⚡ INSTANT
-      pages: pages,
-      messages: messages,
-      lessonPlan: lessonPlan
-    };
-    
-    await saveSessionToDb(session);
-    set({ currentSessionId: id });
-    await get().loadSessions();
+  saveCurrentSession: (title) => {
+    const job = prepareSave(title, false);
+    if (!job) return Promise.resolve();
+    // Serialize writes so two saves can never interleave.
+    const run = saveChain.then(() => commitSave(job));
+    saveChain = run.catch(() => undefined);
+    return run;
   },
   
   createNewSession: () => {
-    set({
+    flushPendingAutoSave();
+    loadToken++;
+    set((state) => ({
       currentSessionId: null,
+      sessionLoadTimestamp: Date.now(),
       pages: [{ canvas: {}, dom: {}, previewDataUrl: '', mindmapNodes: [] }],
       currentPageIndex: 0,
       domElements: {},
-      messages: [{ role: 'model', text: 'Halo! Papan tulis baru telah disiapkan.' }],
+      messages: prepareMessages([{ role: 'model', text: 'Halo! Papan tulis baru telah disiapkan.' }]),
       lessonPlan: null,
-      activeMindmapNodes: []
-    });
+      activeMindmapNodes: [],
+      aiTransaction: null,
+      boardGeneration: state.boardGeneration + 1,
+    }));
   },
   
   loadSessionData: async (id) => {
+    flushPendingAutoSave();
+    const token = ++loadToken;
     const session = await getSessionFromDb(id);
-    if (session) {
+    if (token !== loadToken) return; // user opened/created another board meanwhile
+    if (session && Array.isArray(session.pages) && session.pages.length > 0) {
+      clearPendingAutoSave();
       const initialPage = session.pages[0];
-      set({
+      set((state) => ({
         currentSessionId: session.id,
         sessionLoadTimestamp: Date.now(),
         pages: session.pages,
@@ -410,16 +553,24 @@ export const useStore = create<AppStore>((set, get) => ({
         isHistoryOpen: false,
         lessonPlan: session.lessonPlan || null,
         activeMindmapNodes: initialPage?.mindmapNodes || [],
+        aiTransaction: null,
+        boardGeneration: state.boardGeneration + 1,
         messages: session.messages && session.messages.length > 0 
-          ? session.messages 
-          : [{ role: 'model', text: `Memuat sesi "${session.title}". Ada yang bisa saya bantu?` }]
-      });
+          ? prepareMessages(session.messages)
+          : prepareMessages([{ role: 'model', text: `Memuat sesi "${session.title}". Ada yang bisa saya bantu?` }])
+      }));
     }
   },
   
   deleteSession: async (id) => {
+    if (get().currentSessionId === id) {
+      // Otherwise a pending autosave would immediately resurrect the deleted board.
+      clearPendingAutoSave();
+    }
+    // Let any in-flight save finish first so it cannot re-create the record after deletion.
+    await saveChain.catch(() => undefined);
     await deleteSessionFromDb(id);
-    await get().loadSessions();
+    set((state) => ({ sessions: state.sessions.filter(s => s.id !== id) }));
     if (get().currentSessionId === id) {
       get().createNewSession();
     }
@@ -460,22 +611,34 @@ export const useStore = create<AppStore>((set, get) => ({
         throw new Error('Format file proyek tidak dikenali.');
       }
 
+      flushPendingAutoSave();
+      loadToken++;
       const newId = `imported_${Date.now()}`;
-      set({
+      set((state) => ({
         currentSessionId: newId,
+        sessionLoadTimestamp: Date.now(),
         pages,
         currentPageIndex: 0,
         domElements: initialDom,
         activeMindmapNodes: initialMindmap,
         isHistoryOpen: false,
         lessonPlan: data.lessonPlan || null,
+        aiTransaction: null,
+        boardGeneration: state.boardGeneration + 1,
         messages: Array.isArray(data.messages) && data.messages.length > 0
-          ? data.messages
-          : [{ role: 'model', text: 'Sesi papan berhasil diimpor.' }]
-      });
+          ? prepareMessages(data.messages)
+          : prepareMessages([{ role: 'model', text: 'Sesi papan berhasil diimpor.' }])
+      }));
 
       const title = data.title || `Papan Impor ${new Date().toLocaleDateString('id-ID')}`;
-      await get().saveCurrentSession(title);
+      // The visible canvas still shows the previous board until React re-renders; snapshotting it now would
+      // overwrite the imported first page, so persist the imported pages as-is.
+      const job = prepareSave(title, true);
+      if (job) {
+        const run = saveChain.then(() => commitSave(job));
+        saveChain = run.catch(() => undefined);
+        await run;
+      }
       return true;
     } catch (err) {
       console.error('Failed to import project', err);
@@ -555,6 +718,30 @@ export const useStore = create<AppStore>((set, get) => ({
     return { activeMindmapNodes: updatedNodes, pages: newPages };
   }),
 
+  renameMindmapNode: (oldText, newText) => set((state) => {
+    const oldKey = (oldText || '').toLowerCase().trim();
+    const nextText = (newText || '').trim();
+    if (!oldKey || !nextText) return {};
+    const target = state.activeMindmapNodes.find(n => n.text.toLowerCase().trim() === oldKey);
+    if (!target) return {};
+    const prevName = target.text;
+    const updatedNodes = state.activeMindmapNodes
+      // drop any other node already using the new name (replace-by-text semantics) except the renamed one
+      .filter(n => n === target || n.text.toLowerCase().trim() !== nextText.toLowerCase())
+      .map(n => {
+        if (n === target) return { ...n, text: nextText };
+        if (n.parentNodeText && n.parentNodeText.toLowerCase().trim() === prevName.toLowerCase().trim()) {
+          return { ...n, parentNodeText: nextText };
+        }
+        return n;
+      });
+    const newPages = [...state.pages];
+    if (newPages[state.currentPageIndex]) {
+      newPages[state.currentPageIndex] = { ...newPages[state.currentPageIndex], mindmapNodes: updatedNodes };
+    }
+    return { activeMindmapNodes: updatedNodes, pages: newPages };
+  }),
+
   clearMindmapNodes: () => set((state) => {
     const newPages = [...state.pages];
     if (newPages[state.currentPageIndex]) {
@@ -584,7 +771,7 @@ export const useStore = create<AppStore>((set, get) => ({
   currentAction: null,
   agentMessage: null,
   actionQueue: [],
-  messages: [{ role: 'model', text: 'Halo! Saya Trido AI. Ada yang bisa dibantu?' }],
+  messages: [{ id: 'greeting', role: 'model', text: GREETING_TEXT }],
   logs: [],
   inputMode: 'voice',
   transcribeMode: getInitialTranscribeMode(),
@@ -807,20 +994,35 @@ export const useStore = create<AppStore>((set, get) => ({
   pages: [{ canvas: {}, dom: {}, previewDataUrl: '', mindmapNodes: [] }],
   currentPageIndex: 0,
   
-  addPage: (emptyState, previewDataUrl) => set((state) => {
-    const updatedPages = [...state.pages];
-    if (updatedPages[state.currentPageIndex]) {
-      updatedPages[state.currentPageIndex] = {
-        ...updatedPages[state.currentPageIndex],
-        dom: state.domElements,
-        mindmapNodes: state.activeMindmapNodes
+  addPage: (emptyState, previewDataUrl) => {
+    clearPendingAutoSave();
+    set((state) => {
+      const updatedPages = [...state.pages];
+      if (updatedPages[state.currentPageIndex]) {
+        updatedPages[state.currentPageIndex] = {
+          ...updatedPages[state.currentPageIndex],
+          dom: state.domElements,
+          mindmapNodes: state.activeMindmapNodes
+        };
+      }
+      const newPages = [...updatedPages, { canvas: emptyState || {}, dom: {}, previewDataUrl: previewDataUrl || '', mindmapNodes: [] }];
+      return {
+        pages: newPages,
+        currentPageIndex: newPages.length - 1,
+        activeMindmapNodes: [],
+        domElements: {},
+        aiTransaction: null,
+        boardGeneration: state.boardGeneration + 1
       };
-    }
-    const newPages = [...updatedPages, { canvas: emptyState || {}, dom: {}, previewDataUrl: previewDataUrl || '', mindmapNodes: [] }];
-    return { pages: newPages, currentPageIndex: newPages.length - 1, activeMindmapNodes: [], domElements: {} };
-  }),
-  switchPage: (index) => set((state) => {
-    if (index >= 0 && index < state.pages.length && index !== state.currentPageIndex) {
+    });
+  },
+  switchPage: (index) => {
+    const before = get();
+    if (!(index >= 0 && index < before.pages.length && index !== before.currentPageIndex)) return;
+    // A save firing mid-switch would snapshot the old canvas under the new page index; the canvas manager
+    // re-arms autosave (updatePageData) once the previous page has been captured.
+    clearPendingAutoSave();
+    set((state) => {
       const updatedPages = [...state.pages];
       if (updatedPages[state.currentPageIndex]) {
         updatedPages[state.currentPageIndex] = {
@@ -834,45 +1036,51 @@ export const useStore = create<AppStore>((set, get) => ({
         pages: updatedPages,
         currentPageIndex: index,
         activeMindmapNodes: targetPage?.mindmapNodes || [],
-        domElements: targetPage?.dom || {}
+        domElements: targetPage?.dom || {},
+        aiTransaction: null,
+        boardGeneration: state.boardGeneration + 1
       };
+    });
+  },
+  updatePageData: (index, canvasData, domData, previewDataUrl, mindmapNodes) => {
+    set((state) => {
+      const newPages = [...state.pages];
+      const oldUrl = newPages[index]?.previewDataUrl;
+      const currentNodes = mindmapNodes !== undefined ? mindmapNodes : (newPages[index]?.mindmapNodes || state.activeMindmapNodes);
+      newPages[index] = { 
+        canvas: canvasData, 
+        dom: domData, 
+        previewDataUrl: previewDataUrl !== undefined ? previewDataUrl : oldUrl,
+        mindmapNodes: currentNodes
+      };
+      return { pages: newPages };
+    });
+    // Auto-save logic (a snapshot requested by the save itself must not re-arm the timer: endless save loop)
+    if (get().currentSessionId && !snapshotInProgress) {
+      scheduleAutoSave();
     }
-    return {};
-  }),
-  updatePageData: (index, canvasData, domData, previewDataUrl, mindmapNodes) => set((state) => {
-    const newPages = [...state.pages];
-    const oldUrl = newPages[index]?.previewDataUrl;
-    const currentNodes = mindmapNodes !== undefined ? mindmapNodes : (newPages[index]?.mindmapNodes || state.activeMindmapNodes);
-    newPages[index] = { 
-      canvas: canvasData, 
-      dom: domData, 
-      previewDataUrl: previewDataUrl !== undefined ? previewDataUrl : oldUrl,
-      mindmapNodes: currentNodes
-    };
-    
-    // Auto-save logic
-    if (state.currentSessionId) {
-      clearTimeout(autoSaveTimeout);
-      autoSaveTimeout = setTimeout(() => {
-         get().saveCurrentSession();
-      }, CONFIG.ui.autoSaveDebounceMs);
-    }
-    
-    return { pages: newPages };
-  }),
-  removePage: (index) => set((state) => {
-    if (state.pages.length <= 1) return {};
-    const newPages = [...state.pages];
-    newPages.splice(index, 1);
-    let newIndex = state.currentPageIndex;
-    if (newIndex >= newPages.length) newIndex = newPages.length - 1;
-    return { 
-      pages: newPages, 
-      currentPageIndex: newIndex,
-      activeMindmapNodes: newPages[newIndex]?.mindmapNodes || [],
-      domElements: newPages[newIndex]?.dom || {}
-    };
-  }),
+  },
+  removePage: (index) => {
+    const before = get();
+    if (before.pages.length <= 1 || index < 0 || index >= before.pages.length) return;
+    clearPendingAutoSave();
+    set((state) => {
+      const newPages = [...state.pages];
+      newPages.splice(index, 1);
+      let newIndex = state.currentPageIndex;
+      // Removing a page before the current one shifts the current page down by one.
+      if (index < newIndex) newIndex -= 1;
+      newIndex = Math.max(0, Math.min(newIndex, newPages.length - 1));
+      return { 
+        pages: newPages, 
+        currentPageIndex: newIndex,
+        activeMindmapNodes: newPages[newIndex]?.mindmapNodes || [],
+        domElements: newPages[newIndex]?.dom || {},
+        aiTransaction: null,
+        boardGeneration: state.boardGeneration + 1
+      };
+    });
+  },
 
   setInputMode: (mode) => set({ inputMode: mode }),
   setCursorPosition: (pos) => set({ cursorPosition: pos }),
@@ -912,9 +1120,11 @@ export const useStore = create<AppStore>((set, get) => ({
     return next;
   },
 
-  addMessage: (msg) => set((state) => ({ messages: [...state.messages, msg] })),
+  addMessage: (msg) => set((state) => ({
+    messages: capMessages([...state.messages, msg.id ? msg : { ...msg, id: newMessageId() }])
+  })),
   
-  clearMessages: () => set({ messages: [{ role: 'model', text: 'Halo! Saya Trido AI. Ada yang bisa dibantu?' }] }),
+  clearMessages: () => set({ messages: [{ id: newMessageId(), role: 'model', text: GREETING_TEXT }] }),
   
   addLog: (log) => set((state) => {
     const newLogs = [log, ...state.logs].slice(0, 50);
@@ -933,7 +1143,9 @@ export const useStore = create<AppStore>((set, get) => ({
         state.currentTaskAbortController.abort();
       } catch {}
     }
-    window.speechSynthesis.cancel();
+    try {
+      if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+    } catch {}
     set({ 
       currentTaskAbortController: null,
       actionQueue: [], 
