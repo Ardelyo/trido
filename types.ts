@@ -126,6 +126,27 @@ export interface BoardSession {
   pages: PageState[];
   messages?: ChatMessage[];
   lessonPlan?: LessonPlan | null;
+  /** Number of pages (always set on list items; derivable from `pages` on full sessions). */
+  pageCount?: number;
+  /**
+   * True for lightweight list items built from the `session_index` (no real page/message data).
+   * `pages` on such items is a preview-only stub array of length `pageCount`.
+   * Never export/duplicate these directly: load the full session with `getSessionFromDb(id)`.
+   */
+  isMeta?: boolean;
+  /** For list items: the id of the stored full session this meta item was derived from. */
+  metaSourceId?: string;
+}
+
+/** Lightweight per-session record persisted under the `session_index` idb key. */
+export interface SessionMeta {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  thumbnail: string;
+  sizeBytes: number;
+  pageCount: number;
 }
 
 export interface AgentAction {
@@ -139,6 +160,10 @@ export interface AgentAction {
 export interface AiTransaction {
   id: string;
   at: number;
+  /** Board identity this snapshot belongs to; revert is refused when it no longer matches. */
+  sessionId?: string | null;
+  pageIndex?: number;
+  generation?: number;
   actionCount: number;
   notes: string[];
   failures: string[];
@@ -158,6 +183,8 @@ export interface AgentState {
 }
 
 export interface ChatMessage {
+  /** Stable id (assigned by `addMessage`) so lists can use stable React keys. */
+  id?: string;
   role: 'user' | 'model';
   text: string;
   telemetryId?: string;
@@ -180,8 +207,8 @@ export interface RoomState {
 // Socket.IO contract for board collaboration. Hosts emit updates; viewers receive
 // current canvas, viewport, and DOM overlay state for the joined room.
 export interface ClientToServerEvents {
-  // Join or create a collaboration room.
-  'join-room': (roomId: string) => void;
+  // Join or create a collaboration room. `hostToken` proves host identity when re-joining a room.
+  'join-room': (payload: { roomId: string; hostToken?: string }) => void;
   // Replace the room canvas snapshot after a host-side canvas mutation.
   'canvas-update': (payload: { roomId: string; data: CanvasJson }) => void;
   // Send a delta update for a specific object on the canvas.
@@ -205,6 +232,8 @@ export interface ServerToClientEvents {
   'dom-elements-init': (data: Record<string, DomElementState>) => void;
   // DOM overlay updates broadcast to viewers.
   'dom-elements-update': (data: Record<string, DomElementState>) => void;
+  // Role assignment after joining. The first joiner becomes host and receives a `hostToken`.
+  'room-role': (payload: { roomId: string; role: 'host' | 'viewer'; hostToken?: string }) => void;
   // Reserved for server-side sync validation/reporting failures.
   'sync-error': (payload: { message: string }) => void;
 }

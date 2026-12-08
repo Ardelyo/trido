@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Mic, Clock, Users, Dices, RotateCcw, Compass, Sparkles,
@@ -9,17 +9,23 @@ import { toast } from '../utils/toast';
 import { useAmbientListener } from '../hooks/useAmbientListener';
 
 export const AssistiveDock: React.FC = () => {
-  const {
-    isAssistiveMode,
-    toggleAssistiveMode,
-    toggleAttendance,
-    setViewport,
-    updateDomElement
-  } = useStore();
+  const isAssistiveMode = useStore((s) => s.isAssistiveMode);
+  const toggleAssistiveMode = useStore((s) => s.toggleAssistiveMode);
+  const toggleAttendance = useStore((s) => s.toggleAttendance);
+  const setViewport = useStore((s) => s.setViewport);
+  const updateDomElement = useStore((s) => s.updateDomElement);
 
-  const { isAmbientActive, interimCaption, toggleAmbient } = useAmbientListener();
+  const { isAmbientActive, interimCaption, toggleAmbient, stopAmbient } = useAmbientListener();
 
   const [isExpanded, setIsExpanded] = useState(true);
+
+  // Privacy (L1): leaving assistive mode must switch the hands-free microphone off - the dock UI that
+  // controls it disappears, so nothing else could stop it.
+  useEffect(() => {
+    if (!isAssistiveMode && isAmbientActive) {
+      stopAmbient();
+    }
+  }, [isAssistiveMode, isAmbientActive, stopAmbient]);
 
   if (!isAssistiveMode) return null;
 

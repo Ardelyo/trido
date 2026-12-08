@@ -12,7 +12,7 @@ import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
 import { SupportedLanguage } from '../types';
-import { getTelemetryDownloadUrl } from '../services/aiService';
+import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService';
 import { useAiStatus } from '../hooks/useAiStatus';
 
 interface SettingsViewProps {
@@ -116,7 +116,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     try {
       const res = await fetch('/api/ai/status', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAiAuthHeaders() },
         signal: ctrl.signal,
         body: JSON.stringify({
           // Only ship the Gemini key when a Gemini route can actually use it
@@ -159,7 +159,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'text/event-stream'
+          'Accept': 'text/event-stream',
+          ...getAiAuthHeaders()
         },
         signal,
         body: JSON.stringify({

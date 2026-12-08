@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
 import { toPng } from 'html-to-image';
 import { useStore } from '../store';
@@ -15,7 +15,11 @@ import {
  * Extracted from ExportDialog so the dialog stays presentational.
  */
 export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: React.RefObject<any>) {
-  const { pages, currentPageIndex, domElements, activeMindmapNodes, importProjectSession } = useStore();
+  const pages = useStore((s) => s.pages);
+  const currentPageIndex = useStore((s) => s.currentPageIndex);
+  const domElements = useStore((s) => s.domElements);
+  const activeMindmapNodes = useStore((s) => s.activeMindmapNodes);
+  const importProjectSession = useStore((s) => s.importProjectSession);
   const [bgColor, setBgColor] = useState<'#ffffff' | '#0f172a' | 'transparent'>('#ffffff');
   const [multiplier, setMultiplier] = useState<1 | 2 | 4>(2);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -24,7 +28,11 @@ export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: 
   const [livePreviewUrl, setLivePreviewUrl] = useState<string>('');
   const [pendingImportData, setPendingImportData] = useState<any | null>(null);
 
-  // Generate live visual preview snapshot capturing BOTH canvas and DOM smartboard widgets
+  // Latest canvas handle for the preview effect without making `canvasRef.current` a dependency (it is not reactive).
+  const canvasRefLatest = useRef(canvasRef);
+  canvasRefLatest.current = canvasRef;
+
+  // Generate live visual preview snapshot capturing BOTH canvas and DOM smartboard widgets (debounced 300ms)
   useEffect(() => {
     if (!isOpen) return;
     let isCancelled = false;
@@ -56,9 +64,10 @@ export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: 
       }
 
       // 2. Fallback to canvas.toDataURL
-      if (canvasRef.current && !isCancelled) {
+      const liveCanvas = canvasRefLatest.current.current;
+      if (liveCanvas && !isCancelled) {
         try {
-          const canvas = canvasRef.current;
+          const canvas = liveCanvas;
           const dataUrl = canvas.toDataURL({
             format: 'png',
             multiplier: 0.5
@@ -70,12 +79,13 @@ export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: 
       }
     };
 
-    generatePreview();
+    const debounce = setTimeout(generatePreview, 300);
 
     return () => {
       isCancelled = true;
+      clearTimeout(debounce);
     };
-  }, [isOpen, canvasRef.current, bgColor, domElements, activeMindmapNodes]);
+  }, [isOpen, bgColor, domElements, activeMindmapNodes, pages]);
 
   // ── 1. EXPORT SAFE COMPOSITE PNG (Anti Layar Hitam) ──────────────────────
   const handleExportPNG = async () => {

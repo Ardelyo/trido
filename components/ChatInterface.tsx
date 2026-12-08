@@ -7,7 +7,7 @@ import { useStore } from '../store';
 import { useGeminiBrain } from '../hooks/useGeminiBrain';
 import { CreatorTool } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { AiServiceError } from '../services/aiService';
+import { AiServiceError, getAiAuthHeaders } from '../services/aiService';
 import {
   MousePointer2, Pencil, Type, Square, Circle, Trash2, Triangle, PaintBucket,
   Mic, Image as ImageIcon, Send, Layers, ChevronUp, ChevronDown, X, AlertCircle,
@@ -117,7 +117,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
           const storeState = useStore.getState();
           const response = await fetch('/api/ai/transcribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...getAiAuthHeaders() },
             body: JSON.stringify({
               base64Audio,
               selectedVertexModel: storeState.selectedVertexModel,
@@ -585,7 +585,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
                 const response = await fetch('/api/ai/transcribe', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: { 'Content-Type': 'application/json', ...getAiAuthHeaders() },
                   body: JSON.stringify({ 
                     base64Audio: base64,
                     aiPreference,

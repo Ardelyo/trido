@@ -12,9 +12,26 @@ const MIN_REACTION_TIME = 30;
 const MAX_REACTION_TIME = 80;
 const VERIFICATION_PAUSE = 40;
 
+/**
+ * Mindmap connector lines are tagged so DRAG_OBJECT / RELAYOUT_MINDMAP never touch user-drawn or AI-drawn
+ * generic `path_` / `arrow_` objects. Legacy connectors (created before tagging) used the id shape
+ * `path_<timestamp>_<Math.random()>` (a decimal after the 2nd underscore), which DRAW_PATH never produces.
+ */
+const MINDMAP_CONNECTOR_PREFIX = 'mmpath_';
+const LEGACY_MINDMAP_CONNECTOR = /^path_\d+_0\.\d+/;
+const isMindmapConnector = (o: any): boolean => {
+  if (!o) return false;
+  if (o.mindmapConnector === true) return true;
+  const id = typeof o.id === 'string' ? o.id : '';
+  return id.startsWith(MINDMAP_CONNECTOR_PREFIX) || id.startsWith('mmarrow_') || LEGACY_MINDMAP_CONNECTOR.test(id);
+};
+let connectorSeq = 0;
+const newConnectorId = () => `${MINDMAP_CONNECTOR_PREFIX}${Date.now()}_${(connectorSeq++).toString(36)}`;
+
+const CLICKABLE_SELECTOR = 'button, [role="button"], input[type="button"], input[type="checkbox"], input[type="radio"]';
+
 export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
   const popAction = useStore(state => state.popAction);
-  const actionQueue = useStore(state => state.actionQueue);
   const setCursorPosition = useStore(state => state.setCursorPosition);
   const setActing = useStore(state => state.setActing);
   const setClicking = useStore(state => state.setClicking);
@@ -26,7 +43,17 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
 
   const processingRef = useRef(false);
   // One AI turn = one transaction: snapshot before the first action, summary + undo after the last.
-  const txRef = useRef<{ snapshot: { canvas: any; dom: Record<string, any> } | null; notes: string[]; failures: string[]; count: number } | null>(null);
+  const txRef = useRef<{
+    snapshot: { canvas: any; dom: Record<string, any> } | null;
+    notes: string[];
+    failures: string[];
+    count: number;
+    /** Ids already on the canvas when the turn started: anything else was created by this AI turn. */
+    startIds: Set<string>;
+    generation: number;
+    sessionId: string | null;
+    pageIndex: number;
+  } | null>(null);
 
   const takeSnapshot = () => {
     try {
@@ -40,9 +67,17 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
   // Let the UI revert the last AI turn in one step.
   useEffect(() => {
     useStore.getState().setRevertAiTransaction(() => {
-      const tx = useStore.getState().aiTransaction;
+      const st = useStore.getState();
+      const tx = st.aiTransaction;
       const canvas = canvasRef.current;
       if (!tx || !canvas) return;
+      // The snapshot belongs to one page of one board: never restore it onto a different page/board (B12).
+      if ((tx.generation !== undefined && tx.generation !== st.boardGeneration) ||
+          (tx.pageIndex !== undefined && tx.pageIndex !== st.currentPageIndex)) {
+        st.setAiTransaction(null);
+        toast.info('Perubahan AI tidak bisa dibatalkan karena halaman atau papan sudah berganti.');
+        return;
+      }
       canvas.loadFromJSON(tx.snapshot.canvas, () => canvas.renderAll());
       useStore.getState().setDomElements(tx.snapshot.dom);
       useStore.getState().setAiTransaction(null);
@@ -146,7 +181,15 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
     
     processingRef.current = true;
     setActing(true);
-    txRef.current = { snapshot: takeSnapshot(), notes: [], failures: [], count: 0 };
+    const startState = useStore.getState();
+    const startIds = new Set<string>();
+    try {
+      canvasRef.current.getObjects().forEach((o: any) => { if (o?.id) startIds.add(o.id); });
+    } catch { /* canvas not ready: nothing is protected, nothing is removed */ }
+    txRef.current = {
+      snapshot: takeSnapshot(), notes: [], failures: [], count: 0, startIds,
+      generation: startState.boardGeneration, sessionId: startState.currentSessionId, pageIndex: startState.currentPageIndex
+    };
 
     while (useStore.getState().actionQueue.length > 0 && canvasRef.current) {
       const action = popAction();
@@ -219,6 +262,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
         case 'CLICK_ELEMENT': {
           const { objectId, elementText, x, y } = action.payload;
           const target = findTargetObject(objectId, elementText);
+          // Agent coordinates are world (canvas) coordinates.
           const targetX = target ? target.left : (typeof x === 'number' ? x : canvas.width / 2);
           const targetY = target ? target.top : (typeof y === 'number' ? y : canvas.height / 2);
 
@@ -234,9 +278,23 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
           }
 
           try {
-            const el = document.elementFromPoint(targetX, targetY);
-            if (el && (el.tagName === 'BUTTON' || el.tagName === 'A' || el.tagName === 'INPUT' || el.getAttribute('role') === 'button' || el.closest('button'))) {
-              (el.closest('button') || el as HTMLElement).click();
+            // world -> client: viewport transform, then the canvas element's position on the page.
+            const vpt: number[] = canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+            const canvasEl: HTMLElement | undefined = canvas.upperCanvasEl || canvas.getElement?.();
+            const rect = canvasEl?.getBoundingClientRect?.();
+            if (rect && rect.width > 0 && rect.height > 0) {
+              const scaleX = rect.width / (canvas.getWidth?.() || rect.width);
+              const scaleY = rect.height / (canvas.getHeight?.() || rect.height);
+              const clientX = rect.left + (vpt[0] * targetX + vpt[2] * targetY + vpt[4]) * scaleX;
+              const clientY = rect.top + (vpt[1] * targetX + vpt[3] * targetY + vpt[5]) * scaleY;
+              const inBoard = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+              const el = inBoard ? document.elementFromPoint(clientX, clientY) : null;
+              // Only ever click inside the board itself - never app chrome (menus, dialogs, settings, ...).
+              const insideBoard = el?.closest('[data-board-root], #smartboard-stage-container');
+              const clickable = el?.closest(CLICKABLE_SELECTOR) as HTMLElement | null;
+              if (insideBoard && clickable && insideBoard.contains(clickable) && !clickable.closest('[data-destructive]')) {
+                clickable.click();
+              }
             }
           } catch {}
 
@@ -789,8 +847,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
               // Redraw connected mindmap paths so connector lines follow smoothly
               if (store.activeMindmapNodes.length > 1) {
                 const updatedNodes = useStore.getState().activeMindmapNodes;
-                const existingPaths = canvas.getObjects().filter((o: any) => o.id && (o.id.startsWith('path_') || o.id.startsWith('arrow_')));
-                existingPaths.forEach((p: any) => canvas.remove(p));
+                // Only mindmap connectors (tagged) are redrawn; user/AI `path_`/`arrow_` objects stay untouched.
+                canvas.getObjects().filter(isMindmapConnector).forEach((p: any) => canvas.remove(p));
 
                 updatedNodes.forEach(node => {
                   if (node.parentNodeText) {
@@ -802,7 +860,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                         stroke: '#1550aa',
                         strokeWidth: 2.5,
                         strokeLineCap: 'round',
-                        id: `path_${Date.now()}_${Math.random()}`
+                        id: newConnectorId(),
+                        mindmapConnector: true
                       });
                       canvas.add(path);
                       canvas.sendToBack(path);
@@ -843,7 +902,10 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
            const resolvedText = newText || value;
            if (target) {
               await execute(target.left, target.top, `Updating...`, () => {
-                  if ((property === 'text' || property === 'mindmap_node') && target.isType('group')) {
+                  const hasNewText = typeof resolvedText === 'string' && resolvedText.length > 0;
+                  if ((property === 'text' || property === 'mindmap_node') && !hasNewText) {
+                    // style/parent-only mindmap update: keep the label as is
+                  } else if ((property === 'text' || property === 'mindmap_node') && target.isType('group')) {
                     target.getObjects().forEach((o: any) => {
                        if (o.type === 'i-text' || o.type === 'text' || o.type === 'textbox') o.set('text', resolvedText);
                     });
@@ -892,22 +954,19 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                      n => n.canvasObjectId === target.id || (oldLabel && n.text.toLowerCase() === oldLabel.toLowerCase())
                    );
                    if (matched) {
-                     const prevName = matched.text;
-                     store.registerMindmapNode({
-                       ...matched,
-                       text: resolvedText,
-                       style: newStyle || matched.style,
-                       parentNodeText: newParentNodeText !== undefined ? newParentNodeText : matched.parentNodeText
-                     });
-                     // Update children referencing old parent name
-                     store.activeMindmapNodes.forEach(ch => {
-                       if (ch.parentNodeText?.toLowerCase() === prevName.toLowerCase()) {
-                         store.registerMindmapNode({
-                           ...ch,
-                           parentNodeText: resolvedText
+                     const finalText = typeof resolvedText === 'string' && resolvedText ? resolvedText : matched.text;
+                     // Replace-by-old-text (not by new text) so the old record never lingers as a duplicate (B19).
+                     if (finalText !== matched.text) store.renameMindmapNode(matched.text, finalText);
+                     if (newStyle || newParentNodeText !== undefined) {
+                       const current = useStore.getState().activeMindmapNodes.find(n => n.text === finalText);
+                       if (current) {
+                         useStore.getState().registerMindmapNode({
+                           ...current,
+                           style: newStyle || current.style,
+                           parentNodeText: newParentNodeText !== undefined ? newParentNodeText : current.parentNodeText
                          });
                        }
-                     });
+                     }
                    }
                  }
               });
@@ -963,8 +1022,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
               });
 
               // Redraw connections cleanly
-              const existingPaths = canvas.getObjects().filter((o: any) => o.id && (o.id.startsWith('path_') || o.id.startsWith('arrow_')));
-              existingPaths.forEach((p: any) => canvas.remove(p));
+              // Only mindmap connectors (tagged) are redrawn; user/AI `path_`/`arrow_` objects stay untouched.
+              canvas.getObjects().filter(isMindmapConnector).forEach((p: any) => canvas.remove(p));
 
               laid.forEach(node => {
                 if (node.parentNodeText) {
@@ -976,7 +1035,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                       stroke: '#1550aa',
                       strokeWidth: 2.5,
                       strokeLineCap: 'round',
-                      id: `path_${Date.now()}_${Math.random()}`
+                      id: newConnectorId(),
+                      mindmapConnector: true
                     });
                     canvas.add(path);
                     canvas.sendToBack(path);
@@ -992,7 +1052,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
 
         case 'REORGANIZE_CANVAS': {
           await execute(canvas.width / 2, canvas.height / 2, 'Untangling Canvas Elements...', () => {
-            const objs = canvas.getObjects().filter((o: any) => !o.id?.startsWith('path_') && !o.id?.startsWith('arrow_'));
+            const objs = canvas.getObjects().filter((o: any) => !o.id?.startsWith('path_') && !o.id?.startsWith('arrow_') && !isMindmapConnector(o));
             for (let pass = 0; pass < 8; pass++) {
               for (let i = 0; i < objs.length; i++) {
                 for (let j = i + 1; j < objs.length; j++) {
@@ -1040,10 +1100,12 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
     // Close the transaction: keep a one-step undo and tell the user about anything that could not be applied.
     const tx = txRef.current;
     txRef.current = null;
-    if (tx && tx.count > 0 && tx.snapshot) {
+    // Only offer undo if the board/page is still the one the snapshot was taken on (B12).
+    if (tx && tx.count > 0 && tx.snapshot && tx.generation === useStore.getState().boardGeneration) {
       useStore.getState().setAiTransaction({
         id: `tx_${Date.now()}`, at: Date.now(), actionCount: tx.count,
         notes: tx.notes, failures: tx.failures, snapshot: tx.snapshot,
+        sessionId: tx.sessionId, pageIndex: tx.pageIndex, generation: tx.generation,
       });
     }
     if (tx && tx.notes.length > 0) {
@@ -1066,22 +1128,26 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
     if (useStore.getState().actionQueue.length === 0 && canvas) {
       sounds.play('success');
       
-      // Remove tiny circle objects that have no text and no connections (Fix 4)
-      const toRemove: any[] = [];
-      canvas.getObjects().forEach((obj: any) => {
-        if (obj.type === 'circle') {
-          const circle = obj;
-          if (
-            (circle.radius || 0) < 8 &&
-            !circle.id?.startsWith('node_') &&
-            !circle.id?.startsWith('agent_')
-          ) {
-            toRemove.push(obj);
+      // Remove stray tiny circles - but ONLY ones created during this AI turn. User-drawn dots that already
+      // existed (or were drawn meanwhile without an id) must never be deleted (B10).
+      if (tx) {
+        const toRemove: any[] = [];
+        canvas.getObjects().forEach((obj: any) => {
+          if (obj.type === 'circle' && obj.id && !tx.startIds.has(obj.id)) {
+            if (
+              (obj.radius || 0) < 8 &&
+              !obj.id.startsWith('node_') &&
+              !obj.id.startsWith('agent_')
+            ) {
+              toRemove.push(obj);
+            }
           }
+        });
+        if (toRemove.length > 0) {
+          toRemove.forEach(obj => canvas.remove(obj));
+          canvas.requestRenderAll();
         }
-      });
-      toRemove.forEach(obj => canvas.remove(obj));
-      canvas.requestRenderAll();
+      }
     }
   };
 
