@@ -258,10 +258,7 @@ export function exportQuizAsPrintableWorksheet(quiz: {
   const ansIndex = quiz.config?.correctIndex ?? quiz.config?.answerIndex ?? quiz.config?.correct ?? quiz.config?.rightAnswerIndex;
   const questionText = escapeHtml(quiz.config?.question || quiz.config?.statement || 'Jelaskan materi terkait.');
 
-  const printWindow = window.open('', '_blank', 'width=900,height=1000');
-  if (!printWindow) return false;
-
-  printWindow.document.write(`<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -284,9 +281,6 @@ export function exportQuizAsPrintableWorksheet(quiz: {
         <div class="text-[10px] font-black tracking-widest text-blue-600 uppercase">LEMBAR AKTIVITAS & EVALUASI PEMBELAJARAN</div>
         <h1 class="text-2xl font-black text-slate-900 uppercase">${escapedTitle}</h1>
       </div>
-      <button onclick="window.print()" class="no-print px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold cursor-pointer">
-        Cetak Soal
-      </button>
     </div>
 
     <!-- Student Metadata Grid -->
@@ -367,12 +361,63 @@ export function exportQuizAsPrintableWorksheet(quiz: {
     </div>
   ` : ''}
 
-  <script>
-    setTimeout(() => { window.print(); }, 800);
-  </script>
 </body>
-</html>`);
-  printWindow.document.close();
+</html>`;
+
+  return printHtmlInHiddenFrame(html);
+}
+
+/**
+ * Print an HTML document through a hidden iframe. `window.open` is denied inside Electron, so the
+ * worksheet is rendered into an off-screen iframe and printed via its contentWindow instead.
+ * Returns true when printing was started, false when it could not be (callers must check this
+ * before showing a success toast).
+ */
+export function printHtmlInHiddenFrame(html: string, settleMs = 800): boolean {
+  if (typeof document === 'undefined' || !document.body) return false;
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+  let done = false;
+  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cleanup = () => {
+    if (done) return;
+    done = true;
+    if (fallbackTimer) clearTimeout(fallbackTimer);
+    try { iframe.contentWindow?.removeEventListener('afterprint', cleanup); } catch { /* ignore */ }
+    iframe.remove();
+  };
+
+  iframe.onload = () => {
+    const win = iframe.contentWindow;
+    if (!win || done) return;
+    // Give CDN styles a moment to load before the print preview is rendered
+    setTimeout(() => {
+      if (done) return;
+      try {
+        win.addEventListener('afterprint', cleanup);
+        win.focus();
+        win.print();
+      } catch (err) {
+        console.error('Worksheet print failed:', err);
+        cleanup();
+        return;
+      }
+      // Safety net if afterprint never fires (some embedders)
+      fallbackTimer = setTimeout(cleanup, 120_000);
+    }, settleMs);
+  };
+
+  try {
+    iframe.srcdoc = html;
+    document.body.appendChild(iframe);
+  } catch (err) {
+    console.error('Could not create print frame:', err);
+    cleanup();
+    return false;
+  }
   return true;
 }
 
@@ -394,9 +439,13 @@ export function exportMindmapAsMarkdown(nodes: (MindmapLayoutNode | MindmapNodeR
     }
   });
 
+  // Recurse by node identity so a child sharing its ancestor's text can't loop forever
+  const visited = new Set<unknown>([root]);
   function appendBranch(nodeText: string, depth: number) {
     const children = childMap.get(nodeText.toLowerCase()) || [];
     children.forEach(c => {
+      if (visited.has(c)) return;
+      visited.add(c);
       const indent = '  '.repeat(depth);
       output += `${indent}- **${c.text}**\n`;
       appendBranch(c.text, depth + 1);
@@ -527,10 +576,12 @@ export function getBoardContentBoundingBox(
 
   // Add 50px clean padding
   const padding = 50;
-  const left = Math.max(0, minX - padding);
-  const top = Math.max(0, minY - padding);
+  // No clamping to >= 0: content at negative world coordinates must stay inside the crop.
+  // Minimum size is applied around the content centre so "fit to screen" stays centred.
   const width = Math.max(400, (maxX - minX) + padding * 2);
   const height = Math.max(300, (maxY - minY) + padding * 2);
+  const left = (minX + maxX) / 2 - width / 2;
+  const top = (minY + maxY) / 2 - height / 2;
 
   return { left, top, width, height };
 }
@@ -658,9 +709,12 @@ export function exportMindmapToMermaid(nodes: (MindmapLayoutNode | MindmapNodeRe
     }
   });
 
+  const visited = new Set<unknown>([root]);
   function appendChildren(parentText: string, depth: number) {
     const children = childMap.get(parentText.toLowerCase().trim()) || [];
     children.forEach(c => {
+      if (visited.has(c)) return;
+      visited.add(c);
       const indent = '    '.repeat(depth);
       const cleanLabel = c.text.replace(/["()]/g, '');
       mmd += `${indent}${cleanLabel}\n`;

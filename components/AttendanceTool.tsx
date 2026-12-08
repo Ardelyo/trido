@@ -8,6 +8,7 @@ import {
 import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
 import { downloadFile, slugify } from '../utils/smartExport';
+import { buildRosterCsv, parseRoster } from '../utils/attendanceCsv';
 
 export interface StudentRecord {
   id: string | number;
@@ -37,9 +38,11 @@ const DEFAULT_STUDENTS: StudentRecord[] = [
 
 interface AttendanceToolProps {
   config?: any;
+  /** Commit user edits back into the widget config (same pattern as TodoListTool). */
+  onChange?: (patch: Partial<AttendanceConfig>) => void;
 }
 
-export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
+export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange }) => {
   const { t } = useTranslation();
 
   const parseConfig = (cfg: any): AttendanceConfig => {
@@ -82,12 +85,18 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
     }
   }, [config]);
 
+  // Persist user edits into the component config so they survive page switches, reloads and sync
+  const commitStudents = (next: StudentRecord[]) => {
+    setStudents(next);
+    onChange?.({ students: next });
+  };
+
   const updateStatus = (id: string | number, status: 'H' | 'I' | 'S' | 'A') => {
-    setStudents(prev => prev.map(s => (s.id === id ? { ...s, status } : s)));
+    commitStudents(students.map(s => (s.id === id ? { ...s, status } : s)));
   };
 
   const markAll = (status: 'H' | 'I' | 'S' | 'A') => {
-    setStudents(prev => prev.map(s => ({ ...s, status })));
+    commitStudents(students.map(s => ({ ...s, status })));
     toast.success(status === 'H' ? 'Semua siswa ditandai Hadir!' : 'Presensi diperbarui!');
   };
 
@@ -99,7 +108,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
       name: newStudentName.trim(),
       status: 'H'
     };
-    setStudents(prev => [...prev, newStudent]);
+    commitStudents([...students, newStudent]);
     setNewStudentName('');
     toast.success(`Siswa "${newStudent.name}" ditambahkan`);
   };
@@ -129,7 +138,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
     } catch {}
 
     const randomIndex = Math.floor(Math.random() * pool.length);
-    const chosen = pool[randomIndex].name;
+    const chosen = pool[randomIndex].name || '—';
     setSelectedRandomStudent(chosen);
 
     confetti({
@@ -147,18 +156,13 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
   const countA = students.filter(s => s.status === 'A').length;
   const presentRate = total > 0 ? Math.round((countH / total) * 100) : 0;
 
-  // CSV Export (Dapodik / Excel Standard)
+  // CSV Export: `NIS,Nama,Status` (quoted, formula-neutralised); import accepts this and the legacy layout
   const handleExportCSV = () => {
-    let csv = 'No,NIS,Nama Lengkap,Status,Keterangan\n';
-    students.forEach((s, idx) => {
-      const statusLabel = s.status === 'H' ? 'Hadir' : (s.status === 'I' ? 'Izin' : (s.status === 'S' ? 'Sakit' : 'Alpa'));
-      csv += `${idx + 1},"${s.nis || ''}","${s.name.replace(/"/g, '""')}","${statusLabel}","${(s.note || '').replace(/"/g, '""')}"\n`;
-    });
+    const csv = buildRosterCsv(students);
     downloadFile(csv, `presensi_${slugify(className)}_${Date.now()}.csv`, 'text/csv;charset=utf-8');
     toast.success('Roster presensi CSV berhasil diunduh.');
   };
 
-  // CSV Import
   const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -168,28 +172,9 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
       const text = event.target?.result as string;
       if (!text) return;
 
-      const lines = text.split('\n').filter(l => l.trim().length > 0);
-      const parsed: StudentRecord[] = [];
-
-      // Skip header if line 0 contains "Nama" or "NIS"
-      const startIndex = lines[0].toLowerCase().includes('nama') ? 1 : 0;
-      for (let i = startIndex; i < lines.length; i++) {
-        const parts = lines[i].split(',').map(p => p.replace(/"/g, '').trim());
-        if (parts.length >= 2) {
-          const name = parts[1] || parts[0];
-          if (name) {
-            parsed.push({
-              id: `csv_${Date.now()}_${i}`,
-              nis: parts[0] || `${1000 + i}`,
-              name,
-              status: 'H'
-            });
-          }
-        }
-      }
-
+      const parsed = parseRoster(text);
       if (parsed.length > 0) {
-        setStudents(parsed);
+        commitStudents(parsed);
         toast.success(`Berhasil mengimpor ${parsed.length} siswa dari CSV!`);
       } else {
         toast.error('Gagal membaca format data CSV.');
@@ -211,7 +196,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
       `❌ Alpa  (A): ${countA}`,
       `----------------------------------------`,
       `DAFTAR SISWA:`,
-      ...students.map((s, idx) => `${idx + 1}. ${s.name} [${s.status || 'H'}]${s.note ? ` - ${s.note}` : ''}`)
+      ...students.map((s, idx) => `${idx + 1}. ${s.name ?? '-'} [${s.status || 'H'}]${s.note ? ` - ${s.note}` : ''}`)
     ];
     navigator.clipboard.writeText(lines.join('\n'));
     setIsCopied(true);
@@ -397,7 +382,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config }) => {
                 {idx + 1}
               </span>
               <span className="font-bold text-xs text-slate-700 truncate" title={s.name}>
-                {s.name}
+                {s.name ?? '-'}
               </span>
             </div>
 

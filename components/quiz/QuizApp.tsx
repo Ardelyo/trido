@@ -20,8 +20,10 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
   const [answers, setAnswers] = useState<Record<number, any>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  const questions = config.questions || [];
-  const title = config.title || 'Kuis Interaktif';
+  const questions: QuizQuestion[] = Array.isArray(config?.questions)
+    ? config.questions.filter((q): q is QuizQuestion => !!q && typeof q === 'object')
+    : [];
+  const title = config?.title || 'Kuis Interaktif';
 
   const handleCopy = () => {
     let text = `${title}\n\n`;

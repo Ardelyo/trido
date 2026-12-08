@@ -61,3 +61,52 @@ export class ErrorBoundary extends React.Component<Props, State> {
     return this.props.children;
   }
 }
+
+interface WidgetBoundaryProps {
+  children: React.ReactNode;
+  /** Called when the user clicks "Hapus" in the compact fallback. */
+  onRemove?: () => void;
+  /** When this value changes the boundary tries to render the children again. */
+  resetKey?: unknown;
+  label?: string;
+}
+
+/**
+ * Compact per-widget boundary: one malformed widget must not take down the whole board
+ * (and again on every reload, because widget configs are persisted).
+ */
+export class WidgetErrorBoundary extends React.Component<WidgetBoundaryProps, State> {
+  state: State = { hasError: false };
+
+  static getDerivedStateFromError(error: Error): State {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('Widget render error:', error, errorInfo);
+  }
+
+  componentDidUpdate(prev: WidgetBoundaryProps) {
+    if (this.state.hasError && prev.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: undefined });
+    }
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div role="alert" className="w-full h-full min-h-[96px] flex flex-col items-center justify-center gap-2 p-4 bg-rose-50 text-rose-700 text-center">
+        <div className="text-xs font-bold">Widget error{this.props.label ? ` – ${this.props.label}` : ''}</div>
+        <div className="text-[11px] text-rose-600/80 max-w-xs truncate">{this.state.error?.message || 'Konten widget tidak valid.'}</div>
+        {this.props.onRemove && (
+          <button
+            onClick={(e) => { e.stopPropagation(); this.props.onRemove?.(); }}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+          >
+            Hapus
+          </button>
+        )}
+      </div>
+    );
+  }
+}

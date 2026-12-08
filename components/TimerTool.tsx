@@ -4,93 +4,102 @@ import { Play, Pause, RotateCcw, Clock, Timer as TimerIcon, StopCircle, Bell, Ey
 import { toast } from '../utils/toast';
 import { useTranslation } from '../utils/translations';
 import { useStore } from '../store';
+import { parseTimerConfig, computeTimeLeft, hasExpired, computeElapsedSeconds, type TimerMode } from '../utils/timerMath';
 
 interface TimerToolProps {
-  config: any;
+  config?: any;
 }
 
-type Mode = 'TIMER' | 'STOPWATCH' | 'CLOCK' | 'ALARM';
+type Mode = TimerMode;
+
+function playChime() {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const now = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(659.25, now);
+    gain1.gain.setValueAtTime(0.3, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.8);
+
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(783.99, now + 0.25);
+    gain2.gain.setValueAtTime(0.3, now + 0.25);
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.25);
+    osc2.stop(now + 1.2);
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 1500);
+  } catch {}
+}
 
 export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
   const { t, language } = useTranslation();
   const experimentalConfig = useStore(state => state.experimentalConfig);
-  const parsedConfig = typeof config === 'string' ? JSON.parse(config) : config;
-  const [mode, setMode] = useState<Mode>(parsedConfig.mode || 'TIMER');
-  
+  // Never throws on malformed/undefined config (persisted AI widgets can carry anything)
+  const parsedConfig = parseTimerConfig(config);
+  // Primitive snapshots: the sync effect below must only react to real value changes,
+  // not to a fresh `config={{...}}` object identity on every parent render.
+  const cfgMode = parsedConfig.mode;
+  const cfgSeconds = parsedConfig.seconds;
+  const cfgIsActive = parsedConfig.isActive;
+  const cfgAlarmAt = parsedConfig.alarmAt;
+  const cfgVisualPie = parsedConfig.isVisualPie;
+
+  const [mode, setMode] = useState<Mode>(cfgMode || 'TIMER');
+
   // States
-  const [totalSeconds, setTotalSeconds] = useState<number>(parsedConfig?.seconds || 300);
-  const [timeLeft, setTimeLeft] = useState<number>(parsedConfig?.seconds || 300);
+  const [totalSeconds, setTotalSeconds] = useState<number>(cfgSeconds || 300);
+  const [timeLeft, setTimeLeft] = useState<number>(cfgSeconds || 300);
   const [stopwatchTime, setStopwatchTime] = useState(0);
   const [isActive, setIsActive] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [alarmTime, setAlarmTime] = useState(parsedConfig?.alarmAt || '');
+  const [alarmTime, setAlarmTime] = useState(cfgAlarmAt || '');
   const [isAlarmActive, setIsAlarmActive] = useState(false);
-  const [isVisualPie, setIsVisualPie] = useState(experimentalConfig?.enabled && experimentalConfig?.visualTimerEnabled);
+  const [isVisualPie, setIsVisualPie] = useState(!!(experimentalConfig?.enabled && experimentalConfig?.visualTimerEnabled));
+  // Bumped whenever the timer is externally reset/retargeted so a running countdown re-anchors its end time
+  const [runId, setRunId] = useState(0);
 
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timeLeftRef = useRef(timeLeft);
+  timeLeftRef.current = timeLeft;
+  const stopwatchRef = useRef(stopwatchTime);
+  stopwatchRef.current = stopwatchTime;
+  const totalSecondsRef = useRef(totalSeconds);
+  totalSecondsRef.current = totalSeconds;
+  const alarmFiredRef = useRef(false);
 
-  // Sync when config updates dynamically from AI
+  // Sync when config updates dynamically from AI (only when an actual value changed)
   useEffect(() => {
-    if (!config) return;
-    try {
-      const cfg = typeof config === 'string' ? JSON.parse(config) : config;
-      if (cfg.mode) setMode(cfg.mode);
-      if (typeof cfg.seconds === 'number' && cfg.seconds > 0) {
-        setTotalSeconds(cfg.seconds);
-        setTimeLeft(cfg.seconds);
-      }
-      if (typeof cfg.isActive === 'boolean') {
-        setIsActive(cfg.isActive);
-      } else if (typeof cfg.isRunning === 'boolean') {
-        setIsActive(cfg.isRunning);
-      }
-      if (cfg.alarmAt) {
-        setAlarmTime(cfg.alarmAt);
-        setIsAlarmActive(true);
-      }
-      if (typeof cfg.isVisualPie === 'boolean') {
-        setIsVisualPie(cfg.isVisualPie);
-      }
-    } catch {}
-  }, [config]);
+    if (cfgMode) setMode(cfgMode);
+    if (cfgSeconds !== undefined) {
+      setTotalSeconds(cfgSeconds);
+      setTimeLeft(cfgSeconds);
+      setRunId(r => r + 1);
+    }
+    if (cfgIsActive !== undefined) setIsActive(cfgIsActive);
+    if (cfgAlarmAt) {
+      setAlarmTime(cfgAlarmAt);
+      setIsAlarmActive(true);
+    }
+    if (cfgVisualPie !== undefined) setIsVisualPie(cfgVisualPie);
+  }, [cfgMode, cfgSeconds, cfgIsActive, cfgAlarmAt, cfgVisualPie]);
 
-  const playChime = () => {
-    try {
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const now = ctx.currentTime;
-      
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(659.25, now);
-      gain1.gain.setValueAtTime(0.3, now);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.8);
-
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(783.99, now + 0.25);
-      gain2.gain.setValueAtTime(0.3, now + 0.25);
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now + 0.25);
-      osc2.stop(now + 1.2);
-      setTimeout(() => {
-        ctx.close().catch(() => {});
-      }, 1500);
-    } catch {}
-  };
-
-  // Clock Update
+  // Clock Update + wall-clock alarm
   useEffect(() => {
     const interval = setInterval(() => {
       setCurrentTime(new Date());
-      
+
       // Check Alarm
       if (mode === 'ALARM' && isAlarmActive && alarmTime) {
         const now = new Date();
@@ -109,31 +118,41 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
     return () => clearInterval(interval);
   }, [mode, isAlarmActive, alarmTime, t]);
 
-  // Timer Logic
+  // Countdown / stopwatch: derived from timestamps so throttled background ticks never drift
   useEffect(() => {
-    if (isActive && mode === 'TIMER') {
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev: number) => {
-          if (prev <= 1) {
-            setIsActive(false);
-            playChime();
-            toast.success('Waktu habis! Sesi selesai.');
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else if (isActive && mode === 'STOPWATCH') {
-      timerRef.current = setInterval(() => {
-        setStopwatchTime((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+    if (!isActive) return;
+
+    if (mode === 'TIMER') {
+      let remaining = timeLeftRef.current;
+      if (remaining <= 0) {
+        remaining = totalSecondsRef.current;
+        setTimeLeft(remaining);
+      }
+      const endAt = Date.now() + remaining * 1000;
+      alarmFiredRef.current = false;
+      const id = setInterval(() => {
+        const now = Date.now();
+        setTimeLeft(computeTimeLeft(endAt, now));
+        if (hasExpired(endAt, now) && !alarmFiredRef.current) {
+          alarmFiredRef.current = true;
+          clearInterval(id);
+          setIsActive(false);
+          playChime();
+          toast.success('Waktu habis! Sesi selesai.');
+        }
+      }, 250);
+      return () => clearInterval(id);
     }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isActive, mode]);
+
+    if (mode === 'STOPWATCH') {
+      const baseMs = stopwatchRef.current * 1000;
+      const startedAt = Date.now();
+      const id = setInterval(() => {
+        setStopwatchTime(computeElapsedSeconds(baseMs, startedAt, Date.now()));
+      }, 250);
+      return () => clearInterval(id);
+    }
+  }, [isActive, mode, runId]);
 
   const formatTime = (seconds: number) => {
     const h = Math.floor(seconds / 3600);
@@ -146,6 +165,7 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
     setIsActive(false);
     if (mode === 'TIMER') setTimeLeft(totalSeconds);
     if (mode === 'STOPWATCH') setStopwatchTime(0);
+    setRunId(r => r + 1);
   };
 
   const progressFraction = totalSeconds > 0 ? Math.max(0, Math.min(1, timeLeft / totalSeconds)) : 0;

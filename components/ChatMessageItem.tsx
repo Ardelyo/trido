@@ -255,9 +255,16 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
+                  const previous = rated;
                   setRated('good');
-                  await submitLogFeedback(message.telemetryId!, 'good');
-                  toast.success('Feedback positif dicatat ke Google Cloud / Sheets!');
+                  try {
+                    await submitLogFeedback(message.telemetryId!, 'good');
+                    toast.success('Feedback positif dicatat ke Google Cloud / Sheets!');
+                  } catch (err) {
+                    // Revert optimistic state so the user can retry
+                    setRated(previous);
+                    toast.error('Gagal mengirim feedback. Coba lagi nanti.');
+                  }
                 }}
                 className={`p-1 rounded-lg transition-colors ${
                   rated === 'good' ? 'bg-emerald-100 text-emerald-700' : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100'
@@ -270,9 +277,16 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
+                  const previous = rated;
                   setRated('bad');
-                  await submitLogFeedback(message.telemetryId!, 'bad');
-                  toast.success('Feedback dicatat untuk perbaikan.');
+                  try {
+                    await submitLogFeedback(message.telemetryId!, 'bad');
+                    toast.success('Feedback dicatat untuk perbaikan.');
+                  } catch (err) {
+                    // Revert optimistic state so the user can retry
+                    setRated(previous);
+                    toast.error('Gagal mengirim feedback. Coba lagi nanti.');
+                  }
                 }}
                 className={`p-1 rounded-lg transition-colors ${
                   rated === 'bad' ? 'bg-rose-100 text-rose-700' : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'

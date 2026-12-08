@@ -1,5 +1,5 @@
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getStroke } from 'perfect-freehand';
 import { useStore } from '../store';
 import { useAgentProcessor } from '../hooks/useAgentProcessor';
@@ -10,7 +10,7 @@ import { AgentCursor } from './AgentCursor';
 import { DomOverlay } from './DomOverlay';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from '../utils/toast';
-import { UploadCloud, FileText, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { UploadCloud, FileText, Image as ImageIcon, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
 import { tween } from '../design/motion';
 
 interface CanvasManagerProps {
@@ -39,9 +39,40 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
   const currentSessionId = useStore(state => state.currentSessionId);
   const sessionLoadTimestamp = useStore(state => state.sessionLoadTimestamp);
   const isViewerUrl = useStore(state => state.isViewerUrl);
+  // fabric is a global script (vendored); render a visible error instead of silently doing nothing when it is absent
+  const [fabricState, setFabricState] = useState<'loading' | 'ready' | 'missing'>(
+    typeof window !== 'undefined' && (window as any).fabric ? 'ready' : 'loading'
+  );
+  const fabricReady = fabricState === 'ready';
   const prevPageIndex = useRef(currentPageIndex);
   const prevSessionId = useRef(currentSessionId);
   const prevLoadTimestamp = useRef(sessionLoadTimestamp);
+
+  // Wait briefly for the fabric global (script may still be loading); fall back to the vendored copy; then give up visibly
+  useEffect(() => {
+    if (fabricState === 'ready') return;
+    let tries = 0;
+    const id = setInterval(() => {
+      if ((window as any).fabric) {
+        setFabricState('ready');
+        clearInterval(id);
+        return;
+      }
+      tries++;
+      if (tries === 6 && !document.querySelector('script[data-trido-fabric], script[src*="fabric"]')) {
+        const s = document.createElement('script');
+        s.src = '/vendor/fabric.min.js';
+        s.async = true;
+        s.setAttribute('data-trido-fabric', '');
+        document.head.appendChild(s);
+      }
+      if (tries > 30) {
+        setFabricState('missing');
+        clearInterval(id);
+      }
+    }, 200);
+    return () => clearInterval(id);
+  }, [fabricState]);
 
   // Handle Page and Session Switching
   useEffect(() => {
@@ -49,7 +80,12 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     const canvas = fabricRef.current;
     
     if (prevPageIndex.current !== currentPageIndex || prevSessionId.current !== currentSessionId || prevLoadTimestamp.current !== sessionLoadTimestamp) {
-      // If session is the same, we save the previous page canvas & preview (preserving its already-saved dom & mindmapNodes)
+      // Suppress removal handlers / history / autosave BEFORE touching the canvas: clear() fires
+      // object:removed for every object, which would otherwise delete widgets and overwrite the new page's data.
+      canvas.__loadingPage = true;
+
+      // If session is the same, save the previous page canvas & preview. The store already moved the previous
+      // page's live dom/mindmap into pages[prev] in the same update that switched the index, so reuse that snapshot.
       if (prevSessionId.current === currentSessionId && prevPageIndex.current !== currentPageIndex && prevLoadTimestamp.current === sessionLoadTimestamp) {
         const prevState = canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']);
         const prevPageObj = useStore.getState().pages[prevPageIndex.current];
@@ -62,40 +98,38 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
           useStore.getState().updatePageData(prevPageIndex.current, prevState, prevDom, undefined, prevMindmap);
         }
       }
-      
+
       // Load new state
       const newPageData = useStore.getState().pages[currentPageIndex] || { canvas: {}, dom: {} };
-      
-      // Temporarily disable history to avoid messing up undo stack
-      canvas.clear(); 
-      canvas.__loadingPage = true;
-      
+
+      canvas.clear();
+
       // Load DOM Elements
       useStore.getState().setDomElements(newPageData.dom || {});
-      
+
+      const finishLoad = () => {
+        canvas.renderAll();
+        canvas.__loadingPage = false;
+        // We clear undo history when switching pages (simplest UX); re-seeded once the new page is in place
+        if (canvas.__clearHistory) canvas.__clearHistory();
+      };
+
       if (!newPageData.canvas || Object.keys(newPageData.canvas).length === 0) {
-        canvas.clear();
         canvas.backgroundColor = 'transparent';
         canvas.requestRenderAll();
-        canvas.__loadingPage = false;
+        finishLoad();
       } else {
-        canvas.loadFromJSON(newPageData.canvas, () => {
-          canvas.renderAll();
-          canvas.__loadingPage = false;
-        });
+        canvas.loadFromJSON(newPageData.canvas, finishLoad);
       }
-      
-      // We might want to clear undo history when switching pages (Simplest UX)
-      if (canvas.__clearHistory) canvas.__clearHistory();
-      
+
       prevPageIndex.current = currentPageIndex;
       prevSessionId.current = currentSessionId;
       prevLoadTimestamp.current = sessionLoadTimestamp;
     }
-  }, [currentPageIndex, currentSessionId, sessionLoadTimestamp]);
+  }, [currentPageIndex, currentSessionId, sessionLoadTimestamp, fabricReady]);
 
   useEffect(() => {
-    if (!canvasRef.current || !window.fabric) return;
+    if (!canvasRef.current || !fabricReady || !window.fabric) return;
 
     // --- CUSTOM CONTROLS (DELETE BUTTON ON SELECTION) ---
     const deleteIcon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E";
@@ -215,7 +249,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
-      if (isViewerUrl) return;
+      if (useStore.getState().isViewerUrl) return;
 
       // Quick Save (Ctrl+S / Cmd+S)
       if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
@@ -285,7 +319,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     window.addEventListener('keyup', handleKeyUp);
 
     canvas.on('mouse:down', function(opt: any) {
-      if (isViewerUrl) return;
+      if (useStore.getState().isViewerUrl) return;
       const evt = opt.e;
       const isTouch = evt.touches && evt.touches.length === 1;
       const isRightClick = evt.button === 2;
@@ -339,7 +373,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     const handleStageWheel = (e: WheelEvent) => {
       const target = e.target as Element | null;
       const widget = target?.closest?.('[data-widget-root]') ?? null;
-      if (isViewerUrl) { if (!widget) e.preventDefault(); return; }
+      if (useStore.getState().isViewerUrl) { if (!widget) e.preventDefault(); return; }
       const zoomIntent = e.ctrlKey || e.metaKey;
       if (widget && !zoomIntent && canScrollInDirection(target, widget, e.deltaY, e.deltaX)) return;
       e.preventDefault();
@@ -355,7 +389,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
 
     // Pan while the cursor is over a widget (middle button, or Space + drag) — fabric never sees those events.
     const handleStagePanStart = (e: MouseEvent) => {
-      if (isViewerUrl) return;
+      if (useStore.getState().isViewerUrl) return;
       const widget = (e.target as Element | null)?.closest?.('[data-widget-root]');
       if (!widget || !(e.button === 1 || (e.button === 0 && isSpaceDown))) return;
       e.preventDefault();
@@ -390,6 +424,24 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       }
     });
 
+    // Any loadFromJSON (undo/redo, socket sync, AI undo...) calls clear() which fires object:removed for every object.
+    // Mark the canvas as bulk-loading until its callback fires so widgets are never deleted by that cascade.
+    const originalLoadFromJSON = canvas.loadFromJSON.bind(canvas);
+    canvas.loadFromJSON = (json: any, callback?: (...args: any[]) => void, reviver?: any) => {
+      canvas.__bulkLoadDepth = (canvas.__bulkLoadDepth || 0) + 1;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        canvas.__bulkLoadDepth = Math.max(0, (canvas.__bulkLoadDepth || 1) - 1);
+      };
+      const failsafe = setTimeout(release, 10000);
+      return originalLoadFromJSON(json, (...args: any[]) => {
+        try { callback?.(...args); } finally { clearTimeout(failsafe); release(); }
+      }, reviver);
+    };
+    const isBulkLoading = () => !!canvas.__loadingPage || (canvas.__bulkLoadDepth || 0) > 0;
+
     const handleRemoteRemove = (e: any) => {
       const id = e.detail?.id;
       if (!id) return;
@@ -403,7 +455,9 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     window.addEventListener('removeCanvasObject', handleRemoteRemove);
 
     const handleClearCanvas = () => {
+      // Explicit user action: remove the drawing AND every widget
       canvas.clear();
+      useStore.getState().setDomElements({});
       canvas.backgroundColor = 'transparent';
       canvas.requestRenderAll();
     };
@@ -438,8 +492,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     };
     window.addEventListener('resizeCanvasPlaceholder', handleResizePlaceholder);
 
-    const handleAddPlaceholder = (e: any) => {
-      const { id, x, y, width = 400, height = 350 } = e.detail || {};
+    const ensurePlaceholder = ({ id, x, y, width = 400, height = 350 }: { id: string; x?: number; y?: number; width?: number; height?: number }) => {
       if (!id || !window.fabric) return;
       const existing = canvas.getObjects().find((o: any) => o.id === id);
       if (existing) return;
@@ -463,6 +516,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       canvas.add(placeholder);
       canvas.requestRenderAll();
     };
+    const handleAddPlaceholder = (e: any) => ensurePlaceholder(e.detail || {});
     window.addEventListener('addCanvasPlaceholder', handleAddPlaceholder);
 
     const updateDomFromObject = (obj: any) => {
@@ -570,8 +624,14 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       else updateDomFromObject(obj);
     });
 
+    // History flag lives here (declared before first use) so the removal handler can honour it
+    let isHistoryUpdating = false;
+
     canvas.on('object:removed', (e: any) => {
       const obj = e.target;
+      // Skip during undo/redo, page switches and bulk loads: those re-create the placeholders afterwards,
+      // and only an explicit user delete (delete control / Delete key / widget close button) may remove a widget.
+      if (isHistoryUpdating || isBulkLoading()) return;
       if (obj && obj.isDomPlaceholder) removeDomElement(obj.id);
     });
     
@@ -634,7 +694,6 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     // --- HISTORY LOGIC ---
     let history: string[] = [];
     let redoStack: string[] = [];
-    let isHistoryUpdating = false;
 
     canvas.__clearHistory = () => {
        history = [];
@@ -683,27 +742,45 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     // Initial state save
     setTimeout(saveHistory, 100);
 
+    // After undo/redo the restored JSON may not contain placeholders for widgets created later (or may contain
+    // placeholders of widgets deleted since). Reconcile against the store WITHOUT deleting any widget.
+    const reconcileWidgets = () => {
+      const dom = useStore.getState().domElements;
+      Object.values(dom).forEach((el) => {
+        ensurePlaceholder({ id: el.id, x: el.x, y: el.y, width: el.width, height: el.height });
+        const obj = canvas.getObjects().find((o: any) => o.id === el.id);
+        if (obj) {
+          obj.set({ left: el.x, top: el.y, width: el.width, height: el.height, scaleX: 1, scaleY: 1, angle: el.rotation || 0 });
+          obj.setCoords?.();
+        }
+      });
+      // Orphan placeholders (their widget no longer exists) would be invisible, selectable ghosts
+      canvas.getObjects()
+        .filter((o: any) => o.isDomPlaceholder && !dom[o.id])
+        .forEach((o: any) => canvas.remove(o));
+    };
+
+    const finishHistoryLoad = () => {
+      reconcileWidgets(); // still inside isHistoryUpdating so it neither deletes widgets nor pollutes history
+      canvas.renderAll();
+      isHistoryUpdating = false;
+    };
+
     const undoCanvas = () => {
-      if (history.length > 1) {
+      if (history.length > 1 && !isHistoryUpdating) {
         isHistoryUpdating = true;
         redoStack.push(history.pop()!); // Current state goes to redo
         const prevState = history[history.length - 1]; // We don't pop the prev state, it remains active
-        canvas.loadFromJSON(prevState, () => {
-          canvas.renderAll();
-          isHistoryUpdating = false;
-        });
+        canvas.loadFromJSON(prevState, finishHistoryLoad);
       }
     };
 
     const redoCanvas = () => {
-      if (redoStack.length > 0) {
+      if (redoStack.length > 0 && !isHistoryUpdating) {
         isHistoryUpdating = true;
         const nextState = redoStack.pop()!;
         history.push(nextState);
-        canvas.loadFromJSON(nextState, () => {
-          canvas.renderAll();
-          isHistoryUpdating = false;
-        });
+        canvas.loadFromJSON(nextState, finishHistoryLoad);
       }
     };
 
@@ -767,7 +844,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       window.removeEventListener('resizeCanvasPlaceholder', handleResizePlaceholder);
       window.removeEventListener('addCanvasPlaceholder', handleAddPlaceholder);
     };
-  }, []);
+  }, [fabricReady]);
 
   useAgentProcessor(fabricRef);
 
@@ -1006,20 +1083,33 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        canvas.add(pent); canvas.setActiveObject(pent); canvas.requestRenderAll(); setActiveTool('SELECT');
      }
 
-  }, [activeTool, isShapeFilled, brushColor, brushWidth, fontFamily, fontSize, setActiveTool, isViewerUrl]);
+  }, [activeTool, isShapeFilled, brushColor, brushWidth, fontFamily, fontSize, setActiveTool, isViewerUrl, fabricReady]);
 
-  // Update selected objects when props change
+  // Update selected objects when props change: only touch the property that actually changed,
+  // and never paint DOM-widget placeholders (that would draw a solid box under the widget).
+  const prevStyleRef = useRef({ brushColor, fontFamily, fontSize });
   useEffect(() => {
+    const prev = prevStyleRef.current;
+    const colorChanged = prev.brushColor !== brushColor;
+    const fontFamilyChanged = prev.fontFamily !== fontFamily;
+    const fontSizeChanged = prev.fontSize !== fontSize;
+    prevStyleRef.current = { brushColor, fontFamily, fontSize };
     if (!fabricRef.current) return;
+    if (!colorChanged && !fontFamilyChanged && !fontSizeChanged) return;
     const canvas = fabricRef.current;
+
     const activeObjects = canvas.getActiveObjects();
-    
     activeObjects.forEach((obj: any) => {
-      if (obj.type === 'i-text' || obj.type === 'text') {
-        obj.set({ fontFamily, fontSize });
+      if (obj.isDomPlaceholder) return;
+      const isText = obj.type === 'i-text' || obj.type === 'text' || obj.type === 'textbox';
+      if (isText) {
+        if (fontFamilyChanged) obj.set({ fontFamily });
+        if (fontSizeChanged) obj.set({ fontSize });
+        if (colorChanged) obj.set({ fill: brushColor });
+      } else if (colorChanged && obj.type !== 'image') {
+        if (obj.stroke !== undefined && obj.stroke !== null) obj.set({ stroke: brushColor });
+        if (obj.fill !== undefined && obj.fill !== null && obj.fill !== 'transparent' && typeof obj.fill === 'string') obj.set({ fill: brushColor });
       }
-      if (obj.stroke !== undefined) obj.set({ stroke: brushColor });
-      if (obj.fill !== undefined && obj.fill !== 'transparent') obj.set({ fill: brushColor });
     });
     canvas.requestRenderAll();
   }, [brushColor, fontFamily, fontSize]);
@@ -1036,6 +1126,23 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       className="absolute inset-0 overflow-hidden bg-transparent rounded-2xl border-none"
     >
       <canvas ref={canvasRef} className="block" />
+      {fabricState === 'missing' && (
+        <div role="alert" className="absolute inset-0 z-40 flex items-center justify-center bg-white/90 p-6">
+          <div className="max-w-md rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center text-rose-800 shadow-lg">
+            <AlertTriangle className="mx-auto mb-2 text-rose-600" size={28} />
+            <div className="font-bold text-sm mb-1">Kanvas tidak dapat dimuat</div>
+            <p className="text-xs leading-relaxed mb-3">
+              Pustaka gambar (fabric.js) gagal dimuat. Periksa koneksi internet atau pasang ulang aplikasi, lalu coba lagi.
+            </p>
+            <button
+              onClick={() => setFabricState('loading')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+            >
+              <RefreshCw size={12} /> Coba Lagi
+            </button>
+          </div>
+        </div>
+      )}
       <DomOverlay />
       <AgentCursor />
 

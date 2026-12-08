@@ -57,7 +57,7 @@ function getMermaidInstance(): Promise<any> {
   }
 
   if (!mermaidPromise) {
-    mermaidPromise = new Promise((resolve, reject) => {
+    const attempt: Promise<any> = new Promise((resolve, reject) => {
       if (typeof window !== 'undefined' && (window as any).mermaid) {
         resolve((window as any).mermaid);
         return;
@@ -74,10 +74,14 @@ function getMermaidInstance(): Promise<any> {
         }
       };
       script.onerror = () => {
+        script.remove();
         loadCdnFallback(resolve, reject);
       };
       document.head.appendChild(script);
     });
+    // A rejected load must not be cached forever, otherwise "Coba Lagi" can never recover
+    attempt.catch(() => { if (mermaidPromise === attempt) mermaidPromise = null; });
+    mermaidPromise = attempt;
   }
 
   return mermaidPromise;
@@ -89,9 +93,9 @@ function loadCdnFallback(resolve: (val: any) => void, reject: (err: any) => void
   cdn.async = true;
   cdn.onload = () => {
     if ((window as any).mermaid) resolve((window as any).mermaid);
-    else reject(new Error('Mermaid CDN failed to initialize'));
+    else { cdn.remove(); reject(new Error('Mermaid CDN failed to initialize')); }
   };
-  cdn.onerror = (e) => reject(e);
+  cdn.onerror = () => { cdn.remove(); reject(new Error('Mermaid gagal dimuat (offline?)')); };
   document.head.appendChild(cdn);
 }
 
@@ -115,7 +119,9 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
     return DEFAULT_MINDMAP;
   }, [config.code, config.markdown, config.title]);
 
+  // `activeCode` is what the user edits; `healedCode` is the auto-repaired variant used only for rendering
   const [activeCode, setActiveCode] = useState(resolvedInitialCode);
+  const [healedCode, setHealedCode] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveCode(resolvedInitialCode);
@@ -138,6 +144,7 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
     const renderDiagram = async () => {
       try {
         setError(null);
+        setHealedCode(null);
         const mm = await getMermaidInstance();
         if (!mm) throw new Error('Engine Mermaid belum siap dimuat');
 
@@ -158,7 +165,7 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
           } : {
             fontFamily: 'Inter, system-ui, sans-serif'
           },
-          securityLevel: 'antiscript',
+          securityLevel: 'strict',
           fontFamily: 'Inter, system-ui, sans-serif'
         });
 
@@ -175,7 +182,8 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
           const { svg } = await mm.render(healedId, healedCode);
           if (isMounted) {
             setSvgHtml(svg);
-            setActiveCode(healedCode);
+            // Do NOT overwrite the editor text: keep the healed output separate
+            setHealedCode(healedCode);
           }
         }
       } catch (err: any) {
@@ -213,6 +221,10 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
       });
       toast.success('Diagram Mermaid diperbarui.');
     }
+  };
+
+  const handleUseHealedCode = () => {
+    if (healedCode) setActiveCode(healedCode);
   };
 
   const handleSwitchToMindmapTemplate = () => {
@@ -255,6 +267,14 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
               </button>
             </div>
           </div>
+          {healedCode && (
+            <div className="flex items-center justify-between gap-2 text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
+              <span>Kode tidak valid; pratinjau memakai versi yang diperbaiki otomatis. Teks Anda tidak diubah.</span>
+              <button onClick={handleUseHealedCode} className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 font-bold cursor-pointer">
+                Pakai versi perbaikan
+              </button>
+            </div>
+          )}
           <textarea
             value={activeCode}
             onChange={(e) => setActiveCode(e.target.value)}

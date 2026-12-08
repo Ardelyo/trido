@@ -567,8 +567,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                             <button
                               type="button"
                               onClick={() => {
-                                exportQuizAsPrintableWorksheet(q);
-                                toast.success('Membuka lembar ujian siap cetak!');
+                                if (exportQuizAsPrintableWorksheet(q)) toast.success('Membuka lembar ujian siap cetak!');
+                                else toast.error('Gagal membuka lembar ujian untuk dicetak.');
                               }}
                               className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 flex items-center gap-1 cursor-pointer"
                             >

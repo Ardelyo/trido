@@ -7,31 +7,73 @@ import { AttachedDocument, DocumentCategory } from '../types';
  * Plain Text, Markdown, Code, and Images into structured text and media data.
  */
 
+/** Hard cap on inflated output so a zip/PDF bomb cannot exhaust memory. */
+export const MAX_INFLATED_BYTES = 100 * 1024 * 1024;
+
+class InflateLimitError extends Error {
+  constructor() {
+    super('Dokumen terlalu besar setelah didekompresi (maksimal 100 MB). Gunakan berkas yang lebih kecil.');
+    this.name = 'InflateLimitError';
+  }
+}
+
+/**
+ * Inflate through DecompressionStream. Writing and reading run concurrently (awaiting the writes before
+ * reading can deadlock on backpressure for large inputs) and every write/close rejection is observed,
+ * so nothing surfaces as an unhandled rejection.
+ */
+async function inflateWithStream(format: 'deflate' | 'deflate-raw', data: Uint8Array, maxBytes = MAX_INFLATED_BYTES): Promise<Uint8Array> {
+  const ds = new DecompressionStream(format);
+  const writer = ds.writable.getWriter();
+  const reader = ds.readable.getReader();
+
+  const writing = (async () => {
+    await writer.write(data as BufferSource);
+    await writer.close();
+  })();
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reading = (async () => {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.length;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          await writer.abort().catch(() => {});
+          throw new InflateLimitError();
+        }
+        chunks.push(value);
+      }
+    }
+  })();
+
+  const [writeResult, readResult] = await Promise.allSettled([writing, reading]);
+  if (readResult.status === 'rejected') throw readResult.reason;
+  if (writeResult.status === 'rejected') throw writeResult.reason;
+
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
+function enforceLimit(buf: { length: number }) {
+  if (buf.length > MAX_INFLATED_BYTES) throw new InflateLimitError();
+}
+
 // Helper to decompress raw deflate data (used in ZIP archives like docx, pptx, xlsx)
 async function decompressDeflateRaw(compressedData: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream !== 'undefined') {
     try {
-      const ds = new DecompressionStream('deflate-raw');
-      const writer = ds.writable.getWriter();
-      writer.write(compressedData);
-      writer.close();
-
-      const chunks: Uint8Array[] = [];
-      const reader = ds.readable.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) chunks.push(value);
-      }
-      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
-      const result = new Uint8Array(totalLen);
-      let offset = 0;
-      for (const chunk of chunks) {
-        result.set(chunk, offset);
-        offset += chunk.length;
-      }
-      return result;
-    } catch {
+      return await inflateWithStream('deflate-raw', compressedData);
+    } catch (err) {
+      if (err instanceof InflateLimitError) throw err;
       // Fallback below
     }
   }
@@ -40,9 +82,12 @@ async function decompressDeflateRaw(compressedData: Uint8Array): Promise<Uint8Ar
   if (typeof process !== 'undefined' && (process as any).versions?.node) {
     try {
       const zlib = await import('zlib');
-      const buf = zlib.inflateRawSync(Buffer.from(compressedData));
+      const buf = zlib.inflateRawSync(Buffer.from(compressedData), { maxOutputLength: MAX_INFLATED_BYTES });
+      enforceLimit(buf);
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    } catch {}
+    } catch (err: any) {
+      if (err?.code === 'ERR_BUFFER_TOO_LARGE') throw new InflateLimitError();
+    }
   }
 
   return compressedData;
@@ -52,31 +97,14 @@ async function decompressDeflateRaw(compressedData: Uint8Array): Promise<Uint8Ar
 async function decompressFlate(compressedData: Uint8Array): Promise<Uint8Array | null> {
   if (typeof DecompressionStream !== 'undefined') {
     try {
-      const ds = new DecompressionStream('deflate');
-      const writer = ds.writable.getWriter();
-      writer.write(compressedData);
-      writer.close();
-
-      const chunks: Uint8Array[] = [];
-      const reader = ds.readable.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) chunks.push(value);
-      }
-      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
-      const result = new Uint8Array(totalLen);
-      let offset = 0;
-      for (const chunk of chunks) {
-        result.set(chunk, offset);
-        offset += chunk.length;
-      }
-      return result;
-    } catch {
+      return await inflateWithStream('deflate', compressedData);
+    } catch (err) {
+      if (err instanceof InflateLimitError) throw err;
       // Try raw deflate
       try {
         return await decompressDeflateRaw(compressedData);
-      } catch {
+      } catch (err2) {
+        if (err2 instanceof InflateLimitError) throw err2;
         return null;
       }
     }
@@ -85,14 +113,18 @@ async function decompressFlate(compressedData: Uint8Array): Promise<Uint8Array |
   if (typeof process !== 'undefined' && (process as any).versions?.node) {
     try {
       const zlib = await import('zlib');
-      const buf = zlib.inflateSync(Buffer.from(compressedData));
+      const buf = zlib.inflateSync(Buffer.from(compressedData), { maxOutputLength: MAX_INFLATED_BYTES });
+      enforceLimit(buf);
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    } catch {
+    } catch (err: any) {
+      if (err?.code === 'ERR_BUFFER_TOO_LARGE') throw new InflateLimitError();
       try {
         const zlib = await import('zlib');
-        const buf = zlib.inflateRawSync(Buffer.from(compressedData));
+        const buf = zlib.inflateRawSync(Buffer.from(compressedData), { maxOutputLength: MAX_INFLATED_BYTES });
+        enforceLimit(buf);
         return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-      } catch {
+      } catch (err2: any) {
+        if (err2?.code === 'ERR_BUFFER_TOO_LARGE') throw new InflateLimitError();
         return null;
       }
     }

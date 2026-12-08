@@ -46,6 +46,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   const transcriptBufferRef = useRef('');
   const interimBufferRef = useRef('');
   const isListeningRef = useRef(isListening);
+  const isTranscribingRef = useRef(false);
+  // Always points at the latest handlers so long-lived window listeners never call stale closures
+  const latestHandlersRef = useRef<{
+    toggleListening: () => void | Promise<void>;
+    handleSubmitInternal: (text: string) => void | Promise<void>;
+  } | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [lastShape, setLastShape] = useState<CreatorTool>('RECTANGLE');
 
@@ -67,6 +73,10 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   useEffect(() => {
     isListeningRef.current = isListening;
   }, [isListening]);
+
+  useEffect(() => {
+    isTranscribingRef.current = isTranscribing;
+  }, [isTranscribing]);
 
   const {
     isThinking, isActing, actionQueue, logs,
@@ -267,12 +277,16 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
   useEffect(() => {
     // Check permission on mount if possible
+    let permStatus: PermissionStatus | null = null;
     navigator.permissions?.query?.({ name: 'microphone' as any }).then(status => {
+      permStatus = status;
       setMicPermission(status.state as any);
       status.onchange = () => setMicPermission(status.state as any);
     }).catch(() => {
       // Fallback if permissions API not supported
     });
+
+    let rec: any = null;
 
     if (typeof window !== 'undefined') {
       const hasSpeechRecognition = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
@@ -282,12 +296,13 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         setRecordingMethod('webspeech');
         setSpeechSupported(true);
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        recognitionRef.current = new SpeechRecognition();
-        recognitionRef.current.continuous = true; // Use continuous for better experience
-        recognitionRef.current.interimResults = true;
-        recognitionRef.current.lang = language === 'en' ? 'en-US' : 'id-ID';
+        rec = new SpeechRecognition();
+        recognitionRef.current = rec;
+        rec.continuous = true; // Use continuous for better experience
+        rec.interimResults = true;
+        rec.lang = language === 'en' ? 'en-US' : 'id-ID';
 
-        recognitionRef.current.onresult = (event: any) => {
+        rec.onresult = (event: any) => {
           let finalTranscript = '';
           let interimTranscript = '';
 
@@ -319,15 +334,15 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
           }
         };
 
-        recognitionRef.current.onspeechend = () => {
+        rec.onspeechend = () => {
           console.log("Speech ended detected");
         };
 
-        recognitionRef.current.onstart = () => {
+        rec.onstart = () => {
           console.log("Speech recognition started");
         };
 
-        recognitionRef.current.onerror = (event: any) => {
+        rec.onerror = (event: any) => {
           console.error("STT Error detailed:", event.error, event.message);
           if (event.error === 'network') {
             const msg = 'Pengenalan suara browser (Web Speech API) membutuhkan koneksi internet di Chrome/Windows. Saat offline, silakan ketik di kolom teks atau pilih template.';
@@ -344,17 +359,19 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
           }
 
           if (event.error !== 'no-speech' && event.error !== 'aborted') {
+            // Stop auto-restart immediately (the ref lags a render behind the state)
+            isListeningRef.current = false;
             setIsListening(false);
             stopVisualizer();
           }
         };
 
-        recognitionRef.current.onend = () => {
+        rec.onend = () => {
           // Chrome SpeechRecognition natively stops after short silence (~8-10s).
           // Silently resume if user is still actively recording, preserving all previous text.
-          if (isListeningRef.current && !isTranscribing) {
+          if (isListeningRef.current && !isTranscribingRef.current) {
             try {
-              recognitionRef.current.start();
+              rec.start();
             } catch(e) {
               // If already started or inactive, ignore
             }
@@ -369,7 +386,27 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         recognitionRef.current = null;
       }
     }
-  }, [language]);
+
+    return () => {
+      if (permStatus) permStatus.onchange = null;
+      if (rec) {
+        // Unmount / language change: never leave a live recogniser (and its auto-restart) behind
+        const wasListening = isListeningRef.current;
+        isListeningRef.current = false;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.onstart = null;
+        rec.onspeechend = null;
+        try { rec.abort(); } catch { /* not started */ }
+        if (recognitionRef.current === rec) recognitionRef.current = null;
+        if (wasListening) {
+          setIsListening(false);
+          stopVisualizer();
+        }
+      }
+    };
+  }, [language, stopVisualizer]);
 
   // Keep local input synchronized with store.chatInputText and isListening with store.isVoiceListening
   const storeChatInputText = useStore(state => state.chatInputText);
@@ -385,19 +422,20 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
   useEffect(() => {
     const handleStartMic = () => {
-      if (!isListening) toggleListening();
+      if (!isListeningRef.current) void latestHandlersRef.current?.toggleListening();
     };
     const handleToggleMic = () => {
-      toggleListening();
+      void latestHandlersRef.current?.toggleListening();
     };
     const handleExecuteVoicePrompt = (e: Event) => {
       const customEvent = e as CustomEvent<{ prompt?: string }>;
       const promptText = customEvent.detail?.prompt?.trim();
-      if (promptText) {
-        setInput(promptText);
-        useStore.getState().setChatInputText(promptText);
-        handleSubmitInternal(promptText);
-      }
+      if (!promptText) return;
+      // Voice commands must not stack on top of a running AI turn
+      if (useStore.getState().isThinking) return;
+      setInput(promptText);
+      useStore.getState().setChatInputText(promptText);
+      void latestHandlersRef.current?.handleSubmitInternal(promptText);
     };
     window.addEventListener('start-mic', handleStartMic);
     window.addEventListener('toggle-mic', handleToggleMic);
@@ -407,7 +445,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       window.removeEventListener('toggle-mic', handleToggleMic);
       window.removeEventListener('execute-voice-prompt', handleExecuteVoicePrompt);
     };
-  }, [isListening]);
+  }, []);
 
   const toggleListening = async () => {
     if (transcribeMode === 'upload_audio') {
@@ -422,6 +460,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         clearTimeout(autoStopTimerRef.current);
         autoStopTimerRef.current = null;
       }
+      isListeningRef.current = false;
       setIsListening(false);
       sounds.play('mic_off');
       stopVisualizer();
@@ -479,6 +518,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         setMicPermission('granted');
 
         sounds.play('mic_on');
+        isListeningRef.current = true;
         setIsListening(true);
         setInput('');
         setInterimInput('');
@@ -495,7 +535,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
             setTimeout(() => {
               try {
-                recognitionRef.current.start();
+                recognitionRef.current?.start();
               } catch(e) {
                 setIsListening(false);
                 stopVisualizer();
@@ -623,12 +663,14 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       }
 
       if (isListening) {
+        isListeningRef.current = false;
         setIsListening(false);
         recognitionRef.current?.stop();
         stopVisualizer();
       }
     } else {
       if (isListening) {
+        isListeningRef.current = false;
         setIsListening(false);
         stopVisualizer();
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
@@ -649,16 +691,30 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       const base64 = event.target?.result as string;
       useStore.getState().addLog(`Gambar dimasukkan ke kanvas: ${file.name}`);
 
+      if (!window.fabric) {
+        toast.error('Kanvas belum siap: pustaka fabric.js tidak termuat. Muat ulang aplikasi lalu coba lagi.');
+        return;
+      }
       if (canvasRef.current) {
+        const canvas = canvasRef.current;
         window.fabric.Image.fromURL(base64, (img: any) => {
           const id = `img_${Date.now()}`;
-          img.scaleToWidth(250);
+          // Place at the centre of what the user currently sees: screen centre -> world via the inverse viewport transform
+          let center = { x: (canvas.width || window.innerWidth) / 2, y: (canvas.height || window.innerHeight) / 2 };
+          try {
+            const vpt = canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+            const inv = window.fabric.util.invertTransform(vpt);
+            const p = window.fabric.util.transformPoint(center, inv);
+            center = { x: p.x, y: p.y };
+          } catch { /* keep screen centre */ }
+          // Keep the image visually ~250px wide regardless of zoom
+          img.scaleToWidth(250 / (canvas.getZoom?.() || 1));
           img.set({
-            left: window.innerWidth/2, top: window.innerHeight/2, originX: 'center', originY: 'center', id: id,
+            left: center.x, top: center.y, originX: 'center', originY: 'center', id: id,
             cornerColor: '#00f0ff', cornerSize: 10, transparentCorners: false
           });
-          canvasRef.current.add(img);
-          canvasRef.current.requestRenderAll();
+          canvas.add(img);
+          canvas.requestRenderAll();
         });
       }
     };
@@ -679,11 +735,13 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
           : t('pleaseAnalyzeDocument', 'Tolong analisa dokumen ini dan jelaskan poin-poin pentingnya di whiteboard.'))
       : (useStore.getState().lastUploadedImage ? t('pleaseAnalyzeImage', 'Tolong analisa gambar ini.') : '');
     const finalTxt = text.trim() || defaultPrompt;
-    if (!finalTxt || isThinking) return;
+    if (!finalTxt || useStore.getState().isThinking) return;
     setInput('');
     useStore.getState().addMessage({ role: 'user', text: finalTxt });
     await processUserPrompt(finalTxt, canvasRef);
   };
+
+  latestHandlersRef.current = { toggleListening, handleSubmitInternal };
 
   const handleDeleteSelection = () => {
     if (!canvasRef.current) return;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { DomElementState } from '../types';
@@ -37,6 +37,389 @@ import {
   slugify
 } from '../utils/smartExport';
 import { toast } from '../utils/toast';
+import { sanitizeWidgetHtml } from '../utils/sanitizeHtml';
+import { normalizeWidgetConfig } from '../utils/widgetConfig';
+import { WidgetErrorBoundary } from './ErrorBoundary';
+
+type DragState = { id: string; startMouseX: number; startMouseY: number; startElX: number; startElY: number };
+type ResizeState = { id: string; startMouseX: number; startMouseY: number; startWidth: number; startHeight: number };
+
+/** Sanitised HTML block (memoised so DOMPurify only runs when the markup changes). */
+const SanitizedHtml: React.FC<{ html?: string }> = ({ html }) => {
+  const clean = useMemo(() => sanitizeWidgetHtml(html), [html]);
+  return <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: clean }} />;
+};
+
+const getComponentIcon = (type?: string) => {
+  switch (type) {
+    case 'MARKDOWN_NOTE':
+    case 'DOCUMENT_PAGE':
+      return <BookOpen size={14} className="text-trido" />;
+    case 'MARKMAP_MINDMAP':
+      return <Compass size={14} className="text-trido" />;
+    case 'MERMAID_DIAGRAM':
+      return <Layers size={14} className="text-emerald-600" />;
+    case 'INTERACTIVE_APP':
+      return <Code size={14} className="text-purple-600" />;
+    case 'TIMER':
+      return <Clock size={14} className="text-amber-600" />;
+    case 'CALCULATOR':
+      return <Calculator size={14} className="text-slate-600" />;
+    case 'ATTENDANCE':
+    case 'PRESENSI':
+      return <Users size={14} className="text-trido" />;
+    case 'TODOLIST':
+      return <SquareCheckBig size={14} className="text-emerald-600" />;
+    default:
+      if (type?.startsWith('QUIZ')) return <HelpCircle size={14} className="text-rose-600" />;
+      return <Sparkles size={14} className="text-trido" />;
+  }
+};
+
+const renderContent = (el: DomElementState) => {
+  const config = normalizeWidgetConfig(el.config);
+  if (el.componentType) {
+    switch (el.componentType) {
+      case 'QUIZ_MULTIPLE_CHOICE':
+        return <QuizMultipleChoice config={config as any} />;
+      case 'QUIZ_ESSAY':
+        return <QuizEssay config={config as any} />;
+      case 'QUIZ_TRUE_FALSE':
+        return <QuizTrueFalse config={config as any} />;
+      case 'QUIZ_DRAG_MATCH':
+        return <QuizDragMatch config={config as any} />;
+      case 'MARKDOWN_NOTE':
+      case 'DOCUMENT_PAGE':
+        return <DocumentBlock config={config as any} />;
+      case 'TIMER':
+        return <TimerTool config={config} />;
+      case 'CALCULATOR':
+        return <CalculatorTool />;
+      case 'ATTENDANCE':
+      case 'PRESENSI':
+        return (
+          <AttendanceTool
+            config={config}
+            onChange={(patch) => {
+              // Read the freshest config at call time so rapid successive edits never clobber each other
+              const current = useStore.getState().domElements[el.id]?.config;
+              useStore.getState().updateDomElement(el.id, { config: { ...normalizeWidgetConfig(current), ...patch } });
+            }}
+          />
+        );
+      case 'TODOLIST':
+        return (
+          <TodoListTool
+            config={config}
+            onChange={(tasks) => {
+              const current = useStore.getState().domElements[el.id]?.config;
+              useStore.getState().updateDomElement(el.id, { config: { ...normalizeWidgetConfig(current), tasks } });
+            }}
+          />
+        );
+      case 'SPIN_WHEEL':
+      case 'RODA_ACAK':
+        return <SpinWheelTool config={config as any} />;
+      case 'SCOREBOARD':
+      case 'PAPAN_SKOR':
+        return <ScoreboardTool config={config as any} />;
+      case 'MATH_GRAPH':
+      case 'GRAFIK_MATEMATIKA':
+        return <MathGraphTool config={config as any} />;
+      case 'FLASHCARD':
+        return <FlashcardTool config={config as any} />;
+      case 'MARKMAP_MINDMAP':
+        if (config.markdown && !config.code) {
+          return <MarkmapTool config={config} />;
+        }
+        return <MermaidTool id={el.id} config={config} />;
+      case 'MERMAID_DIAGRAM':
+        return <MermaidTool id={el.id} config={config} />;
+      case 'INTERACTIVE_APP':
+      case 'APP_BUILDER':
+      case 'STEM_SIMULATION':
+      case 'SIMULASI_FISIKA':
+      case 'SIMULASI_KIMIA':
+        return <AppBuilderTool config={config as any} />;
+      case 'QUIZ_APP':
+        return <QuizApp config={config} />;
+      case 'IMAGE_URL':
+        return (
+          <div className="w-full h-full flex items-center justify-center bg-slate-50 p-3">
+            <img
+              src={typeof config.url === 'string' ? config.url : undefined}
+              alt="Uploaded"
+              className="max-w-full max-h-full object-contain rounded-lg"
+            />
+          </div>
+        );
+      default:
+        return <SanitizedHtml html={el.html} />;
+    }
+  }
+  return <SanitizedHtml html={el.html} />;
+};
+
+/** Moves a DOM node into a slot, preserving iframe/media state where the browser supports moveBefore. */
+function moveInto(slot: HTMLElement, node: HTMLElement) {
+  if (node.parentNode === slot) return;
+  const anySlot = slot as any;
+  if (node.isConnected && slot.isConnected && typeof anySlot.moveBefore === 'function') {
+    try {
+      anySlot.moveBefore(node, null);
+      return;
+    } catch { /* fall back to a regular (reloading) move */ }
+  }
+  slot.appendChild(node);
+}
+
+interface WidgetFrameProps {
+  el: DomElementState;
+  isFullscreen: boolean;
+  isDragging: boolean;
+  isResizing: boolean;
+  isActing: boolean;
+  viewportTransform: number[];
+  onTitlebarPointerDown: (el: DomElementState, e: React.PointerEvent) => void;
+  onResizePointerDown: (el: DomElementState, e: React.PointerEvent) => void;
+  onEnterFullscreen: (id: string) => void;
+  onExitFullscreen: () => void;
+  onDelete: (id: string, e?: React.MouseEvent) => void;
+  onExportPng: (el: DomElementState, e: React.MouseEvent) => void;
+  onCopyImage: (el: DomElementState, e: React.MouseEvent) => void;
+  onPrint: (el: DomElementState, e: React.MouseEvent) => void;
+  onQuickExport: (el: DomElementState, e: React.MouseEvent) => void;
+}
+
+/**
+ * One widget. The widget body is rendered exactly ONCE into a persistent host element (via a portal) and that host is
+ * moved between the inline slot and the fullscreen slot, so React state (timers, attendance marks, quiz answers…)
+ * survives entering/leaving fullscreen. Fullscreen chrome is mounted in a body-level portal so it can cover the whole app.
+ */
+const WidgetFrame: React.FC<WidgetFrameProps> = ({
+  el, isFullscreen, isDragging, isResizing, isActing, viewportTransform,
+  onTitlebarPointerDown, onResizePointerDown, onEnterFullscreen, onExitFullscreen,
+  onDelete, onExportPng, onCopyImage, onPrint, onQuickExport,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  if (!hostRef.current && typeof document !== 'undefined') {
+    const host = document.createElement('div');
+    host.className = 'w-full h-full';
+    host.setAttribute('data-widget-host', el.id);
+    hostRef.current = host;
+  }
+  const inlineSlotRef = useRef<HTMLDivElement>(null);
+  const fullscreenSlotRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const slot = isFullscreen ? fullscreenSlotRef.current : inlineSlotRef.current;
+    if (host && slot) moveInto(slot, host);
+  }, [isFullscreen]);
+
+  useEffect(() => () => { hostRef.current?.remove(); }, []);
+
+  const title = el.config?.title || el.componentType?.replace(/_/g, ' ') || 'KOMPONEN';
+  const vt = viewportTransform;
+  const w = el.width;
+  const h = el.height;
+  // World -> screen matrix applied per widget (no transformed ancestor, so fixed-position fullscreen is not trapped)
+  const transform = `matrix(${vt.join(',')}) translate(${el.x}px, ${el.y}px) rotate(${el.rotation || 0}deg) translate(${-w / 2}px, ${-h / 2}px)`;
+
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
+  return (
+    <>
+      <div
+        data-widget-root=""
+        className={`absolute flex flex-col overflow-hidden rounded-sheet bg-white border-2 will-change-transform select-none ${
+          isActing ? 'opacity-50' : 'opacity-100'
+        } ${
+          isFullscreen ? 'invisible' : ''
+        } ${
+          isDragging
+            ? 'shadow-[0_24px_70px_rgba(10,26,58,0.22)] border-trido z-40 ring-4 ring-trido/15'
+            : 'shadow-[0_12px_45px_rgba(10,26,58,0.10)] border-slate-200/90 hover:border-slate-300'
+        }`}
+        style={{
+          width: `${w}px`,
+          height: `${h}px`,
+          left: 0,
+          top: 0,
+          transform,
+          transformOrigin: '0 0',
+          backfaceVisibility: 'hidden',
+          pointerEvents: isFullscreen ? 'none' : 'auto',
+          transition: isDragging || isResizing ? 'none' : 'box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease'
+        }}
+      >
+        {/* Desktop Header / PC Window Titlebar with Generous Drag Area */}
+        <div
+          onPointerDown={(e) => onTitlebarPointerDown(el, e)}
+          onDoubleClick={() => onEnterFullscreen(el.id)}
+          style={{ touchAction: 'none' }}
+          className={`flex h-12 w-full items-center justify-between px-3.5 border-b border-slate-200/80 shrink-0 select-none transition-colors cursor-grab active:cursor-grabbing touch-none ${
+            isDragging ? 'bg-trido/10' : 'bg-slate-50/90 hover:bg-slate-100/90'
+          }`}
+          title="Tahan dan geser di mana saja pada judul untuk memindahkan widget • Klik ganda untuk Layar Penuh"
+        >
+          {/* Title & Icon & Drag Hitbox (Flex-1 so touching/clicking anywhere drags) */}
+          <div className="flex-1 flex items-center gap-2.5 min-w-0 pr-3 py-1 cursor-grab active:cursor-grabbing">
+            <div className="flex items-center justify-center text-slate-400 group-hover:text-slate-600 shrink-0">
+              <GripVertical size={16} />
+            </div>
+            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-slate-200 shadow-2xs shrink-0">
+              {getComponentIcon(el.componentType)}
+            </div>
+            <div className="font-extrabold text-[12.5px] text-ink tracking-tight truncate font-sans">
+              {title}
+            </div>
+          </div>
+
+          {/* PC Window Actions: Minimalist & focused */}
+          <div className="flex items-center gap-1 shrink-0 no-print" onPointerDown={stop}>
+            <button
+              onClick={() => onEnterFullscreen(el.id)}
+              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-slate-400 hover:text-trido transition cursor-pointer"
+              title="Layar Penuh (Fokus)"
+            >
+              <Maximize2 size={14} />
+            </button>
+            <button
+              onClick={(e) => onDelete(el.id, e)}
+              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+              title="Tutup Komponen"
+            >
+              <X size={15} strokeWidth={2.5} />
+            </button>
+          </div>
+        </div>
+
+        {/* Application Content (slot for the persistent widget host) */}
+        <div className="relative flex-1 min-h-0 flex bg-white pointer-events-auto">
+          <div
+            id={`widget-${el.id}`}
+            ref={inlineSlotRef}
+            className="flex-1 min-w-0 bg-white relative overflow-auto"
+          />
+          {isActing && (
+            <div className="absolute inset-0 z-50 bg-[#00f0ff]/5 flex items-center justify-center backdrop-blur-[1px]">
+              <div className="bg-black/90 px-3 py-1 rounded border border-cyan-400/50 text-cyan-300 text-[10px] font-mono animate-pulse tracking-tighter">
+                AGENT_INTERACTING...
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Tactile Corner Resize Handle */}
+        <div
+          onPointerDown={(e) => onResizePointerDown(el, e)}
+          style={{ touchAction: 'none' }}
+          className="absolute bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-nwse-resize z-40 select-none group/resize touch-none"
+          title="Tarik sudut untuk mengubah ukuran widget"
+        >
+          <div className="w-3.5 h-3.5 rounded-br-sm border-b-2 border-r-2 border-trido group-hover/resize:border-sun group-hover/resize:scale-125 transition-all" />
+          {isResizing && (
+            <div className="absolute -top-7 right-0 px-2 py-0.5 rounded-full bg-ink text-white text-[10px] font-mono font-bold whitespace-nowrap shadow-md pointer-events-none">
+              {el.width} × {el.height}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* The single widget instance, portalled into the persistent host element */}
+      {hostRef.current && createPortal(
+        <WidgetErrorBoundary
+          resetKey={el.config}
+          label={title}
+          onRemove={() => onDelete(el.id)}
+        >
+          {renderContent(el)}
+        </WidgetErrorBoundary>,
+        hostRef.current
+      )}
+
+      {/* ── TRUE FULLSCREEN PC FOCUS MODE OVERLAY (body-level portal, always mounted so the host can move without being destroyed) ── */}
+      {typeof document !== 'undefined' && createPortal(
+        <div
+          className={isFullscreen
+            ? 'fixed inset-0 z-[999999] flex items-center justify-center pointer-events-auto p-3 sm:p-6 lg:p-8 font-sans select-none'
+            : 'hidden'}
+        >
+          {isFullscreen ? (
+            <div
+              onClick={onExitFullscreen}
+              className="fixed inset-0 bg-slate-950/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+            />
+          ) : null}
+
+          <div className="relative w-full h-full max-w-7xl max-h-[95vh] bg-white rounded-sheet shadow-[0_30px_100px_rgba(0,0,0,0.6)] border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10">
+            {isFullscreen ? (
+              <div className="flex h-14 px-6 items-center justify-between bg-slate-50 border-b border-slate-200/90 shrink-0 select-none">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white border border-slate-200 shadow-sm shrink-0">
+                    {getComponentIcon(el.componentType)}
+                  </div>
+                  <div>
+                    <h3 className="font-display font-extrabold text-sm sm:text-base text-ink tracking-tight truncate">
+                      {title}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 font-medium">Mode Fokus Layar Penuh (Tekan ESC untuk kembali)</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={(e) => onExportPng(el, e)}
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    title="Unduh Gambar PNG HD Objek"
+                  >
+                    <ImageIcon size={14} /> Unduh PNG
+                  </button>
+                  <button
+                    onClick={(e) => onCopyImage(el, e)}
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    title="Salin Gambar ke Clipboard"
+                  >
+                    <Copy size={14} /> Salin Gambar
+                  </button>
+                  <button
+                    onClick={(e) => onPrint(el, e)}
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    title="Cetak Dokumen Bersih / PDF"
+                  >
+                    <Printer size={14} /> Cetak / PDF
+                  </button>
+                  <button
+                    onClick={(e) => onQuickExport(el, e)}
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    title="Unduh Berkas Mandiri"
+                  >
+                    <Download size={14} /> Unduh Berkas
+                  </button>
+                  <button
+                    onClick={onExitFullscreen}
+                    className="p-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition cursor-pointer ml-1"
+                    title="Keluar Layar Penuh (ESC)"
+                  >
+                    <Minimize2 size={16} />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <div
+              id={`widget-${el.id}-fullscreen`}
+              ref={fullscreenSlotRef}
+              className="flex-1 min-h-0 bg-white relative overflow-auto p-4 sm:p-8"
+            />
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+};
 
 export const DomOverlay: React.FC = () => {
   const domElements = useStore(state => state.domElements);
@@ -45,14 +428,16 @@ export const DomOverlay: React.FC = () => {
   const removeDomElement = useStore(state => state.removeDomElement);
 
   const [fullscreenWidgetId, setFullscreenWidgetId] = useState<string | null>(null);
-  const [draggingWidget, setDraggingWidget] = useState<{ id: string; startMouseX: number; startMouseY: number; startElX: number; startElY: number } | null>(null);
-  const [resizingWidget, setResizingWidget] = useState<{ id: string; startMouseX: number; startMouseY: number; startWidth: number; startHeight: number } | null>(null);
+  const [draggingWidget, setDraggingWidget] = useState<DragState | null>(null);
+  const [resizingWidget, setResizingWidget] = useState<ResizeState | null>(null);
   const rafIdRef = useRef<number | null>(null);
 
-  const handleTitlebarMouseDown = (el: DomElementState, e: React.MouseEvent | React.PointerEvent) => {
-    if (e.button !== 0) return; // Only drag on left click
+  // Pointer Events so widgets can be moved/resized by mouse, pen and touch (smartboards)
+  const handleTitlebarPointerDown = (el: DomElementState, e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return; // Only drag on left click
     e.preventDefault();
     e.stopPropagation();
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
     setDraggingWidget({
       id: el.id,
       startMouseX: e.clientX,
@@ -62,10 +447,11 @@ export const DomOverlay: React.FC = () => {
     });
   };
 
-  const handleResizeMouseDown = (el: DomElementState, e: React.MouseEvent | React.PointerEvent) => {
-    if (e.button !== 0) return;
+  const handleResizePointerDown = (el: DomElementState, e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
     setResizingWidget({
       id: el.id,
       startMouseX: e.clientX,
@@ -78,7 +464,7 @@ export const DomOverlay: React.FC = () => {
   useEffect(() => {
     if (!draggingWidget && !resizingWidget) return;
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       if (rafIdRef.current) return;
       const { clientX, clientY } = e;
 
@@ -108,7 +494,7 @@ export const DomOverlay: React.FC = () => {
       });
     };
 
-    const handleMouseUp = () => {
+    const handlePointerEnd = () => {
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
@@ -117,15 +503,17 @@ export const DomOverlay: React.FC = () => {
       setResizingWidget(null);
     };
 
-    window.addEventListener('mousemove', handleMouseMove, { passive: true });
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
     return () => {
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
     };
   }, [draggingWidget, resizingWidget, viewportTransform]);
 
@@ -140,21 +528,17 @@ export const DomOverlay: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [fullscreenWidgetId]);
 
+  // If the fullscreen widget disappears (deleted remotely / page switch) leave fullscreen
+  useEffect(() => {
+    if (fullscreenWidgetId && !domElements[fullscreenWidgetId]) setFullscreenWidgetId(null);
+  }, [fullscreenWidgetId, domElements]);
+
   const getWidgetDomId = (elId: string) =>
     fullscreenWidgetId === elId ? `widget-${elId}-fullscreen` : `widget-${elId}`;
 
-  const sanitizeWidgetHtml = (rawHtml?: string): string => {
-    if (!rawHtml || typeof rawHtml !== 'string') return '<div>Konten widget</div>';
-    return rawHtml
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/<(iframe|object|embed|applet|meta|base)\b[^>]*>/gi, '')
-      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(href|src|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '$1="#"');
-  };
-
-  const handleDelete = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
+  const handleDelete = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
     if (fullscreenWidgetId === id) setFullscreenWidgetId(null);
     removeDomElement(id);
     const event = new CustomEvent('removeCanvasObject', { detail: { id } });
@@ -170,8 +554,9 @@ export const DomOverlay: React.FC = () => {
 
     // Specialized print handlers
     if (type.startsWith('QUIZ_')) {
-      exportQuizAsPrintableWorksheet({ title, type, config: el.config });
-      toast.success('Membuka lembar ujian siap cetak.');
+      const ok = exportQuizAsPrintableWorksheet({ title, type, config: normalizeWidgetConfig(el.config) });
+      if (ok) toast.success('Membuka lembar ujian siap cetak.');
+      else toast.error('Gagal membuka lembar ujian untuk dicetak.');
       return;
     }
 
@@ -208,7 +593,7 @@ export const DomOverlay: React.FC = () => {
     e.stopPropagation();
     e.preventDefault();
     const type = el.componentType || '';
-    const config = el.config || {};
+    const config = normalizeWidgetConfig(el.config);
     const title = config.title || type;
     const domId = getWidgetDomId(el.id);
 
@@ -244,310 +629,39 @@ export const DomOverlay: React.FC = () => {
       });
       toast.success('Aplikasi web mandiri (.html) berhasil diunduh.');
     } else if (type.startsWith('QUIZ_')) {
-      exportQuizAsPrintableWorksheet({ title, type, config });
-      toast.success('Membuka lembar ujian siswa.');
+      const ok = exportQuizAsPrintableWorksheet({ title, type, config });
+      if (ok) toast.success('Membuka lembar ujian siswa.');
+      else toast.error('Gagal membuka lembar ujian untuk dicetak.');
     } else {
       handlePrint(el, e);
     }
   };
 
-  const getComponentIcon = (type?: string) => {
-    switch (type) {
-      case 'MARKDOWN_NOTE':
-      case 'DOCUMENT_PAGE':
-        return <BookOpen size={14} className="text-trido" />;
-      case 'MARKMAP_MINDMAP':
-        return <Compass size={14} className="text-trido" />;
-      case 'MERMAID_DIAGRAM':
-        return <Layers size={14} className="text-emerald-600" />;
-      case 'INTERACTIVE_APP':
-        return <Code size={14} className="text-purple-600" />;
-      case 'TIMER':
-        return <Clock size={14} className="text-amber-600" />;
-      case 'CALCULATOR':
-        return <Calculator size={14} className="text-slate-600" />;
-      case 'ATTENDANCE':
-      case 'PRESENSI':
-        return <Users size={14} className="text-trido" />;
-      case 'TODOLIST':
-        return <SquareCheckBig size={14} className="text-emerald-600" />;
-      default:
-        if (type?.startsWith('QUIZ')) return <HelpCircle size={14} className="text-rose-600" />;
-        return <Sparkles size={14} className="text-trido" />;
-    }
-  };
-
-  const renderContent = (el: DomElementState) => {
-    if (el.componentType) {
-      switch (el.componentType) {
-        case 'QUIZ_MULTIPLE_CHOICE':
-          return <QuizMultipleChoice config={el.config} />;
-        case 'QUIZ_ESSAY':
-          return <QuizEssay config={el.config} />;
-        case 'QUIZ_TRUE_FALSE':
-          return <QuizTrueFalse config={el.config} />;
-        case 'QUIZ_DRAG_MATCH':
-          return <QuizDragMatch config={el.config} />;
-        case 'MARKDOWN_NOTE':
-        case 'DOCUMENT_PAGE':
-          return <DocumentBlock config={el.config} />;
-        case 'TIMER':
-          return <TimerTool config={el.config} />;
-        case 'CALCULATOR':
-          return <CalculatorTool />;
-        case 'ATTENDANCE':
-        case 'PRESENSI':
-          return <AttendanceTool config={el.config} />;
-        case 'TODOLIST':
-          return <TodoListTool config={el.config} onChange={(tasks) => useStore.getState().updateDomElement(el.id, { config: { ...(el.config || {}), tasks } })} />;
-        case 'SPIN_WHEEL':
-        case 'RODA_ACAK':
-          return <SpinWheelTool config={el.config} />;
-        case 'SCOREBOARD':
-        case 'PAPAN_SKOR':
-          return <ScoreboardTool config={el.config} />;
-        case 'MATH_GRAPH':
-        case 'GRAFIK_MATEMATIKA':
-          return <MathGraphTool config={el.config} />;
-        case 'FLASHCARD':
-          return <FlashcardTool config={el.config} />;
-        case 'MARKMAP_MINDMAP':
-          if (el.config?.markdown && !el.config?.code) {
-            return <MarkmapTool config={el.config} />;
-          }
-          return <MermaidTool id={el.id} config={el.config} />;
-        case 'MERMAID_DIAGRAM':
-          return <MermaidTool id={el.id} config={el.config} />;
-        case 'INTERACTIVE_APP':
-        case 'APP_BUILDER':
-        case 'STEM_SIMULATION':
-        case 'SIMULASI_FISIKA':
-        case 'SIMULASI_KIMIA':
-          return <AppBuilderTool config={el.config} />;
-        case 'QUIZ_APP':
-          return <QuizApp config={el.config} />;
-        case 'IMAGE_URL':
-          return (
-            <div className="w-full h-full flex items-center justify-center bg-slate-50 p-3">
-              <img
-                src={el.config?.url}
-                alt="Uploaded"
-                className="max-w-full max-h-full object-contain rounded-lg"
-              />
-            </div>
-          );
-        default:
-          return (
-            <div
-              className="w-full h-full"
-              dangerouslySetInnerHTML={{ __html: sanitizeWidgetHtml(el.html) }}
-            />
-          );
-      }
-    }
-    return (
-      <div
-        className="w-full h-full"
-        dangerouslySetInnerHTML={{ __html: sanitizeWidgetHtml(el.html) }}
-      />
-    );
-  };
-
-  const activeFullscreenEl = fullscreenWidgetId ? domElements[fullscreenWidgetId] : null;
-
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
-      {/* ── 1. REGULAR CANVAS-PINNED DOM ELEMENTS ── */}
-      <div
-        className="absolute inset-0 will-change-transform"
-        style={{
-          transform: `matrix(${viewportTransform.join(',')})`,
-          transformOrigin: '0 0'
-        }}
-      >
-        {Object.values(domElements).map((el: DomElementState) => {
-          if (fullscreenWidgetId === el.id) return null; // Rendered in fullscreen portal instead
-
-          const title = el.config?.title || el.componentType?.replace(/_/g, ' ') || 'KOMPONEN';
-
-          const isDragging = draggingWidget?.id === el.id;
-          const isResizing = resizingWidget?.id === el.id;
-
-          return (
-            <div
-              key={el.id}
-              data-widget-root=""
-              className={`absolute flex flex-col overflow-hidden rounded-sheet bg-white border-2 will-change-transform select-none ${
-                isActing ? 'opacity-50' : 'opacity-100'
-              } ${
-                isDragging
-                  ? 'shadow-[0_24px_70px_rgba(10,26,58,0.22)] border-trido scale-[1.018] z-40 ring-4 ring-trido/15'
-                  : 'shadow-[0_12px_45px_rgba(10,26,58,0.10)] border-slate-200/90 hover:border-slate-300'
-              }`}
-              style={{
-                width: `${el.width}px`,
-                height: `${el.height}px`,
-                left: el.x,
-                top: el.y,
-                transform: `translate3d(-50%, -50%, 0) rotate(${el.rotation || 0}deg)`,
-                transformOrigin: 'center center',
-                backfaceVisibility: 'hidden',
-                pointerEvents: 'auto',
-                transition: isDragging || isResizing ? 'none' : 'box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease'
-              }}
-            >
-              {/* Desktop Header / PC Window Titlebar with Generous Drag Area */}
-              <div
-                onMouseDown={(e) => handleTitlebarMouseDown(el, e)}
-                onDoubleClick={() => setFullscreenWidgetId(el.id)}
-                className={`flex h-12 w-full items-center justify-between px-3.5 border-b border-slate-200/80 shrink-0 select-none transition-colors cursor-grab active:cursor-grabbing ${
-                  isDragging ? 'bg-trido/10' : 'bg-slate-50/90 hover:bg-slate-100/90'
-                }`}
-                title="Tahan dan geser di mana saja pada judul untuk memindahkan widget • Klik ganda untuk Layar Penuh"
-              >
-                {/* Title & Icon & Drag Hitbox (Flex-1 so touching/clicking anywhere drags) */}
-                <div className="flex-1 flex items-center gap-2.5 min-w-0 pr-3 py-1 cursor-grab active:cursor-grabbing">
-                  <div className="flex items-center justify-center text-slate-400 group-hover:text-slate-600 shrink-0">
-                    <GripVertical size={16} />
-                  </div>
-                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-slate-200 shadow-2xs shrink-0">
-                    {getComponentIcon(el.componentType)}
-                  </div>
-                  <div className="font-extrabold text-[12.5px] text-ink tracking-tight truncate font-sans">
-                    {title}
-                  </div>
-                </div>
-
-                {/* PC Window Actions: Minimalist & focused */}
-                <div className="flex items-center gap-1 shrink-0 no-print" onMouseDown={(e) => e.stopPropagation()}>
-                  {/* Fullscreen / Focus Mode */}
-                  <button
-                    onClick={() => setFullscreenWidgetId(el.id)}
-                    className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-slate-400 hover:text-trido transition cursor-pointer"
-                    title="Layar Penuh (Fokus)"
-                  >
-                    <Maximize2 size={14} />
-                  </button>
-
-                  {/* Sole Close / Delete Button */}
-                  <button
-                    onClick={(e) => handleDelete(el.id, e)}
-                    className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                    title="Tutup Komponen"
-                  >
-                    <X size={15} strokeWidth={2.5} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Application Content */}
-              <div id={`widget-${el.id}`} className="flex-1 bg-white relative overflow-auto pointer-events-auto">
-                {renderContent(el)}
-
-                {isActing && (
-                  <div className="absolute inset-0 z-50 bg-[#00f0ff]/5 flex items-center justify-center backdrop-blur-[1px]">
-                    <div className="bg-black/90 px-3 py-1 rounded border border-cyan-400/50 text-cyan-300 text-[10px] font-mono animate-pulse tracking-tighter">
-                      AGENT_INTERACTING...
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Tactile Corner Resize Handle (learned from C7Cards & windows) */}
-              <div
-                onMouseDown={(e) => handleResizeMouseDown(el, e)}
-                className="absolute bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-nwse-resize z-40 select-none group/resize touch-none"
-                title="Tarik sudut untuk mengubah ukuran widget"
-              >
-                <div className="w-3.5 h-3.5 rounded-br-sm border-b-2 border-r-2 border-trido group-hover/resize:border-sun group-hover/resize:scale-125 transition-all" />
-                {isResizing && (
-                  <div className="absolute -top-7 right-0 px-2 py-0.5 rounded-full bg-ink text-white text-[10px] font-mono font-bold whitespace-nowrap shadow-md pointer-events-none">
-                    {el.width} × {el.height}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ── 2. TRUE FULLSCREEN PC FOCUS MODE OVERLAY (MOUNTED DIRECTLY TO BODY VIA PORTAL) ── */}
-      {activeFullscreenEl && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[999999] flex items-center justify-center pointer-events-auto p-3 sm:p-6 lg:p-8 font-sans select-none">
-          {/* Dark Backdrop */}
-          <div
-            onClick={() => setFullscreenWidgetId(null)}
-            className="fixed inset-0 bg-slate-950/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+      {/* Widgets are positioned with a per-widget world->screen matrix (see WidgetFrame) */}
+      <div className="absolute inset-0">
+        {Object.values(domElements).map((el: DomElementState) => (
+          <WidgetFrame
+            key={el.id}
+            el={el}
+            isFullscreen={fullscreenWidgetId === el.id}
+            isDragging={draggingWidget?.id === el.id}
+            isResizing={resizingWidget?.id === el.id}
+            isActing={isActing}
+            viewportTransform={viewportTransform}
+            onTitlebarPointerDown={handleTitlebarPointerDown}
+            onResizePointerDown={handleResizePointerDown}
+            onEnterFullscreen={setFullscreenWidgetId}
+            onExitFullscreen={() => setFullscreenWidgetId(null)}
+            onDelete={handleDelete}
+            onExportPng={handleExportComponentPNG}
+            onCopyImage={handleCopyComponentImage}
+            onPrint={handlePrint}
+            onQuickExport={handleQuickExport}
           />
-
-          {/* Desktop Fullscreen Window Card */}
-          <div className="relative w-full h-full max-w-7xl max-h-[95vh] bg-white rounded-sheet shadow-[0_30px_100px_rgba(0,0,0,0.6)] border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10">
-            {/* Titlebar */}
-            <div className="flex h-14 px-6 items-center justify-between bg-slate-50 border-b border-slate-200/90 shrink-0 select-none">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white border border-slate-200 shadow-sm shrink-0">
-                  {getComponentIcon(activeFullscreenEl.componentType)}
-                </div>
-                <div>
-                  <h3 className="font-display font-extrabold text-sm sm:text-base text-ink tracking-tight truncate">
-                    {activeFullscreenEl.config?.title || activeFullscreenEl.componentType?.replace(/_/g, ' ') || 'KOMPONEN'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">Mode Fokus Layar Penuh (Tekan ESC untuk kembali)</p>
-                </div>
-              </div>
-
-              {/* Titlebar Actions */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={(e) => handleExportComponentPNG(activeFullscreenEl, e)}
-                  className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                  title="Unduh Gambar PNG HD Objek"
-                >
-                  <ImageIcon size={14} /> Unduh PNG
-                </button>
-
-                <button
-                  onClick={(e) => handleCopyComponentImage(activeFullscreenEl, e)}
-                  className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                  title="Salin Gambar ke Clipboard"
-                >
-                  <Copy size={14} /> Salin Gambar
-                </button>
-
-                <button
-                  onClick={(e) => handlePrint(activeFullscreenEl, e)}
-                  className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                  title="Cetak Dokumen Bersih / PDF"
-                >
-                  <Printer size={14} /> Cetak / PDF
-                </button>
-
-                <button
-                  onClick={(e) => handleQuickExport(activeFullscreenEl, e)}
-                  className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                  title="Unduh Berkas Mandiri"
-                >
-                  <Download size={14} /> Unduh Berkas
-                </button>
-
-                <button
-                  onClick={() => setFullscreenWidgetId(null)}
-                  className="p-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition cursor-pointer ml-1"
-                  title="Keluar Layar Penuh (ESC)"
-                >
-                  <Minimize2 size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* Content Body in Fullscreen */}
-            <div id={`widget-${activeFullscreenEl.id}-fullscreen`} className="flex-1 bg-white relative overflow-auto p-4 sm:p-8">
-              {renderContent(activeFullscreenEl)}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+        ))}
+      </div>
     </div>
   );
 };
