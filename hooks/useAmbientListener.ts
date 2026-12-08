@@ -13,6 +13,12 @@
  *  - "Trido, buat peta konsep [topik]"
  *
  * Parsing lives in ./ambientCommands (pure + unit tested).
+ *
+ * Two speech engines (persisted preference `trido_voice_engine`: auto | browser | offline):
+ *  - browser: Web Speech API. In Chrome this streams the microphone audio to a cloud service.
+ *  - offline: on-device capture + VAD (./offlineVoice); only detected speech segments are transcribed through
+ *    /api/ai/transcribe, i.e. by the local Faster-Whisper model when the AI provider is Ollama.
+ * `auto` picks offline when the provider is Ollama or the browser has no SpeechRecognition.
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -20,8 +26,19 @@ import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { sounds } from '../utils/sounds';
 import { createLogger } from '../utils/logger';
-import { getAiAuthHeaders } from '../services/aiService';
 import { parseAmbientCommand, PendingConfirm, CONFIRM_WINDOW_MS } from './ambientCommands';
+import {
+  startOfflineVoice,
+  getVoiceEnginePref,
+  resolveVoiceEngine,
+  describeVoiceEngine,
+  VOICE_ENGINE_EVENT,
+  VOICE_ENGINE_KEY,
+  type OfflineVoiceHandle,
+  type OfflineVoiceState,
+  type VoiceEngine,
+  type VoiceEnginePref
+} from './offlineVoice';
 
 const logger = createLogger('ambient-listener');
 
@@ -151,75 +168,34 @@ export function matchAndExecuteHandsFreeCommand(
   }
 }
 
-// Faster-Whisper slice transcription fallback for environments without Web Speech API
-const transcribeAudioSnippet = async (audioBlob: Blob): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      try {
-        const base64Audio = reader.result as string;
-        if (!base64Audio || base64Audio.length < 500) {
-          resolve('');
-          return;
-        }
-
-        const res = await fetch('/api/ai/transcribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAiAuthHeaders() },
-          body: JSON.stringify({
-            base64Audio,
-            language: useStore.getState().language || 'id',
-            model: 'tiny',
-            mode: 'faster_whisper'
-          })
-        });
-
-        if (!res.ok) {
-          resolve('');
-          return;
-        }
-
-        const data = await res.json();
-        resolve(data.text?.trim() || '');
-      } catch (err) {
-        logger.warn('[Ambient Listener] Snippet transcription error', err);
-        resolve('');
-      }
-    };
-    reader.onerror = () => reject(new Error('FileReader failed'));
-    reader.readAsDataURL(audioBlob);
-  });
-};
-
 const FATAL_RECOGNITION_ERRORS = ['not-allowed', 'service-not-allowed', 'audio-capture'];
 const MAX_CONSECUTIVE_RESTART_FAILURES = 5;
 const QUICK_END_MS = 1000;
 
 export interface UseAmbientListenerOptions {
   onTranscriptDetected?: (transcript: string) => void;
+  /** @deprecated No longer used: segmentation is done by the on-device VAD (utils/vad.ts). */
   sliceIntervalMs?: number;
 }
 
 export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
-  const { sliceIntervalMs = 5000 } = options;
   const isHandsFreeListening = useStore((s) => s.isHandsFreeListening);
   const setHandsFreeListening = useStore((s) => s.setHandsFreeListening);
   const setLastVoiceCommand = useStore((s) => s.setLastVoiceCommand);
 
   const [isProcessingSnippet, setIsProcessingSnippet] = useState(false);
   const [interimCaption, setInterimCaption] = useState('');
+  const aiPreference = useStore((s) => s.aiPreference);
+  const [enginePref, setEnginePref] = useState<VoiceEnginePref>(getVoiceEnginePref);
+  /** The engine that is actually running (null while stopped). */
+  const [activeEngine, setActiveEngine] = useState<VoiceEngine | null>(null);
 
   const speechRecognitionRef = useRef<any>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const streamRef = useRef<MediaStream | null>(null);
-  /** Holds the per-segment stop timer of the Whisper fallback (a timeout, cleared with clearTimeout/Interval). */
-  const intervalTimerRef = useRef<any>(null);
+  const offlineRef = useRef<OfflineVoiceHandle | null>(null);
   const restartTimerRef = useRef<any>(null);
   const isAmbientActiveRef = useRef(isHandsFreeListening);
   const startingRef = useRef(false);
   const startGenerationRef = useRef(0);
-  const isProcessingSnippetRef = useRef(false);
   const pendingConfirmRef = useRef<PendingConfirm>(null);
   const restartFailuresRef = useRef(0);
   const optionsRef = useRef(options);
@@ -236,10 +212,6 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
       clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
-    if (intervalTimerRef.current) {
-      clearTimeout(intervalTimerRef.current);
-      intervalTimerRef.current = null;
-    }
 
     const recognition = speechRecognitionRef.current;
     speechRecognitionRef.current = null;
@@ -252,21 +224,11 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
       try { recognition.abort?.(); } catch {}
     }
 
-    const recorder = mediaRecorderRef.current;
-    mediaRecorderRef.current = null;
-    if (recorder) {
-      recorder.ondataavailable = null;
-      recorder.onstop = null;
-      try { if (recorder.state !== 'inactive') recorder.stop(); } catch {}
+    const offline = offlineRef.current;
+    offlineRef.current = null;
+    if (offline) {
+      try { offline.stop(); } catch { /* idempotent */ }
     }
-
-    const stream = streamRef.current;
-    streamRef.current = null;
-    if (stream) {
-      try { stream.getTracks().forEach((t) => t.stop()); } catch {}
-    }
-
-    audioChunksRef.current = [];
   }, []);
 
   /** Single entry point for a final transcript, whichever engine produced it. */
@@ -280,6 +242,8 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     teardown();
     setHandsFreeListening(false);
     setInterimCaption('');
+    setIsProcessingSnippet(false);
+    setActiveEngine(null);
     if (!opts.silent) {
       sounds.play('mic_off');
       toast.info('Mode Bebas Genggam Dinonaktifkan');
@@ -288,70 +252,41 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
 
   // The store flag is the source of truth: if anything flips it off, the microphone must really stop.
   useEffect(() => {
-    if (!isHandsFreeListening && (speechRecognitionRef.current || mediaRecorderRef.current || streamRef.current)) {
+    if (!isHandsFreeListening && (speechRecognitionRef.current || offlineRef.current)) {
       teardown();
     }
   }, [isHandsFreeListening, teardown]);
 
-  const processSegment = useCallback(async (audioBlob: Blob) => {
-    if (isProcessingSnippetRef.current) return; // one transcription at a time; drop overlapping segments
-    if (audioBlob.size < 2000) return;
-
-    isProcessingSnippetRef.current = true;
-    setIsProcessingSnippet(true);
-    try {
-      const transcript = await transcribeAudioSnippet(audioBlob);
-      if (transcript && transcript.length > 3 && isAmbientActiveRef.current) {
-        logger.info('[Ambient Listener] Faster-Whisper detected', { length: transcript.length });
-        handleTranscript(transcript);
-      }
-    } catch (err) {
-      logger.warn('[Ambient Listener] Segment processing failed', err);
-    } finally {
-      isProcessingSnippetRef.current = false;
-      setIsProcessingSnippet(false);
-    }
-  }, [handleTranscript]);
-
-  /**
-   * Whisper fallback: record one self-contained segment per slice (a new MediaRecorder each time) so every
-   * blob carries its own container header instead of only the first chunk of a long recording.
-   */
-  const startSegment = useCallback((stream: MediaStream) => {
-    const run = (): void => {
-      if (!isAmbientActiveRef.current) return;
-      const chunks: Blob[] = [];
-      const mimeType = typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.('audio/webm')
-        ? 'audio/webm'
-        : undefined;
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-        if (isAmbientActiveRef.current && streamRef.current === stream) {
-          try {
-            run();
-          } catch (err) {
-            logger.error('[Ambient Listener] Could not start next recording segment', err);
-            toast.error('Perekaman suara berhenti tiba-tiba.');
-            stopAmbient({ silent: true });
-            return;
-          }
+  /** Offline engine: on-device VAD + local transcription (see ./offlineVoice). */
+  const startOffline = useCallback(async (generation: number): Promise<boolean> => {
+    const handle = await startOfflineVoice({
+      onSegmentText: (text) => {
+        if (!isAmbientActiveRef.current) return;
+        const transcript = text.trim();
+        if (transcript.length >= 2) { // "ya" / "no" must reach the confirmation step; the wake-word gate still protects everything else
+          logger.info('[Ambient Listener] Offline voice segment transcribed', { length: transcript.length });
+          handleTranscript(transcript);
         }
-        void processSegment(blob);
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      intervalTimerRef.current = setTimeout(() => {
-        try { if (recorder.state !== 'inactive') recorder.stop(); } catch {}
-      }, sliceIntervalMs);
-    };
-    run();
-  }, [processSegment, sliceIntervalMs, stopAmbient]);
+      },
+      onState: (state: OfflineVoiceState) => {
+        setIsProcessingSnippet(state === 'transcribing');
+        if (state === 'speech') setInterimCaption('Mendengar…');
+        else if (state === 'transcribing') setInterimCaption('Memproses suara…');
+        else setInterimCaption('');
+      },
+      onFatalError: () => {
+        toast.error('Pengenalan suara offline berhenti (mikrofon terputus atau server transkripsi gagal).');
+        stopAmbient({ silent: true });
+      }
+    });
+    if (generation !== startGenerationRef.current) {
+      // stopped/unmounted while the permission prompt was open
+      handle.stop();
+      return false;
+    }
+    offlineRef.current = handle;
+    return true;
+  }, [handleTranscript, stopAmbient]);
 
   const startRecognition = useCallback((SpeechRecognition: any) => {
     const recognition = new SpeechRecognition();
@@ -375,7 +310,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
         const transcript = event.results[i][0]?.transcript || '';
         if (event.results[i].isFinal) {
           const final = transcript.trim();
-          if (final.length > 2) {
+          if (final.length >= 2) { // keep spoken "ya" (confirmation) from being dropped
             setInterimCaption('');
             handleTranscript(final);
           }
@@ -448,36 +383,19 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
 
     try {
       const SpeechRecognition = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+      const engine = resolveVoiceEngine(getVoiceEnginePref(), useStore.getState().aiPreference, !!SpeechRecognition);
 
-      if (SpeechRecognition) {
+      if (engine === 'browser' && SpeechRecognition) {
         // 1. Real-time continuous Web Speech API
         isAmbientActiveRef.current = true;
         startRecognition(SpeechRecognition);
       } else {
-        // 2. Whisper fallback: background media stream, one recorder per slice
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        if (generation !== startGenerationRef.current) {
-          // stopped/unmounted while the permission prompt was open
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
+        // 2. On-device capture + VAD + (local) Whisper
+        const started = await startOffline(generation);
+        if (!started) return;
         isAmbientActiveRef.current = true;
-        try {
-          startSegment(stream);
-        } catch (err) {
-          // MediaRecorder construction/start failed: do not leave the microphone light on.
-          stream.getTracks().forEach((t) => t.stop());
-          streamRef.current = null;
-          throw err;
-        }
       }
+      setActiveEngine(engine);
 
       setHandsFreeListening(true);
       sounds.play('mic_on');
@@ -490,7 +408,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     } finally {
       startingRef.current = false;
     }
-  }, [startRecognition, startSegment, teardown, setHandsFreeListening]);
+  }, [startRecognition, startOffline, teardown, setHandsFreeListening]);
 
   const toggleAmbient = useCallback(() => {
     if (useStore.getState().isHandsFreeListening || isAmbientActiveRef.current) {
@@ -500,6 +418,18 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     }
   }, [startAmbient, stopAmbient]);
 
+  // Keep the engine preference in sync with the Settings screen (same tab: custom event; other tabs: storage).
+  useEffect(() => {
+    const sync = () => setEnginePref(getVoiceEnginePref());
+    const onStorage = (e: StorageEvent) => { if (!e.key || e.key === VOICE_ENGINE_KEY) sync(); };
+    window.addEventListener(VOICE_ENGINE_EVENT, sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(VOICE_ENGINE_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
   // Unmount: the microphone must never outlive the component (and must not auto-restart).
   useEffect(() => {
     return () => {
@@ -508,8 +438,17 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     };
   }, [teardown]);
 
+  // While running, report the engine really in use; otherwise the one a start would pick.
+  const voiceEngine: VoiceEngine = isHandsFreeListening && activeEngine
+    ? activeEngine
+    : resolveVoiceEngine(enginePref, aiPreference);
+  const engineInfo = describeVoiceEngine(voiceEngine, aiPreference);
+
   return {
     isAmbientActive: isHandsFreeListening,
+    voiceEngine,
+    voiceEngineLabel: engineInfo.label,
+    voiceEngineIsLocal: engineInfo.local,
     isProcessingSnippet,
     interimCaption,
     startAmbient,

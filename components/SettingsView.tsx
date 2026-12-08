@@ -14,6 +14,39 @@ import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
 import { SupportedLanguage } from '../types';
 import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService';
 import { useAiStatus } from '../hooks/useAiStatus';
+import {
+  getVoiceEnginePref, setVoiceEnginePref, resolveVoiceEngine, describeVoiceEngine, type VoiceEnginePref
+} from '../hooks/offlineVoice';
+
+// Local copy (translations.ts is owned elsewhere): hands-free voice engine strings.
+const VOICE_ENGINE_TEXT = {
+  id: {
+    title: 'Mesin Suara Bebas Genggam (Wake Word "Trido")',
+    subtitle: 'Pilih cara mikrofon kelas dikenali saat mode Bebas Genggam aktif',
+    field: 'Mesin pengenalan suara',
+    auto: 'Otomatis',
+    autoDesc: 'Offline jika AI = Ollama atau browser tidak mendukung; selain itu browser',
+    browser: 'Browser (cloud)',
+    browserDesc: 'Web Speech API. Di Chrome, audio dikirim ke layanan cloud Google',
+    offline: 'Offline (di perangkat)',
+    offlineDesc: 'Deteksi suara di perangkat, transkripsi lewat Whisper lokal (butuh Ollama + Faster-Whisper)',
+    inUse: 'Akan dipakai saat ini:',
+    privacy: 'Privasi: hanya mesin Offline dengan AI Ollama yang menjaga audio tetap di perangkat; mesin Browser dan penyedia cloud dapat mengirim audio keluar.'
+  },
+  en: {
+    title: 'Hands-free voice engine (wake word "Trido")',
+    subtitle: 'Choose how the classroom microphone is recognised in hands-free mode',
+    field: 'Speech recognition engine',
+    auto: 'Automatic',
+    autoDesc: 'Offline when AI = Ollama or the browser lacks support; browser otherwise',
+    browser: 'Browser (cloud)',
+    browserDesc: 'Web Speech API. In Chrome the audio is sent to a Google cloud service',
+    offline: 'Offline (on device)',
+    offlineDesc: 'On-device voice detection, transcription via local Whisper (needs Ollama + Faster-Whisper)',
+    inUse: 'Will be used now:',
+    privacy: 'Privacy: only the Offline engine with Ollama AI keeps audio on the device; the Browser engine and cloud providers may send audio out.'
+  }
+} as const;
 
 interface SettingsViewProps {
   onClose: () => void;
@@ -72,6 +105,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     return (!selectedVertexModel || selectedVertexModel === 'gemini-3.7-flash') ? 'gemini-3.8-flash' : selectedVertexModel;
   });
   const [localTranscribeMode, setLocalTranscribeMode] = useState(transcribeMode);
+  const [localVoiceEngine, setLocalVoiceEngine] = useState<VoiceEnginePref>(getVoiceEnginePref);
   const [localVoiceConfig, setLocalVoiceConfig] = useState(voiceConfig);
   const [localExpConfig, setLocalExpConfig] = useState(experimentalConfig);
   const [localName, setLocalName] = useState(userName);
@@ -238,6 +272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     setSelectedOllamaModel(localOllamaModel);
     setSelectedVertexModel(localVertexModel);
     setTranscribeMode(localTranscribeMode);
+    setVoiceEnginePref(localVoiceEngine);
     setVoiceConfig(localVoiceConfig);
     setExperimentalConfig(localExpConfig);
     setUserName(localName);
@@ -829,6 +864,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   </div>
                 </Field>
               </Section>
+
+              {(() => {
+                const vt = VOICE_ENGINE_TEXT[localLang === 'en' ? 'en' : 'id'];
+                const effective = describeVoiceEngine(resolveVoiceEngine(localVoiceEngine, localAiPref), localAiPref);
+                const options: { val: VoiceEnginePref; label: string; desc: string }[] = [
+                  { val: 'auto', label: vt.auto, desc: vt.autoDesc },
+                  { val: 'browser', label: vt.browser, desc: vt.browserDesc },
+                  { val: 'offline', label: vt.offline, desc: vt.offlineDesc }
+                ];
+                return (
+                  <Section title={`🗣️ ${vt.title}`} subtitle={vt.subtitle}>
+                    <Field label={vt.field}>
+                      <div role="radiogroup" aria-label={vt.field} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {options.map(o => (
+                          <button
+                            key={o.val}
+                            type="button"
+                            role="radio"
+                            aria-checked={localVoiceEngine === o.val}
+                            onClick={() => setLocalVoiceEngine(o.val)}
+                            className={`p-3 min-h-[44px] rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                              localVoiceEngine === o.val ? 'border-trido bg-trido/3' : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="font-bold text-xs text-ink">{o.label}</div>
+                            <div className="text-[10px] text-slate-500 font-medium mt-0.5">{o.desc}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </Field>
+                    <p className="text-[11px] font-semibold text-slate-600">{vt.inUse} {effective.label}</p>
+                    <p className="text-[11px] text-slate-500 font-medium leading-relaxed">{vt.privacy}</p>
+                  </Section>
+                );
+              })()}
 
               <Section
                 title="♿ Aksesibilitas & Mode Guru Inklusif (Pak Damar Suite)"

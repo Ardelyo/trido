@@ -87,15 +87,80 @@ const cleanPhrase = (phrase: string): string => {
   return out;
 };
 
+// ── Fuzzy wake word (offline ASR makes small mistakes: "trydo", "tri do", "trido," ...) ────────────────────
+
+const WAKE_TARGET = 'trido';
+/** Words that may precede the wake word in the fuzzy path ("hey trido", "halo trido", "ok pak trido"). */
+const GREETINGS = new Set([
+  'hey', 'hei', 'hai', 'hi', 'halo', 'hallo', 'hello', 'ok', 'oke', 'okay', 'pak', 'bu', 'bapak', 'ibu', 'eh', 'ya', 'yo'
+]);
+/** Real words within one edit of the wake word that must never wake the assistant. */
+const WAKE_STOPLIST = new Set(['trio', 'trigo']);
+
+const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Levenshtein distance with an early exit once it provably exceeds `max`. */
+export function levenshtein(a: string, b: string, max = Infinity): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+const isWakeToken = (candidate: string): boolean =>
+  candidate.length >= 4 && !WAKE_STOPLIST.has(candidate) && levenshtein(candidate, WAKE_TARGET, 1) <= 1;
+
+/**
+ * Tolerant wake word match for offline ASR output. After up to two greeting words, the next one token, or the
+ * next two tokens glued together ("tri" + "do"), must be within one edit of "trido". Returns the text that
+ * follows the wake word, or null.
+ */
+function fuzzyWakeRest(text: string): string | null {
+  const tokens: { word: string; end: number }[] = [];
+  const re = /[\p{L}\p{N}]+/gu;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null && tokens.length < 5) {
+    tokens.push({ word: fold(m[0]), end: m.index + m[0].length });
+  }
+  let i = 0;
+  while (i < tokens.length && i < 2 && GREETINGS.has(tokens[i].word)) i++;
+  const first = tokens[i];
+  if (!first) return null;
+  let endIdx = -1;
+  if (isWakeToken(first.word)) endIdx = first.end;
+  else if (tokens[i + 1] && first.word.length <= 4 && tokens[i + 1].word.length <= 4 && isWakeToken(first.word + tokens[i + 1].word)) {
+    endIdx = tokens[i + 1].end;
+  }
+  if (endIdx < 0) return null;
+  return text.slice(endIdx).replace(/^[,.!?:;\s-]+/, '').trim();
+}
+
+/** True if the utterance starts with the wake word, tolerating common ASR variants (see fuzzyWakeRest). */
+export function matchesWakeWord(text: string): boolean {
+  const t = text || '';
+  return WAKE_WORD.test(t) || fuzzyWakeRest(t) !== null;
+}
+
 /** Strips the wake word (and greeting fillers before it). Returns null if the utterance has no wake word. */
 export function stripWakeWord(text: string): string | null {
   const m = WAKE_WORD.exec(text);
-  if (!m) return null;
-  return text.slice(m[0].length).trim();
+  if (m) return text.slice(m[0].length).trim();
+  return fuzzyWakeRest(text || '');
 }
 
 export function hasWakeWord(text: string): boolean {
-  return WAKE_WORD.test(text);
+  return matchesWakeWord(text);
 }
 
 function matchCommand(phrase: string): AmbientCommand {

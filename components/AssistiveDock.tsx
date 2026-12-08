@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Mic, Clock, Users, Dices, RotateCcw, Compass, Sparkles,
-  ChevronUp, ChevronDown, Check, Volume2, ShieldCheck, HeartHandshake, Radio
+  ChevronUp, ChevronDown, Check, Volume2, ShieldCheck, HeartHandshake, Radio, BookOpen
 } from 'lucide-react';
 import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { useAmbientListener } from '../hooks/useAmbientListener';
+import { LessonPlanner, OPEN_LESSON_PLANNER_EVENT } from './LessonPlanner';
 
 export const AssistiveDock: React.FC = () => {
   const isAssistiveMode = useStore((s) => s.isAssistiveMode);
@@ -15,9 +16,17 @@ export const AssistiveDock: React.FC = () => {
   const setViewport = useStore((s) => s.setViewport);
   const updateDomElement = useStore((s) => s.updateDomElement);
 
-  const { isAmbientActive, interimCaption, toggleAmbient, stopAmbient } = useAmbientListener();
+  const { isAmbientActive, interimCaption, toggleAmbient, stopAmbient, voiceEngineLabel, voiceEngineIsLocal } = useAmbientListener();
 
   const [isExpanded, setIsExpanded] = useState(true);
+  const [isLessonOpen, setIsLessonOpen] = useState(false);
+
+  // Other parts of the app (menus, shortcuts) can open the lesson planner without a direct reference.
+  useEffect(() => {
+    const open = () => setIsLessonOpen(true);
+    window.addEventListener(OPEN_LESSON_PLANNER_EVENT, open);
+    return () => window.removeEventListener(OPEN_LESSON_PLANNER_EVENT, open);
+  }, []);
 
   // Privacy (L1): leaving assistive mode must switch the hands-free microphone off - the dock UI that
   // controls it disappears, so nothing else could stop it.
@@ -27,7 +36,10 @@ export const AssistiveDock: React.FC = () => {
     }
   }, [isAssistiveMode, isAmbientActive, stopAmbient]);
 
-  if (!isAssistiveMode) return null;
+  // The planner can be opened by event even while the dock itself is hidden.
+  const planner = <LessonPlanner open={isLessonOpen} onClose={() => setIsLessonOpen(false)} />;
+
+  if (!isAssistiveMode) return planner;
 
   const handleLaunchQuickTimer = () => {
     const id = `timer_${Date.now()}`;
@@ -79,6 +91,7 @@ export const AssistiveDock: React.FC = () => {
   };
 
   return (
+    <>
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2 font-sans select-none pointer-events-auto">
       {/* Assistive Mode Indicator Badge */}
       <div className="flex items-center gap-2 px-3 py-1 bg-amber-500 text-slate-950 rounded-full font-black text-[11px] shadow-lg shadow-amber-500/20">
@@ -91,6 +104,20 @@ export const AssistiveDock: React.FC = () => {
         >
           ✕
         </button>
+      </div>
+
+      {/* Honest speech-engine label: "Offline" only when audio never leaves the device */}
+      <div
+        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+          voiceEngineIsLocal
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : 'bg-slate-800/90 text-slate-300 border-slate-600'
+        }`}
+        title={voiceEngineIsLocal
+          ? 'Suara diproses di perangkat ini (VAD lokal + Whisper lokal).'
+          : 'Audio dapat dikirim ke layanan cloud untuk dikenali. Pilih Ollama + mesin Offline di Pengaturan untuk 100% lokal.'}
+      >
+        {voiceEngineLabel}
       </div>
 
       {/* Live Voice Caption Bubble */}
@@ -172,7 +199,19 @@ export const AssistiveDock: React.FC = () => {
           <span className="text-[9px] font-black uppercase">Giliran</span>
         </button>
 
-        {/* 4. Reset Viewport Camera */}
+        {/* 4. Curriculum-aware lesson planner */}
+        <button
+          type="button"
+          onClick={() => setIsLessonOpen(true)}
+          className="w-14 h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-90 text-sun flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer"
+          title="Rencana Pelajaran (Kurikulum Merdeka)"
+          aria-label="Rencana Pelajaran"
+        >
+          <BookOpen size={22} />
+          <span className="text-[9px] font-black uppercase">Rencana</span>
+        </button>
+
+        {/* 5. Reset Viewport Camera */}
         <button
           onClick={handleResetCamera}
           className="w-14 h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-90 text-slate-200 flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer"
@@ -183,5 +222,7 @@ export const AssistiveDock: React.FC = () => {
         </button>
       </div>
     </div>
+    {planner}
+    </>
   );
 };
