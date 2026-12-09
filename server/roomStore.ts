@@ -54,6 +54,11 @@ export class RoomStore {
     this.opts = { persistDebounceMs: 2000, ...opts };
   }
 
+  /** Path of the rooms persistence file (sibling data such as CRDT docs lives next to it). */
+  get filePath(): string {
+    return this.opts.filePath;
+  }
+
   // ── lifecycle ──────────────────────────────────────────────────────────────
 
   createRoom(roomId: string, hostTokenHash: string | null, hostSocketId: string | null, now = Date.now()): ServerRoom {

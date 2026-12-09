@@ -21,6 +21,8 @@ import {
 } from './quizModel';
 import { redactQuizConfigForViewers } from './quizRedact';
 import { sanitizeNickname } from './quizState';
+import { createYjsTransport, isCrdtEnabled, type YjsTransport } from './yjsHandlers';
+import type { YjsLimits } from './yjsTypes';
 
 const logger = createLogger('socket-handlers');
 
@@ -71,11 +73,18 @@ export interface SocketHandlerDeps {
   /** Limits room creation per client address. Created on demand (60 per 10 min) when omitted. */
   roomCreateLimiter?: SlidingWindowLimiter;
   limits?: Partial<SocketHandlerLimits>;
+  /**
+   * Opt-in Yjs (CRDT) board transport. `enabled` defaults to `process.env.TRIDO_CRDT === '1'`; with it off nothing
+   * about the legacy protocol changes (no extra listeners, no `crdt` field on `room-role`).
+   */
+  crdt?: { enabled?: boolean; limits?: Partial<YjsLimits>; /** test hook */ applyUpdate?: (doc: any, update: Uint8Array, origin: unknown) => void };
 }
 
 export interface SocketHandlers {
-  /** Stops timers; call on shutdown / after tests. */
+  /** Stops timers (and, with CRDT on, synchronously flushes persisted docs); call on shutdown / after tests. */
   dispose: () => void;
+  /** Present only when the CRDT transport is enabled: `flushSync()`, `idle()`, `stats()`. */
+  crdt?: YjsTransport;
 }
 
 const isFiniteNumberArray = (v: unknown, maxLen: number): v is number[] =>
@@ -147,6 +156,17 @@ export function registerSocketHandlers(io: RoomServer, deps: SocketHandlerDeps):
       hostRooms: s.data.hostRooms
     });
 
+  const crdt: YjsTransport | undefined = (deps.crdt?.enabled ?? isCrdtEnabled())
+    ? createYjsTransport({
+      store,
+      isHostOf: (s, roomId, room) => isHostOf(s as RoomSocket, roomId, room),
+      forEachMember: (roomId, cb) => forEachMember(roomId, cb),
+      hasSockets: roomHasSockets,
+      limits: deps.crdt?.limits,
+      applyUpdate: deps.crdt?.applyUpdate
+    })
+    : undefined;
+
   const emitToHosts = <E extends keyof ServerToClientEvents>(
     roomId: string, event: E, ...args: Parameters<ServerToClientEvents[E]>
   ) => {
@@ -216,6 +236,7 @@ export function registerSocketHandlers(io: RoomServer, deps: SocketHandlerDeps):
   io.on('connection', (rawSocket) => {
     const socket = rawSocket as RoomSocket;
     logger.info('Client connected', { socketId: socket.id });
+    crdt?.attach(socket);
 
     /** Returns the room only if this socket joined it AND holds host rights; otherwise null (silent reject). */
     const authorizeWrite = (roomId: unknown): ServerRoom | null => {
@@ -268,11 +289,14 @@ export function registerSocketHandlers(io: RoomServer, deps: SocketHandlerDeps):
       if (decision.role === 'host' && issuedToken) store.schedulePersist();
 
       // Role first, so the client knows its rights before the initial state arrives.
-      socket.emit('room-role', {
+      // `crdt: true` (additive) tells the client it may use the y-sync / y-update transport.
+      (socket.emit as (...a: unknown[]) => boolean)('room-role', {
         roomId,
         role: decision.role,
-        ...(issuedToken ? { hostToken: issuedToken } : {})
+        ...(issuedToken ? { hostToken: issuedToken } : {}),
+        ...(crdt ? { crdt: true } : {})
       });
+      crdt?.ensureRoom(roomId);
 
       const isHost = decision.role === 'host';
 
@@ -567,6 +591,8 @@ export function registerSocketHandlers(io: RoomServer, deps: SocketHandlerDeps):
     dispose() {
       clearInterval(sweepTimer);
       coalescer.dispose();
-    }
+      crdt?.dispose();
+    },
+    ...(crdt ? { crdt } : {})
   };
 }
