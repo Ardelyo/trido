@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Button } from './ui/Button';
 import {
   BookOpen, Globe2, ScanEye, PenLine, GraduationCap, ClipboardCheck, HeartHandshake, Image as ImageIcon,
   Timer, Volume2, Undo2, FilePlus2, Check, X, Ban, Loader2, ChevronDown, Network, ExternalLink, Sparkles,
@@ -92,7 +93,7 @@ export const AgentActivity: React.FC<{ run: AgentRun }> = ({ run }) => {
               }`}>
                 {stepIcon(step)}
               </span>
-              <span className="flex-1 min-w-0 truncate">
+              <span className="flex-1 min-w-0 line-clamp-2 break-words">
                 <span className={`${step.kind === 'agent' ? 'font-bold text-ink' : 'font-semibold text-ink/85'}`}>{step.label}</span>
                 {step.detail && <span className="text-ink/60 font-medium"> · {step.detail}</span>}
                 {STATUS_NOTE[step.status] && <span className="text-ink/60 font-medium"> ({STATUS_NOTE[step.status]})</span>}
@@ -107,20 +108,26 @@ export const AgentActivity: React.FC<{ run: AgentRun }> = ({ run }) => {
 };
 
 /** Numbered sources the agents read, under a reply. */
-export const SourceList: React.FC<{ sources: SourceRef[] }> = ({ sources }) => (
+export const SOURCES_SHOWN = 3;
+
+export const SourceList: React.FC<{ sources: SourceRef[] }> = ({ sources }) => {
+  const [all, setAll] = React.useState(false);
+  const shown = all ? sources : sources.slice(0, SOURCES_SHOWN);
+  const hidden = sources.length - shown.length;
+  return (
   <div className="mt-2 w-full max-w-[95%]" aria-label="Sumber">
-    <div className="text-xs font-bold text-ink/60 mb-1 ml-1">Sumber</div>
+    <div className="text-sm font-semibold text-ink/65 mb-1 ml-1">Sumber</div>
     <ol className="flex flex-wrap gap-1.5">
-      {sources.map((s, i) => {
+      {shown.map((s, i) => {
         const inner = (
           <>
-            <span className="w-4 h-4 rounded-full bg-trido text-white text-[9.5px] font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+            <span className="size-5 rounded-full bg-trido text-white text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
             <span className="truncate max-w-[180px] font-semibold text-ink">{s.title}</span>
             <span className="truncate max-w-[120px] text-ink/60">{s.site}</span>
             {s.url && <ExternalLink size={10} className="text-ink/60 shrink-0" />}
           </>
         );
-        const cls = 'inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-white border border-ink/15 text-xs max-w-full';
+        const cls = 'inline-flex items-center gap-1.5 min-h-(--hit) pl-1.5 pr-3 rounded-full bg-white border border-ink/15 text-sm max-w-full';
         return (
           <li key={`${s.title}-${i}`} className="max-w-full">
             {s.url ? (
@@ -133,6 +140,14 @@ export const SourceList: React.FC<{ sources: SourceRef[] }> = ({ sources }) => (
           </li>
         );
       })}
+      {hidden > 0 && (
+        <li>
+          <Button variant="ghost" onClick={(e) => { e.stopPropagation(); setAll(true); }} className="text-trido">
+            +{hidden} sumber lain
+          </Button>
+        </li>
+      )}
     </ol>
   </div>
-);
+  );
+};

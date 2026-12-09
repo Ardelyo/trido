@@ -46,6 +46,7 @@ export const AiResultBar: React.FC<AiResultBarProps> = ({ className = '' }) => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 6, scale: 0.97 }}
           transition={spring.snappy}
+          data-board-cover="bottom"
           className={`pointer-events-auto flex items-center gap-2 max-w-[min(92vw,460px)] pl-3 pr-1.5 py-1.5 rounded-full bg-white/95 backdrop-blur-xl border shadow-lift ${
             hasFailures ? 'border-amber-300/80' : 'border-emerald-200/80'
           } ${className}`}

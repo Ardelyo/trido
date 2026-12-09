@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { Sparkles } from 'lucide-react';
 import { useStore } from '../store';
 import { componentFamily } from '../utils/boardEdit';
 
@@ -49,16 +48,16 @@ export const AiSuggestionChips: React.FC<Props> = ({ language, disabled, onSend,
   const doms = useStore(s => s.domElements);
   const suggestions = useMemo(() => buildSuggestions(doms, language), [doms, language]);
   return (
-    <div className={`flex flex-wrap gap-1.5 ${className}`} aria-label="Saran">
+    <div className={`flex flex-wrap gap-2 ${className}`} aria-label="Saran">
       {suggestions.map(s => (
         <button
           key={s.label}
           type="button"
           disabled={disabled}
           onClick={() => (s.send ? onSend(s.prompt) : onFill(s.prompt))}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-trido/5 text-trido border border-trido/20 text-xs font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
+          className="flex items-center min-h-(--hit) px-4 rounded-full bg-white hover:bg-trido/5 text-trido border border-trido/20 text-sm font-semibold transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
         >
-          <Sparkles size={11} /> {s.label}
+          {s.label}
         </button>
       ))}
     </div>

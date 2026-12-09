@@ -7,7 +7,7 @@ import { Copy, Check, Volume2, VolumeX, Sparkles, User, Terminal, ThumbsUp, Thum
 import { ChatMessage } from '../types';
 import { toast } from '../utils/toast';
 import { submitLogFeedback } from '../services/aiService';
-import { useStore } from '../store';
+import { useStore, GREETING_TEXT } from '../store';
 import { useTranslation } from '../utils/translations';
 import gsap from 'gsap';
 import { AgentActivity, SourceList } from './AgentActivity';
@@ -219,7 +219,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             <User size={12} />
           </div>
         </div>
-        <div className="bg-trido text-white rounded-sheet rounded-tr-sm px-5 py-3.5 max-w-[88%] text-[14.5px] font-medium leading-relaxed shadow-md shadow-trido/10 select-text">
+        <div className="bg-trido/10 text-ink border border-trido/15 rounded-sheet rounded-tr-sm px-5 py-3.5 max-w-[88%] text-base leading-relaxed select-text">
           {fullText}
         </div>
       </div>
@@ -261,19 +261,19 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   setRated('good');
                   try {
                     await submitLogFeedback(message.telemetryId!, 'good');
-                    toast.success('Feedback positif dicatat ke Google Cloud / Sheets!');
+                    toast.success('Terima kasih, masukan Anda dicatat.');
                   } catch (err) {
                     // Revert optimistic state so the user can retry
                     setRated(previous);
                     toast.error('Gagal mengirim feedback. Coba lagi nanti.');
                   }
                 }}
-                className={`p-1 rounded-lg transition-colors ${
+                className={`grid place-items-center size-(--hit) rounded-full transition-colors ${
                   rated === 'good' ? 'bg-emerald-100 text-emerald-700' : 'text-ink/60 hover:text-emerald-600 hover:bg-ink/5'
                 }`}
-                title="Puas / Bagus (Kirim ke Telemetri)"
+                title="Jawaban bagus" aria-label="Jawaban bagus"
               >
-                <ThumbsUp size={12} />
+                <ThumbsUp size={16} />
               </button>
               <button
                 type="button"
@@ -283,19 +283,19 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   setRated('bad');
                   try {
                     await submitLogFeedback(message.telemetryId!, 'bad');
-                    toast.success('Feedback dicatat untuk perbaikan.');
+                    toast.success('Terima kasih, masukan Anda dicatat.');
                   } catch (err) {
                     // Revert optimistic state so the user can retry
                     setRated(previous);
                     toast.error('Gagal mengirim feedback. Coba lagi nanti.');
                   }
                 }}
-                className={`p-1 rounded-lg transition-colors ${
+                className={`grid place-items-center size-(--hit) rounded-full transition-colors ${
                   rated === 'bad' ? 'bg-rose-100 text-rose-700' : 'text-ink/60 hover:text-rose-600 hover:bg-ink/5'
                 }`}
-                title="Kurang / Butuh perbaikan (Kirim ke Telemetri)"
+                title="Jawaban kurang tepat" aria-label="Jawaban kurang tepat"
               >
-                <ThumbsDown size={12} />
+                <ThumbsDown size={16} />
               </button>
             </div>
           )}
@@ -305,10 +305,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               e.stopPropagation();
               handleSpeakToggle();
             }}
-            title={isSpeaking ? "Hentikan Suara" : "Baca Suara (TTS)"}
-            className={`p-1 rounded-lg transition-colors ${isSpeaking ? 'bg-trido/10 text-trido' : 'text-ink/60 hover:text-ink/75 hover:bg-ink/5'}`}
+            title={isSpeaking ? "Hentikan bacaan" : "Bacakan"} aria-label={isSpeaking ? "Hentikan bacaan" : "Bacakan"}
+            className={`grid place-items-center size-(--hit) rounded-full transition-colors ${isSpeaking ? 'bg-trido/10 text-trido' : 'text-ink/60 hover:text-ink/75 hover:bg-ink/5'}`}
           >
-            {isSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            {isSpeaking ? <VolumeX size={16} /> : <Volume2 size={16} />}
           </button>
           <button
             type="button"
@@ -316,32 +316,35 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               e.stopPropagation();
               handleCopy();
             }}
-            title="Salin Markdown"
-            className="p-1 rounded-lg text-ink/60 hover:text-ink/75 hover:bg-ink/5 transition-colors"
+            title="Salin" aria-label="Salin"
+            className="grid place-items-center size-(--hit) rounded-full text-ink/60 hover:text-ink/75 hover:bg-ink/5 transition-colors"
           >
-            {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+            {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
           </button>
 
-          {/* Grab / Pin AI Output to Board */}
+          {/* Pin a server-AI answer to the board. Not on the greeting (nothing to pin) and not on agent
+              replies (the agent already put its work on the board). */}
+          {!message.agentRun && message.text !== GREETING_TEXT && fullText.trim().length > 60 && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               handlePinToBoard();
             }}
-            title="Tempelkan Respons AI ini langsung ke Papan Tulis (Pin to Canvas)"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-all cursor-pointer"
+            title="Tempel jawaban ini ke papan"
+            className="flex items-center gap-1.5 min-h-(--hit) px-3 rounded-full text-sm font-semibold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-colors cursor-pointer"
           >
-            <Pin size={11} className="rotate-45" />
-            <span className="hidden sm:inline">Tempel ke Papan</span>
+            <Pin size={14} className="rotate-45" />
+            <span className="hidden sm:inline">Tempel ke papan</span>
           </button>
+          )}
         </div>
       </div>
 
       <div className="bg-white text-ink border border-slate-200/80 shadow-[0_4px_24px_rgba(0,0,0,0.04)] rounded-sheet rounded-tl-sm p-4 lg:p-5 max-w-[95%] w-full overflow-hidden transition-all select-text">
         {message.agentRun && <AgentActivity run={message.agentRun} />}
         {message.agentRun?.status === 'running' && !fullText ? null : (
-        <div className="chat-markdown prose prose-slate max-w-none text-[14.5px] leading-relaxed">
+        <div className="chat-markdown prose prose-slate max-w-none text-base leading-relaxed">
           <ReactMarkdown
             remarkPlugins={[remarkMath, remarkGfm]}
             rehypePlugins={[rehypeKatex]}

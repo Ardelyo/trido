@@ -1,4 +1,5 @@
 import { AiResultBar } from './components/AiResultBar';
+import { BoardWelcome } from './components/BoardWelcome';
 import { AiSuggestionChips } from './components/AiSuggestionChips';
 import { isElectronEnv, getElectron } from './utils/electron';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
@@ -570,7 +571,18 @@ const App: React.FC = () => {
 
                {/* UI Overlay for Toolbar/Controls (mapped in ChatInterface) */}
                {canvasRef.current && (
+                 <>
                  <ChatInterface canvasRef={canvasRef} />
+                 <BoardWelcome
+                   canvasRef={canvasRef}
+                   onOpenSettings={() => setIsSettingsOpen(true)}
+                   onRun={async (prompt) => {
+                     if (!useStore.getState().isAiDrawerOpen) toggleAiDrawer();
+                     useStore.getState().addMessage({ role: 'user', text: prompt });
+                     await processUserPrompt(prompt, canvasRef);
+                   }}
+                 />
+                 </>
                )}
 
                <AnimatePresence>
@@ -608,6 +620,7 @@ const App: React.FC = () => {
             <AnimatePresence>
               {isAiDrawerOpen && (
                 <motion.aside
+                  data-board-cover="right"
                   initial={{ x: '100%', opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: '100%', opacity: 0 }}
@@ -838,15 +851,23 @@ const App: React.FC = () => {
                           rows={1}
                           disabled={isThinking}
                           placeholder={isThinking 
-                            ? t('tridoIsThinking', 'Trido sedang berpikir...') 
+                            ? 'Trido sedang bekerja. Tekan ■ untuk berhenti.' 
                             : (attachedDocument 
                                 ? (attachedDocument.category === 'pdf' 
                                     ? 'Tanya tentang PDF ini...' 
                                     : 'Tanya tentang dokumen ini...') 
                                 : t('askSomething', 'Tanya sesuatu atau masukkan instruksi lengkap...'))}
-                          className="flex-1 w-full bg-transparent border-none outline-none text-[14.5px] font-semibold text-ink placeholder-ink/60 px-2 py-2 resize-none max-h-40 min-h-[38px] leading-relaxed disabled:opacity-50 disabled:cursor-not-allowed overflow-y-auto"
+                          className="flex-1 w-full bg-transparent border-none outline-none text-base text-ink placeholder-ink/60 px-2 py-2 resize-none max-h-40 min-h-(--hit) leading-relaxed disabled:opacity-50 disabled:cursor-not-allowed overflow-y-auto"
                         />
                          <div className="pb-0.5">
+                           {isThinking ? (
+                             <IconButton
+                               label="Hentikan"
+                               onClick={abortTask}
+                               icon={<Square size={16} className="fill-current" />}
+                               className="bg-ink text-white hover:bg-ink/85 hover:text-white mr-0.5"
+                             />
+                           ) : (
                            <button
                              type="submit"
                              disabled={isThinking || (!chatInputText.trim() && !attachedDocument && !lastUploadedImage)}
@@ -854,6 +875,7 @@ const App: React.FC = () => {
                            >
                              <Send size={18} />
                            </button>
+                           )}
                          </div>
                     </form>
                   </div>
