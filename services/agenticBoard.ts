@@ -7,8 +7,8 @@ import { buildComponentPayload, attendanceAction, scoreAction, findWidget } from
 import { useAgentConfig } from './agentConfig';
 import { askAgentChoice } from './agentConfirm';
 import type { SourceRef } from '../types';
-import { computeFitTransform } from '../utils/canvasView';
-import { getBoardContentBoundingBox } from '../utils/smartExport';
+import { coverInsets, readableFit, type Box } from './boardView';
+import { useDensity } from './density';
 
 /**
  * Trido's board, as the open agentic web runtime sees it.
@@ -72,7 +72,11 @@ function canvas(): any {
   return canvasRef?.current || null;
 }
 
+/** Set when the teacher presses Hentikan: the agents may still be running, but may not change the board. */
+let stoppedByTeacher = false;
+
 function boardReady(): string | null {
+  if (stoppedByTeacher) return 'The teacher pressed Stop. Do not change the board; reply in one short sentence.';
   if (!canvas()) return 'The board is still loading. Ask the teacher to open the board and try again.';
   const s = useStore.getState();
   // During an agent turn isThinking is on for that very turn; only another request blocks.
@@ -86,8 +90,10 @@ function gridPos(position?: string): { x: number; y: number } {
   const fabric = (window as any).fabric;
   if (!c || !fabric) return { x: 960, y: 540 };
   const invVpt = fabric.util.invertTransform(c.viewportTransform);
-  const tl = fabric.util.transformPoint({ x: 0, y: 0 }, invVpt);
-  const br = fabric.util.transformPoint({ x: c.getWidth(), y: c.getHeight() }, invVpt);
+  // Only the part not hidden behind the drawer, the tool rail or the bottom bar.
+  const ins = coverInsets(boardElement());
+  const tl = fabric.util.transformPoint({ x: ins.left, y: ins.top }, invVpt);
+  const br = fabric.util.transformPoint({ x: c.getWidth() - ins.right, y: c.getHeight() - ins.bottom }, invVpt);
   const w = br.x - tl.x;
   const h = br.y - tl.y;
   const pt = { x: tl.x + w / 2, y: tl.y + h / 2 };
@@ -101,6 +107,19 @@ function gridPos(position?: string): { x: number; y: number } {
 
 
 /** Visible part of the board in world coordinates. */
+function boardElement(): HTMLElement | null {
+  const c: any = canvas();
+  return (c?.upperCanvasEl || c?.lowerCanvasEl || null) as HTMLElement | null;
+}
+
+function cardBox(el: { x: number; y: number; width: number; height: number; scaleX?: number; scaleY?: number }): Box {
+  const w = el.width * (el.scaleX || 1); const h = el.height * (el.scaleY || 1);
+  return { left: el.x - w / 2, top: el.y - h / 2, width: w, height: h };
+}
+
+/** Cards on the board when the agent turn began; anything else was made in this turn. */
+let turnStartIds = new Set<string>();
+
 function visibleRect(): { x: number; y: number; w: number; h: number } | null {
   const c = canvas();
   const fabric = (window as any).fabric;
@@ -437,20 +456,33 @@ export const TridoBoard = {
     return { ok: true, reading: true, characters: Math.min(text.length, 1500) };
   },
 
-  /** After an agent turn: if something it placed is off screen, fit the view to the board's content. */
+  /**
+   * After an agent turn that wrote to the board: show the result in the part of the board that is
+   * not covered, never below a readable zoom (80%, 100% in Kelas mode). If everything does not fit
+   * at that zoom, show what this turn made; if that does not fit either, the newest card from its top.
+   */
   fitViewToContent(): boolean {
     const c = canvas();
     if (!c) return false;
-    const els = Object.values(useStore.getState().domElements);
-    if (!els.length || els.every((el) => isVisible(el))) return false;
-    const fit = computeFitTransform(getBoardContentBoundingBox(c, useStore.getState().domElements), c.width, c.height);
+    const els = useStore.getState().domElements;
+    const all = Object.values(els).map(cardBox);
+    if (!all.length) return false;
+    const fresh = Object.entries(els).filter(([id]) => !turnStartIds.has(id)).map(([, el]) => cardBox(el));
+    const fit = readableFit(all, fresh, c.getWidth(), c.getHeight(), coverInsets(boardElement()), useDensity.getState().density === 'kelas');
+    if (!fit) return false;
     c.setViewportTransform(fit.transform);
     useStore.getState().setViewport(fit.zoom, [...fit.transform]);
     return true;
   },
 
+  /** Hentikan: refuse every board write until the next turn starts. */
+  setStopped(value: boolean): void {
+    stoppedByTeacher = !!value;
+  },
+
   /** site-actions.js: start collecting the sources of one turn. */
   beginTurnSources(): void {
+    turnStartIds = new Set(Object.keys(useStore.getState().domElements));
     turnSources = [];
     turnWrites.clear();
     webAllowedThisTurn = false;

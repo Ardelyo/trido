@@ -258,8 +258,22 @@ export async function runAgentTurn(prompt: string, onUpdate: (u: AgentTurnUpdate
   engine.trace.addEventListener('event', onTrace);
   engine.onAnswerDelta = (delta: string) => { text += delta; emit(); };
 
+  // Hentikan: the reference runtime cannot cancel a turn, so Stop ends the turn here at once and the
+  // board refuses every write the agents may still try (see TridoBoard.setStopped).
+  const stop = new AbortController();
+  useStore.getState().setTaskAbortController(stop);
+  board?.setStopped?.(false);
+  const stopped = new Promise<never>((_, reject) => {
+    stop.signal.addEventListener('abort', () => {
+      board?.setStopped?.(true);
+      reject(new DOMException('Dihentikan oleh guru.', 'AbortError'));
+    }, { once: true });
+  });
+  const turn = engine.runTurn(prompt);
+  turn.catch(() => { /* after a Stop, a late failure of the abandoned turn is expected */ });
+
   try {
-    const result = await engine.runTurn(prompt);
+    const result = await Promise.race([turn, stopped]);
     const finalText = String(result?.text || text || '').trim();
     text = finalText;
     for (const s of steps) if (s.status === 'running') s.status = 'done';
@@ -275,5 +289,6 @@ export async function runAgentTurn(prompt: string, onUpdate: (u: AgentTurnUpdate
   } finally {
     engine.trace.removeEventListener('event', onTrace);
     engine.onAnswerDelta = null;
+    if (useStore.getState().currentTaskAbortController === stop) useStore.getState().setTaskAbortController(null);
   }
 }

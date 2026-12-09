@@ -202,3 +202,30 @@ describe('write-once per turn', () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Hentikan (Stop)', () => {
+  it('ends a running agent turn at once and locks the board against late writes', async () => {
+    const setStopped = vi.fn();
+    (window as any).TridoBoard.setStopped = setStopped;
+    let release: (v: string) => void = () => {};
+    setEngineFactoryForTests(async () => fakeEngine(() => new Promise<string>((r) => { release = r; })));
+    const turn = runAgentTurn('buat kuis', () => {});
+    await new Promise((r) => setTimeout(r, 0));
+    expect(setStopped).toHaveBeenLastCalledWith(false);
+    useStore.getState().abortTask();
+    await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
+    expect(setStopped).toHaveBeenLastCalledWith(true);
+    release('late answer'); // the abandoned turn finishing later must not throw
+  });
+
+  it('tells the teacher what happened', async () => {
+    (window as any).TridoBoard.setStopped = vi.fn();
+    setEngineFactoryForTests(async () => fakeEngine(() => new Promise<string>(() => {})));
+    const done = runAgentPrompt('buat kuis');
+    await new Promise((r) => setTimeout(r, 0));
+    useStore.getState().abortTask();
+    expect(await done).toBe(true);
+    const last = useStore.getState().messages.at(-1)!;
+    expect(last.text).toBe('Dihentikan. Papan tidak diubah.');
+  });
+});

@@ -99,6 +99,13 @@ export async function runAgentPrompt(prompt: string): Promise<boolean> {
       });
       return false;
     }
+    if (aborted) {
+      useStore.getState().updateMessage(messageId, {
+        text: wrote ? 'Dihentikan. Yang sudah masuk ke papan tetap ada; tekan Batalkan untuk menariknya.' : 'Dihentikan. Papan tidak diubah.',
+        agentRun: { status: 'error', steps, provider },
+      });
+      return true;
+    }
     useStore.getState().updateMessage(messageId, {
       text: wrote ? `${reason}\n\nSebagian perubahan mungkin sudah ada di papan. Periksa papan, atau ucapkan "batalkan".` : reason,
       agentRun: { status: 'error', steps, provider },

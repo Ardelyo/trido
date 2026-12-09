@@ -213,7 +213,7 @@ interface AppStore extends AgentState {
 // ============================================================================
 const MAX_STORED_MESSAGES = 100;
 const MAX_LIVE_MESSAGES = 300;
-const GREETING_TEXT = 'Halo! Saya Trido AI. Ada yang bisa dibantu?';
+export const GREETING_TEXT = 'Ceritakan pelajaran hari ini, nanti saya siapkan papannya. Misalnya: "Jelaskan gunung api untuk kelas 5, dengan gambar dan sumbernya."';
 
 let msgCounter = 0;
 const newMessageId = (): string => {

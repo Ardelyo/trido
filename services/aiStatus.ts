@@ -116,19 +116,19 @@ export function deriveAiStatus(input: AiStatusInput): AiStatusView {
   if (server.ollamaOnline && !server.ollamaHasModel) {
     return {
       mode: 'unavailable', ready: false, action: 'PULL_MODEL', color: WARN, dot: WARN_DOT, modelLabel: '',
-      text: 'Model lokal belum ada', detail: 'Ollama aktif, tapi model belum diunduh.',
+      text: 'Model lokal belum ada', detail: 'AI lokal aktif, tapi modelnya belum diunduh.',
     };
   }
 
   const why = server.reason === 'invalid_key'
     ? 'Kunci API perlu diperiksa.'
     : server.reason === 'missing_project'
-      ? 'Project Vertex belum diatur.'
+      ? 'AI Trido di server ini belum dihubungkan.'
       : 'Belum ada AI yang terhubung.';
   return {
     mode: 'unavailable', ready: false, action: 'OPEN_SETTINGS', color: WARN, dot: WARN_DOT, modelLabel: '',
     text: 'AI belum siap',
-    detail: `${why} Buka Pengaturan untuk mengisi kunci, atau pakai AI Trido.`,
+    detail: `${why} Isi kunci AI Anda sendiri di Pengaturan.`,
   };
 }
 
