@@ -35,7 +35,7 @@ export const ToastContainer: React.FC = () => {
   }, [remove]);
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] flex flex-col-reverse gap-2 pointer-events-none items-center min-w-0 w-full px-4">
+    <div className="fixed top-24 right-0 z-[200] flex flex-col gap-2 pointer-events-none items-end min-w-0 w-full sm:w-auto px-4">
       <AnimatePresence mode="popLayout">
         {toasts.map(t => {
           const Icon = ICON_MAP[t.type];
