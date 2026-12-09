@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Architecture & capability pass (2026-12-09)
+- **AI**: streaming responses (`/api/ai/generate-stream`, SSE, falls back to `/generate`); bounded self-correction loop that observes the board and fixes layout (max 2 turns); 41-case eval harness (`npm run eval`).
+- **Students**: view-only students can join, answer quizzes live; answer keys are redacted server-side for non-hosts.
+- **Voice**: offline voice path (energy VAD + Whisper) with engine preference in Settings.
+- **Planner**: Kurikulum Merdeka lesson planner (`services/curriculum.ts`).
+- **Sync**: optional zero-knowledge encrypted workspace sync (`TRIDO_SYNC=1`, see `docs/SYNC.md`); opt-in Yjs CRDT board transport (`TRIDO_CRDT=1`, see `docs/CRDT.md`) with a redacted viewer doc.
+- **Board**: widgets live only in the store; fabric placeholders are derived by a reconciler; atomic `{objects, widgets}` undo history; all fabric access goes through `utils/fabricRuntime.ts` (lint-enforced). Moving/resizing a widget is now an undo step. See `docs/ARCHITECTURE.md`.
+- **Accessibility**: WCAG 2.2 AA pass, axe gate on 11 states with an empty allowlist, high-contrast and UI-scale settings.
+- **Refactor**: `store.ts`, `server/aiTools.ts`, `useGeminiBrain`, `useAgentProcessor`, `CanvasManager` split into modules (no file >500 lines among them).
+- **Tests**: 774 unit, 56 Playwright (incl. CRDT project), 41 evals.
+
 ### Security & stability pass (2026-12-08)
 Full audit: [`docs/AUDIT-2026-12-08.md`](./docs/AUDIT-2026-12-08.md) (findings, fixes and caveats by id).
 

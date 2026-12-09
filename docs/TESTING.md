@@ -5,7 +5,7 @@ Trido has two automated test layers. They answer different questions and run in 
 | Layer | Tool | Where | Question it answers | Speed |
 |---|---|---|---|---|
 | **Unit / integration** | [Vitest](https://vitest.dev) + jsdom + Testing Library | `tests/*.test.ts(x)` | "Is this function / hook / server module correct in isolation?" | ~25 s for everything |
-| **End-to-end (E2E)** | [Playwright](https://playwright.dev) (Chromium) + [axe-core](https://github.com/dequelabs/axe-core-npm) | `e2e/*.spec.ts` | "Does the real app, in a real browser, talking to the real server, still behave?" | ~40 s |
+| **End-to-end (E2E)** | [Playwright](https://playwright.dev) (Chromium) + [axe-core](https://github.com/dequelabs/axe-core-npm) | `e2e/*.spec.ts` | "Does the real app, in a real browser, talking to the real server, still behave?" | ~4 min (56 tests; includes `e2e/scene.spec.ts` and the `crdt` project on port 3101) |
 
 Rule of thumb: pure logic (sanitizers, parsers, room auth, error classification, rate limiter) belongs in Vitest. Anything that needs fabric.js, the DOM overlay, Zustand wired to the canvas, or two browsers and a Socket.IO server belongs in Playwright.
 

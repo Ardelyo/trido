@@ -4,7 +4,7 @@
 [![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-1550aa?style=flat-square)](https://github.com/Ardelyo/trido/releases/latest)
 [![Windows Desktop .exe](https://img.shields.io/badge/Windows_Desktop-.exe_Installer-ffcc00?style=flat-square&logo=windows&logoColor=0a1a3a)](https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe)
 [![Unit tests](https://img.shields.io/badge/unit_tests-432%20passing%20(41%20files)-10b981?style=flat-square)](#6-testing--quality-gates)
-[![E2E](https://img.shields.io/badge/e2e-10%20Playwright%20tests-10b981?style=flat-square)](./docs/TESTING.md)
+[![E2E](https://img.shields.io/badge/e2e-56%20Playwright%20tests-10b981?style=flat-square)](./docs/TESTING.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a1a3a?style=flat-square)](./LICENSE)
 
 > *"Technology is abundant. But the people who actually care about inclusion — those are rare."*
@@ -154,7 +154,7 @@ trido/
 ├── electron/                       # Standalone desktop app (main.ts, preload.ts, splash.html, setup.html)
 ├── api/                            # Vercel serverless API functions (/api/ai/*, /api/health)
 ├── tests/                          # 41 Vitest unit & integration test files (432 passing, 2 skipped)
-├── e2e/                            # Playwright E2E + axe accessibility gate (10 tests, see docs/TESTING.md)
+├── e2e/                            # Playwright E2E + axe accessibility gate (56 tests, see docs/TESTING.md)
 ├── playwright.config.ts            # Starts `server.ts` on :3100 and runs Chromium
 └── docs/                           # Comprehensive technical, pedagogical & research documentation
 ```

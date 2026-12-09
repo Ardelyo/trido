@@ -69,6 +69,18 @@ Text version of the two directions:
 | `controller.ts` | `createSceneController`: guarded load queue, commit/undo/redo, `applyScene` (also used by AI undo), `clearAll`. |
 | `registry.ts`, `remote.ts` | canvas -> controller lookup; `applyRemoteCanvas` for viewers (strips placeholders). |
 
+### 3.1 Module map: store, AI client, AI server, canvas shell
+
+Each public import path is a thin facade/composition over cohesive modules (pure refactor, no behaviour change).
+
+| Entry point | Modules behind it |
+|---|---|
+| `store.ts` (`useStore`, `defaultExperimentalConfig`) | `stores/slices/*`: `agentSlice` (cursor, queue, AI transaction, abort), `chatSlice` (messages, attachments), `canvasSlice` (zoom/viewport, creator tools, undo/redo hooks), `widgetsSlice` (`domElements`, `deleteWidget`, `moveWidget`, spawners), `uiSlice` (panel toggles, theme), `settingsSlice` (+ `settingsDefaults`: persisted prefs, voice, experimental), `pagesSlice` (pages, `boardGeneration`), `sessionSlice` (list/save/load/import), `lessonSlice` (lesson plan, mindmap registry). Shared helpers: `persistence` (serialized saves, autosave retry; bound to the store by `bindPersistenceStore`), `messages`, `types` (`AppStore` = intersection of slice interfaces). |
+| `server/aiTools.ts` (same exports as before) | `server/tools/`: `types`, `capabilities`, `canvasDeclarations` / `diagramDeclarations` / `widgetDeclarations` (one `FunctionDeclaration` per tool), `registry` (the `tools` array; **declaration order is contract**), `systemInstruction`, `validate`, `thinking`, `selfCorrect`. |
+| `hooks/useGeminiBrain.ts` (`useGeminiBrain`, `classifyIntent`, `evaluateJevSystemOne`, ...) | `hooks/brain/`: `intent` (reflex gate, spoken numbers, intent + lesson detection), `promptBuilder`, `boardContext`, `validation` + `toolToAction` + `callConverter` (validate, cap, de-duplicate, convert tool calls), `modelTurn` (streaming / batch round trip), `streamMessage`, `selfCorrection`, `turnTransaction`, `text`, `lock`. |
+| `hooks/useAgentProcessor.ts` | `hooks/agent/`: `context` (`AgentContext`, `ActionHandler`), `cursor`, `findTarget`, `connectors`, `transaction` (snapshot, revert, close), `handlers/index.ts` (registry: action type -> handler) with `navigation`, `shapes`, `text`, `widgets`, `layout` families. |
+| `components/CanvasManager.tsx` | `hooks/canvas/`: `useFabricReady`, `useBoardPageLoader`, `useCanvasInit` (composes `fabricSetup`, `navigation`, `sceneBridge`, `placeholderSync`, `smoothInking`, `history`, `snapshot` **in this order**: fabric listeners fire in registration order), `useCanvasTools`, `useSelectionStyleSync`. |
+
 ## 4. AI pipeline
 
 `useGeminiBrain` (prompt -> `/api/ai/generate[-stream]`) enqueues `AgentAction`s; `useAgentProcessor` executes them one by one with cursor animation. One AI turn is one transaction: before the first action it snapshots the scene (`captureScene`, stored as `aiTransaction.snapshot = {canvas:{objects}, dom}`), after the last it offers undo. `revertAiTransaction` calls `controller.applyScene(snapshot)` (objects + widgets atomically, full content restore) and refuses when board/page changed (`boardGeneration`). Widget actions (`RENDER_HTML`, `EDIT_*`, `DRAG_OBJECT`, `RESIZE_OBJECT`, `DELETE_OBJECT`, `REORGANIZE_CANVAS`) go through store actions; the reconciler moves/creates/removes the placeholder.
@@ -91,9 +103,9 @@ Autosave/`saveCurrentSession` snapshot via `window.__snapshotCanvas` (`serialize
 
 ## 8. How to add a new AI tool
 
-1. Server: declare the function in `server/aiTools.ts` (schema + validation) and make sure `api/ai/generate.ts` mirrors it.
-2. Client: map the tool call to an `AgentAction` type in `types.ts` + `useGeminiBrain.ts`.
-3. Execute it in `useAgentProcessor.ts` (`case`). Rules: draw with `getFabric()`; widgets only via store actions; fabric deletes via `removeObjects(canvas, [obj], deleteWidget)`; never write placeholders yourself.
+1. Server: declare the function in the matching `server/tools/*Declarations.ts`, add it to `server/tools/registry.ts` (order matters) and validation in `server/tools/validate.ts`; make sure `api/ai/generate.ts` mirrors it.
+2. Client: map the tool call to an `AgentAction` type in `types.ts` + `hooks/brain/toolToAction.ts`.
+3. Execute it with a handler in `hooks/agent/handlers/*` registered in `handlers/index.ts`. Rules: draw with `getFabric()`; widgets only via store actions; fabric deletes via `removeObjects(canvas, [obj], deleteWidget)`; never write placeholders yourself.
 4. Anything that mutates the scene is covered by the turn's transaction automatically (snapshot/undo). Add an eval/unit test (`tests/aiEvals.test.ts` style) and, for board effects, an e2e.
 
 ## 9. fabric v6 migration plan (PLAN ONLY, nothing below is done)

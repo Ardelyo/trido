@@ -1,4 +1,3 @@
-import { useStore } from '../../store';
 import type { Point, AgentAction } from '../../types';
 import { createLogger } from '../../utils/logger';
 import { sanitizeMermaidCode, cleanMermaidNodeLabel } from '../../utils/mermaidSanitizer';
