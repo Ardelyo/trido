@@ -93,6 +93,35 @@
       "search_web",
       "add_image",
       "read_aloud"
-    ]
+    ],
+    "agentToolsByAgent": {
+      "trido_assistant": [
+        "get_board_state",
+        "search_knowledge",
+        "add_note",
+        "add_diagram",
+        "add_quiz",
+        "add_classroom_tool",
+        "edit_board_item",
+        "update_classroom",
+        "manage_pages",
+        "undo_last_ai_change",
+        "start_new_board",
+        "search_web",
+        "add_image",
+        "read_aloud"
+      ],
+      "lesson_designer": [
+        "search_knowledge",
+        "search_web"
+      ],
+      "assessment_designer": [
+        "search_knowledge",
+        "search_web"
+      ],
+      "inclusion_coach": [
+        "search_knowledge"
+      ]
+    }
   }
 }

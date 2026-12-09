@@ -14,6 +14,8 @@ let noticeShown = false;
 export function agentFallbackNotice(hasAttachment: boolean): string | null {
   const cfg = useAgentConfig.getState();
   if (!cfg.enabled || noticeShown) return null;
+  // Offline mode (Ollama) is a deliberate choice: the server AI answering is expected, not a problem.
+  if (useStore.getState().aiPreference === 'ollama') return null;
   if (hasAttachment && resolveAgentSetup()) {
     noticeShown = true;
     return 'Ada gambar atau dokumen terlampir, jadi permintaan ini dijawab AI server Trido, bukan tim Agen Kelas. Hapus lampirannya untuk memakai Agen Kelas (dengan sumber Wikipedia dan gambar).';
@@ -86,6 +88,15 @@ export async function runAgentPrompt(prompt: string): Promise<boolean> {
     const steps = (current?.agentRun?.steps || []).map((s) => (s.status === 'running' ? { ...s, status: 'error' as const } : s));
     const wrote = steps.some((s) => s.kind === 'tool' && s.status === 'done' && !/^(Membaca|Mencari)/.test(s.label));
     const reason = explainAgentError(err);
+    const aborted = (err as any)?.name === 'AbortError' || /abort/i.test(String((err as any)?.message || ''));
+    if (!wrote && !aborted) {
+      // Nothing was written, so it is safe to try again somewhere else: let the server AI answer.
+      useStore.getState().updateMessage(messageId, {
+        text: `${reason} Permintaan ini dijawab oleh AI server Trido.`,
+        agentRun: { status: 'error', steps, provider },
+      });
+      return false;
+    }
     useStore.getState().updateMessage(messageId, {
       text: wrote ? `${reason}\n\nSebagian perubahan mungkin sudah ada di papan. Periksa papan, atau ucapkan "batalkan".` : reason,
       agentRun: { status: 'error', steps, provider },

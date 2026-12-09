@@ -24,7 +24,7 @@ import { DrawingToolbar } from './DrawingToolbar';
 import { sounds } from '../utils/sounds';
 import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
-import { useAiStatus } from '../hooks/useAiStatus';
+import { useAiStatusView } from '../services/aiStatus';
 import { spring } from '../design/motion';
 
 interface ChatInterfaceProps {
@@ -93,15 +93,9 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     aiPreference
   } = useStore();
 
-  const liveAiStatus = useAiStatus();
   const progress = useActionProgress();
   const currentActionLabel = useStore(s => s.currentAction);
-  const isOfflineMode = aiPreference === 'ollama' || liveAiStatus.mode === 'ollama';
-  const activeModelDisplay = isOfflineMode
-    ? (selectedOllamaModel || (liveAiStatus.mode === 'ollama' ? liveAiStatus.model : 'trido-model:latest') || 'trido-model:latest')
-    : (aiPreference === 'vertex' || liveAiStatus.mode === 'vertex')
-    ? (selectedVertexModel || 'Vertex AI')
-    : (selectedGeminiModel || 'Gemini Cloud');
+  const aiView = useAiStatusView((st) => st.status);
 
   const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -933,38 +927,32 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                     <div className="flex flex-col min-w-0">
                        <span className="text-[13.5px] font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] sm:max-w-none">
                          {progress.active && !isThinking ? `${t('applyingChanges', 'Menerapkan perubahan')}${progress.total > 1 ? ` ${progress.done + 1}/${progress.total}` : ''}` :
-                          isThinking ? `${t('processingWithModel', 'Memproses dengan AI...')} (${activeModelDisplay})` :
+                          isThinking ? `${t('processingWithModel', 'Memproses dengan AI...')}${aiView.modelLabel ? ` (${aiView.modelLabel})` : ''}` :
                           isTranscribing ? t('transcribingVoice', 'Menerjemahkan...') :
                           isListening ? (speechSupported ? t('listening', 'Mendengarkan...') : t('recordingVoice', 'Merekam...')) :
                           voiceNotice ? '⚠️ Perhatian' :
-                          t('allSystemsReady', 'Semua Sistem Siap')}
+                          aiView.text}
                        </span>
                        <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] sm:max-w-none">
                          {progress.active && !isThinking ? (
                             <span className="text-trido font-semibold">{currentActionLabel || 'Menyusun papan…'}</span>
                          ) : isListening || isThinking ? (
                             <span className="flex gap-1.5 items-center">
-                              <span className={isOfflineMode ? "text-emerald-600 font-bold" : "text-trido font-bold"}>
-                                {activeModelDisplay} • {isOfflineMode ? 'Mode Offline (Ollama)' : 'Cloud Realtime'}
-                              </span>
+                              <span className="text-trido font-bold">{aiView.text}</span>
                               <div className="flex gap-1">
-                                <div className={`w-1.5 h-1.5 ${isOfflineMode ? 'bg-emerald-500' : 'bg-trido/50'} rounded-full animate-bounce`} />
-                                <div className={`w-1.5 h-1.5 ${isOfflineMode ? 'bg-emerald-500' : 'bg-trido/50'} rounded-full animate-bounce`} style={{animationDelay: '0.1s'}} />
-                                <div className={`w-1.5 h-1.5 ${isOfflineMode ? 'bg-emerald-500' : 'bg-trido/50'} rounded-full animate-bounce`} style={{animationDelay: '0.2s'}} />
+                                <div className={`w-1.5 h-1.5 bg-trido/50 rounded-full animate-bounce`} />
+                                <div className={`w-1.5 h-1.5 bg-trido/50 rounded-full animate-bounce`} style={{animationDelay: '0.1s'}} />
+                                <div className={`w-1.5 h-1.5 bg-trido/50 rounded-full animate-bounce`} style={{animationDelay: '0.2s'}} />
                               </div>
                             </span>
                          ) : voiceNotice ? (
                             <span className="text-amber-500">{voiceNotice.slice(0, 40)}{voiceNotice.length > 40 ? '…' : ''}</span>
-                         ) : speechSupported ? (
-                            <span className="flex items-center gap-1.5 font-medium">
-                              <span className={`w-2 h-2 rounded-full ${isOfflineMode ? 'bg-emerald-500' : 'bg-trido/50'}`} />
-                              <span>{activeModelDisplay}</span>
-                              <span className="text-slate-400 hidden sm:inline">•</span>
-                              <span className={`hidden sm:inline ${isOfflineMode ? 'text-emerald-600 font-semibold' : 'text-slate-500'}`}>
-                                {isOfflineMode ? '100% Offline' : t('standbyMode', 'Mode Siaga')}
-                              </span>
+                         ) : (
+                            <span className={`flex items-center gap-1.5 font-medium ${aiView.ready ? 'text-slate-500' : 'text-amber-700'}`}>
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${aiView.dot}`} />
+                              <span className="truncate">{aiView.detail}</span>
                             </span>
-                         ) : t('limitedVoiceDesc', 'Gunakan teks')}
+                         )}
                        </span>
                     </div>
                  </div>

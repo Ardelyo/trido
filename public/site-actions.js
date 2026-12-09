@@ -9,8 +9,9 @@
 import { searchKnowledge, TOPICS } from "./knowledge/search.js";
 import { searchWeb } from "./knowledge/web.js";
 
-const GRID = ["TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "CENTER_LEFT", "CENTER", "CENTER_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT"];
-const POSITION = { type: "string", enum: GRID };
+// Where a card should go, in the words a teacher uses. The board maps them to its 3x3 grid.
+const WHERE = { left: "CENTER_LEFT", right: "CENTER_RIGHT", top: "TOP_CENTER", bottom: "BOTTOM_CENTER", center: "CENTER" };
+const POSITION = { type: "string", enum: Object.keys(WHERE) };
 const TEXT = (max, description) => ({ type: "string", minLength: 1, maxLength: max, description });
 
 /**
@@ -25,25 +26,64 @@ function board(method, args) {
   if (!api) {
     return { ok: false, reason: "The board is not open in this tab. Ask the teacher to open the board (Papan Tulis) first." };
   }
-  return api[method](args || {});
+  const input = args || {};
+  if (typeof input.position === "string" && WHERE[input.position]) input.position = WHERE[input.position];
+  return api[method](input);
+}
+
+/**
+ * Drop schema keys that cost model-call characters but add little: string maxLength and the
+ * nested additionalProperties:false. The board clamps long text itself. The top-level
+ * additionalProperties stays, so a misspelled argument is still refused.
+ *
+ * :param node: A JSON Schema fragment.
+ * :param top: True for the schema's root.
+ * :return: The slimmed copy.
+ */
+function slim(node, top = true) {
+  if (Array.isArray(node)) return node.map((x) => slim(x, false));
+  if (!node || typeof node !== "object") return node;
+  const out = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "maxLength") continue;
+    if (key === "additionalProperties" && !top) continue;
+    out[key] = key === "properties" || key === "items" || key === "inputSchema" ? slimChildren(value) : slim(value, false);
+  }
+  return out;
+}
+
+function slimChildren(value) {
+  if (Array.isArray(value)) return value.map((x) => slim(x, false));
+  if (value && typeof value === "object" && !("type" in value) && !("enum" in value)) {
+    // a "properties" map: every value is a schema
+    const o = {};
+    for (const [k, v] of Object.entries(value)) o[k] = slim(v, false);
+    return o;
+  }
+  return slim(value, false);
+}
+
+/** Register an action with its input schema slimmed. */
+function slimAction(action) {
+  return { ...action, inputSchema: slim(action.inputSchema, true) };
 }
 
 class SiteActions {
   static registerActions(actions) {
-    actions.register(SiteActions.getBoardState());
-    actions.register(SiteActions.searchKnowledgeAction());
-    actions.register(SiteActions.searchWebAction());
-    actions.register(SiteActions.addNote());
-    actions.register(SiteActions.addImage());
-    actions.register(SiteActions.addDiagram());
-    actions.register(SiteActions.addQuiz());
-    actions.register(SiteActions.addClassroomTool());
-    actions.register(SiteActions.editBoardItem());
-    actions.register(SiteActions.updateClassroom());
-    actions.register(SiteActions.managePages());
-    actions.register(SiteActions.readAloud());
-    actions.register(SiteActions.undoLastAiChange());
-    actions.register(SiteActions.startNewBoard());
+    actions.register(slimAction(SiteActions.getBoardState()));
+    actions.register(slimAction(SiteActions.searchKnowledgeAction()));
+    actions.register(slimAction(SiteActions.searchWebAction()));
+    actions.register(slimAction(SiteActions.addNote()));
+    actions.register(slimAction(SiteActions.addImage()));
+    actions.register(slimAction(SiteActions.addDiagram()));
+    actions.register(slimAction(SiteActions.addQuiz()));
+    actions.register(slimAction(SiteActions.addClassroomTool()));
+    actions.register(slimAction(SiteActions.editBoardItem()));
+    actions.register(slimAction(SiteActions.updateClassroom()));
+    actions.register(slimAction(SiteActions.managePages()));
+    actions.register(slimAction(SiteActions.readAloud()));
+    actions.register(slimAction(SiteActions.undoLastAiChange()));
+    actions.register(slimAction(SiteActions.startNewBoard()));
   }
 
   static getBoardState() {
@@ -171,7 +211,7 @@ class SiteActions {
               type: "object", additionalProperties: false, required: ["question", "options", "correctIndex"],
               properties: {
                 question: TEXT(500, "Question."),
-                options: { type: "array", minItems: 2, maxItems: 6, items: { type: "string", maxLength: 200 } },
+                options: { type: "array", minItems: 3, maxItems: 6, items: { type: "string" } },
                 correctIndex: { type: "integer", minimum: 0, maximum: 5 },
               },
             },

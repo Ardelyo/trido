@@ -233,11 +233,18 @@ export async function buildToolTable(ctx, spec, chain, parentSpan) {
   }
   // Publisher opt-in: expose selected website actions as model tools. websiteToolRefusal
   // says which ones this network may call.
+  // Trido change: the manifest may narrow website tools per agent (actions.agentToolsByAgent),
+  // so a specialist is given only the actions it needs. This keeps its model calls small and
+  // makes "only the front agent writes to the page" a rule of the code, not of the prompt.
+  const perAgent = ctx.manifest?.actions?.agentToolsByAgent;
+  const agentAllowed = perAgent && spec?.name && Array.isArray(perAgent[spec.name]) ? perAgent[spec.name] : null;
   for (const action of ctx.actions?.catalog({ base: ctx.baseOrigin, network: network.name }) || []) {
     if (websiteToolRefusal(ctx, action)) continue;
+    if (agentAllowed && !agentAllowed.includes(action.name)) continue;
     const name = `website_${action.name}`;
     if (toolByName.has(name)) throw new Error(`Duplicate website tool: ${name}`);
-    toolByName.set(name, { kind: "website", ref: action.ref, parallelSafe: false });
+    // Trido change: reads cannot change the page, so several may run at once.
+    toolByName.set(name, { kind: "website", ref: action.ref, parallelSafe: action.effect === "read" });
     toolSchemas.push(schemaFor(name, { description: action.description, parameters: action.inputSchema }));
   }
   if (network.config?.cruse) {

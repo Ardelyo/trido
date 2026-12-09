@@ -124,12 +124,29 @@ export class LlmClient {
       if (hostOf(this.baseUrl) === "api.anthropic.com") {
         headers["anthropic-dangerous-direct-browser-access"] = "true";
       }
-      const resp = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal,
-      });
+      // Trido change: a model call only reads, so a brief provider hiccup (429 with a short
+      // Retry-After, or 502/503/504) is retried up to twice before the visitor sees an error.
+      // A long Retry-After (a daily limit) is not retried.
+      let resp;
+      for (let attempt = 0; ; attempt++) {
+        resp = await fetch(`${this.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal,
+        });
+        const retryAfter = Number(resp.headers.get("Retry-After"));
+        const transient = [502, 503, 504].includes(resp.status)
+          || (resp.status === 429 && (!Number.isFinite(retryAfter) || retryAfter <= 10));
+        if (resp.ok || !transient || attempt >= 2) break;
+        await resp.body?.cancel?.().catch?.(() => {});
+        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 700 * (attempt + 1);
+        this.trace?.update(span, { retry: attempt + 1, retryReason: resp.status });
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, wait);
+          signal?.addEventListener?.("abort", () => { clearTimeout(timer); reject(signal.reason ?? new DOMException("Aborted", "AbortError")); }, { once: true });
+        });
+      }
       if (!resp.ok) {
         const txt = await resp.text().catch(() => "");
         // A publisher-funded router's plain-text refusal (its free allowance is used
