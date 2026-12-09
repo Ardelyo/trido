@@ -71,9 +71,50 @@ export interface ResolvedAgentSetup {
   router: string;
   model: string;
   providerName: string;
+  /** True when Trido's own AI answers (no key of the teacher's): the site pays, the teacher's key is not used. */
+  isDefault: boolean;
 }
 
-/** The key, router and model the runtime should use, or null when the agents cannot run. */
+/** Name shown for Trido's own AI. */
+export const DEFAULT_AI_NAME = 'AI Trido';
+
+/** Path of Trido's default AI gateway (OpenAI-compatible), on the site's own origin. */
+export const DEFAULT_AI_PATH = '/api/agent/v1';
+
+interface GatewayState {
+  /** null until the first probe answers. */
+  available: boolean | null;
+  setAvailable: (v: boolean) => void;
+}
+
+/** Whether Trido's default AI is available on this server (probed once, see probeDefaultAi). */
+export const useDefaultAi = create<GatewayState>((set) => ({ available: null, setAvailable: (v) => set({ available: v }) }));
+
+let probing: Promise<void> | null = null;
+
+/** Ask the server whether the default AI is available. Safe to call repeatedly. */
+export function probeDefaultAi(force = false): Promise<void> {
+  if (probing && !force && useDefaultAi.getState().available === true) return probing;
+  if (probing && !force && useDefaultAi.getState().available === null) return probing;
+  probing = (async () => {
+    try {
+      const res = await fetch(`${DEFAULT_AI_PATH}/status`, { cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      useDefaultAi.getState().setAvailable(!!data?.available);
+    } catch {
+      useDefaultAi.getState().setAvailable(false);
+    }
+  })();
+  return probing;
+}
+
+/** The Trido site whose manifest declares the default AI (must match public/agent-manifest.json). */
+const MANIFEST_SITE = 'trido.vercel.app';
+
+/**
+ * The key, router and model the runtime should use, or null when the agents cannot run.
+ * The teacher's own key wins; otherwise Trido's default AI is used when the server offers it.
+ */
 export function resolveAgentSetup(config: AgentConfig = useAgentConfig.getState()): ResolvedAgentSetup | null {
   if (!config.enabled) return null;
   const preset = AGENT_PROVIDERS.find((p) => p.id === config.provider) || AGENT_PROVIDERS[0];
@@ -82,12 +123,37 @@ export function resolveAgentSetup(config: AgentConfig = useAgentConfig.getState(
   if (!key && config.provider === 'gemini') key = (useStore.getState().geminiApiKey || '').trim();
   const router = (config.router || preset.router).trim().replace(/\/$/, '');
   const model = (config.model || preset.model).trim();
-  if (!key || !router || !model) return null;
-  return { key, router, model, providerName: preset.name };
+  if (key && router && model) return { key, router, model, providerName: preset.name, isDefault: false };
+
+  if (useDefaultAi.getState().available === true && typeof window !== 'undefined') {
+    // On the published site the runtime recognises the manifest's funded router and sends no key.
+    // Elsewhere (local, previews) the same-origin gateway ignores this placeholder.
+    const onPublishedSite = window.location.host === MANIFEST_SITE;
+    return {
+      key: onPublishedSite ? '' : 'trido-default-ai',
+      router: `${window.location.origin}${DEFAULT_AI_PATH}`,
+      model: '',
+      providerName: DEFAULT_AI_NAME,
+      isDefault: true,
+    };
+  }
+  return null;
 }
 
 /** Check a key against the provider's model list (no model call, no cost). */
 export async function testAgentConnection(setup: ResolvedAgentSetup): Promise<{ ok: boolean; message: string }> {
+  if (setup.isDefault) {
+    try {
+      const res = await fetch(`${DEFAULT_AI_PATH}/status`, { cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      useDefaultAi.getState().setAvailable(!!data?.available);
+      return data?.available
+        ? { ok: true, message: 'AI Trido siap dipakai tanpa kunci. Ada batas pemakaian harian.' }
+        : { ok: false, message: 'AI Trido belum tersedia di server ini. Isi kunci AI sendiri.' };
+    } catch {
+      return { ok: false, message: 'Server Trido tidak bisa dihubungi.' };
+    }
+  }
   if (/anthropic\.com/.test(setup.router)) return { ok: true, message: 'Penyedia ini tidak bisa diuji dari sini. Coba langsung di Asisten.' };
   try {
     const res = await fetch(`${setup.router}/models`, { headers: { Authorization: `Bearer ${setup.key}` } });

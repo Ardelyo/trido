@@ -20,7 +20,7 @@ export function agentFallbackNotice(hasAttachment: boolean): string | null {
   }
   if (!resolveAgentSetup()) {
     noticeShown = true;
-    return 'Agen Kelas belum aktif karena belum ada kunci AI, jadi permintaan ini dijawab AI server Trido (tanpa tim agen, sumber Wikipedia, dan gambar). Isi kunci di **Pengaturan → Kecerdasan AI → Agen Kelas** untuk mengaktifkannya.';
+    return 'Agen Kelas belum aktif: AI bawaan Trido tidak tersedia di server ini dan belum ada kunci AI, jadi permintaan ini dijawab AI server Trido (tanpa tim agen, sumber Wikipedia, dan gambar). Isi kunci di **Pengaturan → Kecerdasan AI → Agen Kelas** untuk mengaktifkannya.';
   }
   return null;
 }
