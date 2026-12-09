@@ -8,7 +8,7 @@ import type { AmbientCommand } from '../hooks/ambientCommands';
 export type Interpretation = AmbientCommand | { kind: 'content' } | { kind: 'ignore' };
 
 const SIMPLE = ['close_screen', 'other', 'remove_marks', 'arrange', 'attendance', 'spin_wheel', 'calculator',
-  'quiz', 'reset_viewport', 'add_page', 'undo', 'redo', 'stop', 'content', 'ignore'];
+  'quiz', 'reset_viewport', 'add_page', 'content', 'ignore'];
 
 const oneOf = <T extends string>(value: unknown, list: readonly T[]): T | null =>
   list.includes(value as T) ? (value as T) : null;
@@ -22,6 +22,7 @@ export function parseInterpretation(text: string): Interpretation | null {
   const kind = String(raw?.kind ?? '');
 
   if (SIMPLE.includes(kind)) return { kind } as Interpretation;
+  if (kind === 'stop') return { kind, mic: raw.mic === true };
   if (kind === 'mark') {
     const style = oneOf(raw.style, ['underline', 'circle', 'highlight'] as const);
     return style && { kind, style, target: target(raw.target) };
@@ -64,7 +65,7 @@ Commands:
 {"kind":"open_screen","screen":"settings|export|guide|share|history"} {"kind":"close_screen"}
 {"kind":"assistant","open":true} {"kind":"density","on":true} (bigger text for the classroom)
 {"kind":"timer","seconds":300} {"kind":"attendance"} {"kind":"spin_wheel"} {"kind":"calculator"} {"kind":"quiz"}
-{"kind":"undo"} {"kind":"stop"} (stop listening)
+{"kind":"stop","mic":false} (stop the assistant; mic true to stop listening)
 {"kind":"content"} when the teacher wants material made, explained, changed or searched.
 {"kind":"ignore"} when it is classroom talk not meant as a request.`;
 

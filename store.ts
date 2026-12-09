@@ -164,6 +164,8 @@ interface AppStore extends AgentState {
   addLog: (log: string) => void;
   clearQueue: () => void;
   abortTask: () => void;
+  /** Cards changed outside the drawing canvas (marks, moves): arm autosave. */
+  touchBoard: () => void;
   currentTaskAbortController: AbortController | null;
   setTaskAbortController: (controller: AbortController | null) => void;
   setViewport: (zoom: number, transform: number[]) => void;
@@ -1162,6 +1164,8 @@ export const useStore = create<AppStore>((set, get) => ({
   },
 
   setViewport: (zoom, transform) => set({ zoom, viewportTransform: transform }),
+
+  touchBoard: () => { if (get().currentSessionId) scheduleAutoSave(); },
 
   updateDomElement: (id, newState) => set((state) => {
     const existing = state.domElements[id] || {};

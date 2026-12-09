@@ -1,6 +1,7 @@
 import React from 'react';
 import { Ear } from 'lucide-react';
-import { useVoice } from '../services/voice';
+import { announce, useVoice } from '../services/voice';
+import { useStore } from '../store';
 import { Button } from './ui/Button';
 
 /** Switches "Hey Trido" on and off. Visible to everyone, not only in Mode Asistif. */
@@ -12,7 +13,8 @@ export const ListenButton: React.FC = () => {
       variant={active ? 'primary' : 'secondary'}
       pressed={active}
       icon={<Ear size={18} />}
-      onClick={toggle}
+      // One microphone at a time: dictation first, then "Hey Trido".
+      onClick={() => (!active && useStore.getState().isVoiceListening ? announce('Selesaikan dikte dulu, lalu tekan Hey Trido lagi.') : toggle())}
       aria-label="Hey Trido: perintah suara"
       title='Dengarkan perintah suara. Mulai dengan "Trido".'
       className="shrink-0"

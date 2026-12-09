@@ -39,6 +39,18 @@ describe('Screen', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('only leaves the field on the first Esc, so typed values are not lost', () => {
+    const close = vi.fn();
+    render(<Screen title="Pengaturan" onClose={close}><input aria-label="Kunci" /></Screen>);
+    const field = screen.getByLabelText('Kunci');
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(close).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('marks the open tab and reports a tab change', () => {
     const onTab = vi.fn();
     render(

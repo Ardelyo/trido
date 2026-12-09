@@ -16,10 +16,12 @@ interface VoiceState {
   heard: string;
   /** What Trido did or needs; cleared after a few seconds. */
   say: string;
+  /** A request is about to go to the Asisten and can still be cancelled. */
+  pending: boolean;
   toggle: () => void;
 }
 
-export const useVoice = create<VoiceState>(() => ({ active: false, heard: '', say: '', toggle: () => {} }));
+export const useVoice = create<VoiceState>(() => ({ active: false, heard: '', say: '', pending: false, toggle: () => {} }));
 
 const SAY_MS = 7000;
 let sayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -35,14 +37,24 @@ export function announce(text: string): void {
 const SEND_DELAY_MS = 2000;
 let sending: ReturnType<typeof setTimeout> | null = null;
 
+const BUSY = 'Asisten masih bekerja. Ucapkan "Trido, berhenti" untuk menghentikannya.';
+
+function assistantBusy(): boolean {
+  const s = useStore.getState();
+  return s.isThinking || s.isActing || !!s.agentTurnId;
+}
+
 export function sendToAssistant(prompt: string, chatText: string): void {
   const store = useStore.getState();
+  if (assistantBusy()) { announce(BUSY); return; }
   store.setChatInputText(chatText);
   if (!store.isAiDrawerOpen) store.toggleAiDrawer();
   if (sending) clearTimeout(sending);
   announce('Mengirim ke Asisten… ucapkan "batal" untuk membatalkan.');
+  useVoice.setState({ pending: true });
   sending = setTimeout(() => {
     sending = null;
+    useVoice.setState({ pending: false });
     window.dispatchEvent(new CustomEvent('execute-voice-prompt', { detail: { prompt } }));
   }, SEND_DELAY_MS);
 }
@@ -51,6 +63,7 @@ export function cancelSend(): boolean {
   if (!sending) return false;
   clearTimeout(sending);
   sending = null;
+  useVoice.setState({ pending: false });
   useStore.getState().setChatInputText('');
   announce('Dibatalkan.');
   return true;
@@ -69,15 +82,55 @@ export function nextLessonStep(dir: 'next' | 'prev' = 'next'): Result {
   return result;
 }
 
-/** Answers that need no wake word because Trido is waiting for them. */
+/**
+ * Answers Trido is waiting for. "batal" needs no wake word (it only stops things); saying yes to
+ * a follow-up does, because a whole class answers "iya".
+ */
 export function answerWaiting(text: string): boolean {
   const words = text.trim().toLowerCase().replace(/[.!?]+$/, '');
   if (/^(?:batal|batalkan|cancel)$/.test(words)) return cancelSend();
-  if (offerUntil > Date.now() && /^(?:ya|iya|yes|boleh)$/.test(words)) {
+  if (offerUntil > Date.now() && /^(?:(?:hey|hai|ok)[,\s]+)?trido[,\s]+(?:ya|iya|yes|boleh)$/.test(words)) {
     nextLessonStep('next');
     return true;
   }
   return false;
+}
+
+// ── Undo ────────────────────────────────────────────────────────────────────
+
+/** Everything a teacher can change on the board, without the hidden placeholders under cards. */
+function boardPrint(): string {
+  const cards = Object.values(useStore.getState().domElements)
+    .map((c) => [c.id, Math.round(c.x), Math.round(c.y), c.config, c.marks ?? []]);
+  const ink = (boardCanvas()?.getObjects() ?? [])
+    .filter((o: any) => !o.isDomPlaceholder)
+    .map((o: any) => [o.type, Math.round(o.left), Math.round(o.top), o.width, o.height, o.angle, o.text]);
+  return JSON.stringify([cards, ink]);
+}
+
+/** The board as Trido's last change left it. */
+let afterTrido: { id: string; print: string } | null = null;
+useStore.subscribe((state, prev) => {
+  const tx = state.aiTransaction;
+  if (tx && tx !== prev.aiTransaction) afterTrido = { id: tx.id, print: boardPrint() };
+});
+
+/**
+ * "Batalkan": a request not yet sent, then Trido's change if nothing happened since, otherwise
+ * only the last step. Restoring Trido's snapshot later would wipe the teacher's newer work.
+ */
+export function undoLast(): void {
+  if (cancelSend()) return;
+  if (assistantBusy()) { announce(BUSY); return; }
+  const store = useStore.getState();
+  const tx = store.aiTransaction;
+  if (tx && afterTrido?.id === tx.id && afterTrido.print === boardPrint()) {
+    store.revertAiTransaction();
+    announce('Perubahan Trido dibatalkan.');
+    return;
+  }
+  store.undoCanvas();
+  announce('Langkah terakhir dibatalkan.');
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────
@@ -97,6 +150,11 @@ const report = (result: Result) => {
 /** Runs a board or app command. Returns the action name, or null if it is not one of these. */
 export function runAppCommand(command: AmbientCommand): string | null {
   const store = useStore.getState();
+  // While the assistant is changing the board, a second hand would spoil its undo.
+  if (['mark', 'other', 'remove_marks', 'move', 'arrange'].includes(command.kind) && assistantBusy()) {
+    announce(BUSY);
+    return command.kind.toUpperCase();
+  }
   switch (command.kind) {
     case 'open_screen':
       useScreens.getState().openScreen(command.screen);
@@ -123,10 +181,18 @@ export function runAppCommand(command: AmbientCommand): string | null {
     case 'zoom':
       zoom(command.dir === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
       break;
-    case 'stop':
+    case 'stop': {
+      const cancelled = cancelSend();
+      if (!command.mic && cancelled) break;
+      if (!command.mic && assistantBusy()) {
+        store.abortTask();
+        announce('Asisten dihentikan.');
+        break;
+      }
       store.setHandsFreeListening(false);
       announce('Berhenti mendengarkan.');
       break;
+    }
     case 'abort':
       if (!cancelSend()) announce('Tidak ada yang perlu dibatalkan.');
       break;

@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { useAmbientListener } from '../hooks/useAmbientListener';
 import { upcomingStep } from '../services/boardCommands';
 import { useScreens } from '../services/screens';
-import { announce, nextLessonStep, useVoice } from '../services/voice';
+import { announce, cancelSend, nextLessonStep, useVoice } from '../services/voice';
 import { Button } from './ui/Button';
 
 const hasSpeechRecognition = () =>
@@ -18,6 +18,7 @@ const hasSpeechRecognition = () =>
 export const VoiceHost: React.FC = () => {
   const { isAmbientActive, interimCaption, toggleAmbient } = useAmbientListener();
   const say = useVoice((s) => s.say);
+  const pending = useVoice((s) => s.pending);
   const screen = useScreens((s) => s.screen);
   // Re-read the lesson hint whenever the cards or the page change.
   useStore((s) => s.domElements);
@@ -43,7 +44,8 @@ export const VoiceHost: React.FC = () => {
           <div className="pointer-events-auto flex items-center gap-3 max-w-[min(92vw,36rem)] pl-4 pr-1.5 py-1.5 bg-ink text-white rounded-full shadow-float">
             {isAmbientActive && <Ear size={18} className="shrink-0 text-sun" />}
             <span className={`text-sm font-semibold line-clamp-2 py-2 ${interimCaption ? 'italic' : ''}`}>{text}</span>
-            {isAmbientActive && <Button variant="secondary" onClick={toggleAmbient}>Berhenti</Button>}
+            {pending && <Button variant="primary" onClick={cancelSend}>Batal</Button>}
+            {isAmbientActive && <Button variant="secondary" onClick={() => { cancelSend(); toggleAmbient(); }}>Berhenti</Button>}
           </div>
         )}
       </div>

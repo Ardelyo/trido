@@ -34,7 +34,8 @@ export type AmbientCommand =
   | { kind: 'density'; on: boolean }
   | { kind: 'page'; dir: 'next' | 'prev' }
   | { kind: 'zoom'; dir: 'in' | 'out' }
-  | { kind: 'stop' }
+  /** `mic`: switch the microphone off; otherwise stop what Trido is doing first. */
+  | { kind: 'stop'; mic: boolean }
   | { kind: 'abort' }
   // The board. A `null` target means "this one": what the teacher last touched.
   | { kind: 'mark'; style: MarkStyle; target: string | null }
@@ -116,7 +117,8 @@ const PAGE_NEXT = re(String.raw`(?:ke\s+)?halaman\s+(?:berikutnya|selanjutnya)|n
 const PAGE_PREV = re(String.raw`(?:ke\s+)?halaman\s+sebelumnya|previous\s+page`);
 const ZOOM_IN = re(String.raw`(?:perbesar|zoom\s+in)(?:\s+(?:papan|layar|tampilan|kanvas))?`);
 const ZOOM_OUT = re(String.raw`(?:perkecil|zoom\s+out)(?:\s+(?:papan|layar|tampilan|kanvas))?`);
-const STOP = re(String.raw`berhenti(?:\s+(?:mendengar(?:kan)?|dengar))?|diam|stop(?:\s+listening)?`);
+const STOP_MIC = re(String.raw`(?:berhenti|stop)\s+(?:mendengar(?:kan|in)?|dengar(?:in)?|listening)`);
+const STOP = re(String.raw`berhenti(?:kan)?|diam|stop`);
 const ABORT = re(String.raw`batal|(?:gak|nggak|tidak)\s+jadi|cancel`);
 const OTHER = re(String.raw`(?:bukan(?:\s+yang\s+itu|\s+itu)?[,\s]*)?yang\s+lain(?:nya)?|bukan\s+yang\s+itu|not\s+that\s+one|the\s+other\s+one`);
 const REMOVE_MARKS = re(
@@ -184,7 +186,8 @@ function matchBoardAndApp(phrase: string): AmbientCommand {
   if (PAGE_PREV.test(phrase)) return { kind: 'page', dir: 'prev' };
   if (ZOOM_IN.test(phrase)) return { kind: 'zoom', dir: 'in' };
   if (ZOOM_OUT.test(phrase)) return { kind: 'zoom', dir: 'out' };
-  if (STOP.test(phrase)) return { kind: 'stop' };
+  if (STOP_MIC.test(phrase)) return { kind: 'stop', mic: true };
+  if (STOP.test(phrase)) return { kind: 'stop', mic: false };
   if (ABORT.test(phrase)) return { kind: 'abort' };
   if (OTHER.test(phrase)) return { kind: 'other' };
   if (REMOVE_MARKS.test(phrase)) return { kind: 'remove_marks' };

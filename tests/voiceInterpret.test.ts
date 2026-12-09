@@ -23,6 +23,7 @@ describe('layer 2: what the model may answer', () => {
       '{"kind":"move","target":"a","direction":"sideways"}',
       '{"kind":"open_screen","screen":"admin"}',
       '{"kind":"delete_everything"}',
+      '{"kind":"undo"}',
       'Baik, akan saya lakukan.',
     ]) expect(parseInterpretation(bad), bad).toBeNull();
   });

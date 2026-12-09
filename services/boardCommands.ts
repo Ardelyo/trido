@@ -1,7 +1,7 @@
 import { useStore } from '../store';
 import { boardCanvas } from './boardCanvas';
 import { LESSON_PHASES } from './boardValidation';
-import { findTargets, touchedCard, type Target } from './boardTargets';
+import { findRange, findTargets, touchedCard, type Target } from './boardTargets';
 import { layoutRows } from './lessonLayout';
 import { computeFitTransform } from '../utils/canvasView';
 import type { CardMark, DomElementState, MarkStyle } from '../types';
@@ -31,6 +31,7 @@ function change(note: string, apply: () => void): void {
     dom: JSON.parse(JSON.stringify(state.domElements)),
   };
   apply();
+  useStore.getState().touchBoard();
   // Inside an agent turn, this joins the turn's undo instead of replacing it.
   const prev = state.aiTransaction;
   const turnId = state.agentTurnId || undefined;
@@ -44,7 +45,17 @@ function change(note: string, apply: () => void): void {
   });
 }
 
-const setMarks = (id: string, marks: CardMark[]) => useStore.getState().updateDomElement(id, { marks });
+const setMarks = (id: string, marks: CardMark[]) => {
+  // A card that is gone must not come back as an empty entry.
+  if (useStore.getState().domElements[id]) useStore.getState().updateDomElement(id, { marks });
+};
+
+/** Words that are not on screen (a later quiz question, inside an app) get the whole card marked. */
+function visible(target: Target): Target {
+  const host = document.querySelector<HTMLElement>(`[data-widget-host="${CSS_ID(target.id)}"]`);
+  return target.text && host && !findRange(host, target.text) ? { id: target.id, text: null } : target;
+}
+const CSS_ID = (id: string) => id.replace(/["\\]/g, '\\$&');
 
 function place(id: string, x: number, y: number): void {
   const at = { x: Math.round(x), y: Math.round(y) };
@@ -54,7 +65,7 @@ function place(id: string, x: number, y: number): void {
 
 // ── Pointing ────────────────────────────────────────────────────────────────
 
-let lastMark: { style: MarkStyle; targets: Target[]; index: number; markId: string } | null = null;
+let lastMark: { page: string; style: MarkStyle; targets: Target[]; index: number; markId: string } | null = null;
 let markCount = 0;
 
 const VERB: Record<MarkStyle, string> = { highlight: 'Menyorot', underline: 'Menggarisbawahi', circle: 'Melingkari' };
@@ -67,14 +78,14 @@ function addMark(style: MarkStyle, target: Target): string {
 }
 
 export function markBoard(style: MarkStyle, target: string | null): Result {
-  const targets = findTargets(cards(), target, touchedCard());
+  const targets = findTargets(cards(), target, touchedCard()).map(visible);
   if (!targets.length) {
     return { ok: false, say: target ? `Tidak menemukan "${target}" di papan.` : 'Sentuh dulu kartunya, lalu ucapkan lagi.' };
   }
   const note = `${VERB[style]} ${targets[0].text ? `"${targets[0].text}"` : named(targets[0].id)}`;
   let markId = '';
   change(note, () => { markId = addMark(style, targets[0]); });
-  lastMark = { style, targets, index: 0, markId };
+  lastMark = { page: pageKey(), style, targets, index: 0, markId };
   focusIfOffScreen(targets[0].id);
   const more = targets.length - 1;
   return { ok: true, say: more ? `${note}. Ada ${more} lagi: ucapkan "yang lain".` : note };
@@ -82,16 +93,19 @@ export function markBoard(style: MarkStyle, target: string | null): Result {
 
 /** "Bukan, yang lain": move the last mark to the next match. */
 export function otherTarget(): Result {
-  if (!lastMark || lastMark.targets.length < 2) return { ok: false, say: 'Tidak ada pilihan lain.' };
-  const { style, targets, index, markId } = lastMark;
-  const next = (index + 1) % targets.length;
+  const none = { ok: false, say: 'Tidak ada pilihan lain.' };
+  if (!lastMark || lastMark.page !== pageKey()) return none;
+  const { page, style, targets, index, markId } = lastMark;
+  const live = useStore.getState().domElements;
+  const next = targets.map((_, i) => (index + 1 + i) % targets.length).find((i) => i !== index && live[targets[i].id]);
+  if (next === undefined) return none;
   let newId = '';
   change(`${VERB[style]} di ${named(targets[next].id)}`, () => {
     const old = useStore.getState().domElements[targets[index].id]?.marks ?? [];
     setMarks(targets[index].id, old.filter((m) => m.id !== markId));
     newId = addMark(style, targets[next]);
   });
-  lastMark = { style, targets, index: next, markId: newId };
+  lastMark = { page, style, targets, index: next, markId: newId };
   focusIfOffScreen(targets[next].id);
   return { ok: true, say: `Pindah ke ${named(targets[next].id)}.` };
 }
@@ -217,7 +231,7 @@ export function lessonStep(dir: 'next' | 'prev'): Result {
       return { ok: true, say: 'Meminta latihan lanjutan…', ask: `Buat satu kartu latihan lanjutan tentang "${topic}" sesuai tingkat pelajaran di papan.` };
     }
     cursor.offered = true;
-    return { ok: true, say: 'Pelajaran selesai. Ucapkan "lanjut" sekali lagi untuk latihan lanjutan.' };
+    return { ok: true, say: 'Pelajaran selesai. Ucapkan "Trido, lanjut" sekali lagi untuk latihan lanjutan.' };
   }
 
   cursor = { page: pageKey(), index: to, offered: false };

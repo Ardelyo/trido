@@ -19,9 +19,42 @@ const KINDS: [RegExp, RegExp][] = [
   [/\b(?:roda|wheel)\b/, /SPIN/],
 ];
 
+/** The first place the phrase appears in the card's text, even across bold or line breaks. */
+export function findRange(root: HTMLElement, phrase: string): Range | null {
+  const wanted = normalizeText(phrase);
+  if (!wanted) return null;
+  let flat = '';
+  const at: { node: Text; offset: number }[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (node.parentElement?.closest('style, script')) continue;
+    const value = node.nodeValue ?? '';
+    for (let i = 0; i < value.length; i++) {
+      const plain = value[i].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      if (/^[\p{L}\p{N}]+$/u.test(plain)) {
+        for (const ch of plain) { flat += ch; at.push({ node, offset: i }); }
+      } else if (plain && flat && !flat.endsWith(' ')) {
+        flat += ' ';
+        at.push({ node, offset: i });
+      }
+    }
+  }
+  // The word itself first ("air", not the "air" in "cair"), then a word that starts with it.
+  const spaced = ` ${flat.trimEnd()} `;
+  let start = spaced.indexOf(` ${wanted} `);
+  if (start < 0) start = spaced.indexOf(` ${wanted}`);
+  if (start < 0) return null;
+  const first = at[start];
+  const last = at[start + wanted.length - 1];
+  const range = document.createRange();
+  range.setStart(first.node, first.offset);
+  range.setEnd(last.node, last.offset + 1);
+  return range;
+}
+
 /** Every piece of readable text in a card's settings (not its code). */
 function words(value: unknown, key = ''): string {
-  if (key === 'css' || key === 'js' || key === 'title') return '';
+  if (['css', 'js', 'title', 'phase', 'phaseLabel', 'sources'].includes(key)) return '';
   if (typeof value === 'string') return key === 'html' ? value.replace(/<[^>]*>/g, ' ') : value;
   if (value && typeof value === 'object') {
     return Object.entries(value).map(([k, v]) => words(v, k)).join(' ');

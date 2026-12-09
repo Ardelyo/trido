@@ -361,7 +361,10 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
             <CardMarks
               content={contentRef}
               marks={el.marks}
-              onRemove={(id) => useStore.getState().updateDomElement(el.id, { marks: el.marks!.filter((m) => m.id !== id) })}
+              onRemove={(id) => {
+                useStore.getState().updateDomElement(el.id, { marks: el.marks!.filter((m) => m.id !== id) });
+                useStore.getState().touchBoard();
+              }}
             />
           )}
         </div>,

@@ -443,12 +443,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   }, []);
 
   const toggleListening = async () => {
-    // One microphone at a time: dictating a message pauses "Hey Trido".
-    useStore.getState().setHandsFreeListening(false);
     if (transcribeMode === 'upload_audio') {
       audioUploadInputRef.current?.click();
       return;
     }
+    // One microphone at a time: dictating a message switches "Hey Trido" off.
+    useStore.getState().setHandsFreeListening(false);
 
     const isWebSpeech = transcribeMode === 'webspeech';
 

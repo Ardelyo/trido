@@ -159,7 +159,8 @@ describe('board and app commands (layer 1)', () => {
     expect(cmd('Trido, halaman berikutnya')).toEqual({ kind: 'page', dir: 'next' });
     expect(cmd('Trido, perbesar')).toEqual({ kind: 'zoom', dir: 'in' });
     expect(cmd('Trido, perkecil tampilan')).toEqual({ kind: 'zoom', dir: 'out' });
-    expect(cmd('Trido, berhenti')).toEqual({ kind: 'stop' });
+    expect(cmd('Trido, berhenti')).toEqual({ kind: 'stop', mic: false });
+    expect(cmd('Trido, stop listening')).toEqual({ kind: 'stop', mic: true });
   });
 
   it('steps through the lesson only on "lanjut" and "kembali"', () => {

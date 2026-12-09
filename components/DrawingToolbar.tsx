@@ -9,6 +9,7 @@ import {
   FlaskConical, Users, CheckSquare, Bold, Dices, Trophy, FunctionSquare
 } from 'lucide-react';
 import { useStore } from '../store';
+import { useScreens } from '../services/screens';
 import { CreatorTool, FontFamily } from '../types';
 import { useTranslation } from '../utils/translations';
 import { spring } from '../design/motion';
@@ -142,6 +143,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   React.useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
+      if (useScreens.getState().screen) return;
       if (e.key === 'Escape') {
         close();
         setActiveTool('SELECT');

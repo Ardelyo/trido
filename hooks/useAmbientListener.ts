@@ -22,7 +22,7 @@ import { sounds } from '../utils/sounds';
 import { createLogger } from '../utils/logger';
 import { getAiAuthHeaders } from '../services/aiService';
 import { parseAmbientCommand, PendingConfirm, CONFIRM_WINDOW_MS, type AmbientCommand } from './ambientCommands';
-import { answerWaiting, cancelSend, interpretAndRun, runAppCommand, sendToAssistant } from '../services/voice';
+import { answerWaiting, interpretAndRun, runAppCommand, sendToAssistant, undoLast } from '../services/voice';
 import { boardCanvas } from '../services/boardCanvas';
 
 const logger = createLogger('ambient-listener');
@@ -128,10 +128,7 @@ function runCommand(command: AmbientCommand): HandsFreeCommandResult {
       return { matched: true, action: 'CLEAR_CANVAS_CANCELLED' };
     }
     case 'undo': {
-      // "Batalkan": a pending request first, then Trido's last change, then the last stroke.
-      if (cancelSend()) return { matched: true, action: 'UNDO' };
-      if (store.aiTransaction) store.revertAiTransaction();
-      else store.undoCanvas();
+      undoLast();
       sounds.play('pop');
       return { matched: true, action: 'UNDO' };
     }
@@ -387,7 +384,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
         const transcript = event.results[i][0]?.transcript || '';
         if (event.results[i].isFinal) {
           const final = transcript.trim();
-          if (final.length > 2) {
+          if (final.length >= 2) { // "ya" has two letters
             setInterimCaption('');
             handleTranscript(final);
           }

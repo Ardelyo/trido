@@ -45,7 +45,13 @@ export const Screen: React.FC<ScreenProps> = ({ title, subtitle, icon, tabs, tab
     const onKey = (e: KeyboardEvent) => {
       // A confirm dialog above this page owns the keyboard.
       if (document.querySelector('[role="alertdialog"]')) return;
-      if (e.key === 'Escape' && !e.defaultPrevented) { close.current(); return; }
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        // In a field, the first Esc only leaves the field: closing would drop what was typed.
+        const field = (e.target as HTMLElement | null)?.closest?.('input, textarea, select') as HTMLElement | null;
+        if (field) { field.blur(); root.current?.focus(); return; }
+        close.current();
+        return;
+      }
       if (e.key !== 'Tab' || !root.current) return;
       const items = Array.from(root.current.querySelectorAll<HTMLElement>(FOCUSABLE));
       if (!items.length) return;

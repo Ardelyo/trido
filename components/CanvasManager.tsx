@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getStroke } from 'perfect-freehand';
 import { useStore } from '../store';
+import { useScreens } from '../services/screens';
 import { useAgentProcessor } from '../hooks/useAgentProcessor';
 import { useCanvasDrop } from '../hooks/useCanvasDrop';
 import { wheelZoomFactor, clampZoom, ZOOM_STEP, canScrollInDirection, computeFitTransform } from '../utils/canvasView';
@@ -250,6 +251,8 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
       if (useStore.getState().isViewerUrl) return;
+      // Keys pressed on a full-screen page must not delete or zoom the board behind it.
+      if (useScreens.getState().screen && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) return;
 
       // Quick Save (Ctrl+S / Cmd+S)
       if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
@@ -464,18 +467,23 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     window.addEventListener('clearCanvas', handleClearCanvas);
 
     let movePlaceholderRaf: number | null = null;
+    // One redraw per frame, but remember every card that moved in it ("rapikan" moves them all).
+    const pendingMoves = new Map<string, { x: number; y: number }>();
     const handleMovePlaceholder = (e: any) => {
       const { id, x, y } = e.detail || {};
       if (!id) return;
+      pendingMoves.set(id, { x, y });
       if (movePlaceholderRaf) return;
       movePlaceholderRaf = requestAnimationFrame(() => {
         movePlaceholderRaf = null;
-        const obj = canvas.getObjects().find((o: any) => o.id === id);
-        if (obj) {
-          obj.set({ left: x, top: y });
+        canvas.getObjects().forEach((obj: any) => {
+          const to = pendingMoves.get(obj.id);
+          if (!to) return;
+          obj.set({ left: to.x, top: to.y });
           obj.setCoords?.();
-          canvas.requestRenderAll();
-        }
+        });
+        pendingMoves.clear();
+        canvas.requestRenderAll();
       });
     };
     window.addEventListener('moveCanvasPlaceholder', handleMovePlaceholder);
