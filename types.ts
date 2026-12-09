@@ -275,6 +275,9 @@ export interface ClientToServerEvents {
   }) => void;
   // Host -> server: ask for the aggregated results of one widget (or all widgets when `widgetId` is omitted).
   'quiz-results-request': (payload: { roomId: string; widgetId?: string }) => void;
+  // CRDT transport (only when the server announced `crdt: true` in `room-role`): state-vector handshake / host update.
+  'y-sync': (payload: { roomId: string; stateVector: Uint8Array; epoch?: string }) => void;
+  'y-update': (payload: { roomId: string; update: Uint8Array }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -291,7 +294,10 @@ export interface ServerToClientEvents {
   // DOM overlay updates broadcast to viewers (quiz answers are redacted for non-host sockets).
   'dom-elements-update': (data: Record<string, DomElementState>) => void;
   // Role assignment after joining. The first joiner becomes host and receives a `hostToken`.
-  'room-role': (payload: { roomId: string; role: 'host' | 'viewer'; hostToken?: string }) => void;
+  'room-role': (payload: { roomId: string; role: 'host' | 'viewer'; hostToken?: string; crdt?: boolean }) => void;
+  // CRDT transport: binary Yjs updates (see docs/CRDT.md). Binary payloads arrive as ArrayBuffer/Uint8Array.
+  'y-update': (payload: { roomId: string; update: unknown; reason?: 'sync' | 'remote'; epoch?: string; reset?: boolean }) => void;
+  'y-sync-reply': (payload: { roomId: string; stateVector: unknown; epoch?: string }) => void;
   // Server-side sync validation/reporting failures. `code` is a stable machine-readable reason when available.
   'sync-error': (payload: { message: string; code?: string }) => void;
   // Host only: current roster of students.

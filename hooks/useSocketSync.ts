@@ -6,6 +6,7 @@ import { CanvasJson, ClientToServerEvents, DomElementState, ServerToClientEvents
 import { createLogger } from '../utils/logger';
 import { getFabric } from '../utils/fabricRuntime';
 import { applyRemoteCanvas, withoutEvents, isPlaceholder } from '../utils/scene';
+import { createYjsBoardBinding, type YjsBoardBinding } from './useYjsBoard';
 import { toast } from '../utils/toast';
 import { useQuizResultsStore } from '../stores/quizResultsStore';
 import {
@@ -118,6 +119,8 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
   const isViewerRef = useRef(false);
   const roleRef = useRef<SocketRole>('pending');
   const roomIdRef = useRef('');
+  /** Set while the server runs the opt-in CRDT transport for this room (`room-role.crdt`). */
+  const yBindingRef = useRef<YjsBoardBinding | null>(null);
 
   // Viewer: apply the initial snapshot as soon as the canvas has mounted.
   useEffect(() => {
@@ -277,9 +280,39 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       } else if (payload.role === 'viewer') {
         applyRole('viewer');
       }
+      // Opt-in CRDT transport. Absent/false: the legacy protocol below is untouched.
+      if (payload.crdt === true && (payload.role === 'host' || payload.role === 'viewer')) {
+        let binding = yBindingRef.current;
+        // Same role after a reconnect: keep the doc (offline edits) and just re-sync through state vectors.
+        if (!binding || binding.role !== payload.role) {
+          binding?.dispose();
+          binding = createYjsBoardBinding({
+            roomId: currentRoomId,
+            role: payload.role,
+            send: (ev, p) => (socket as any).emit(ev, p),
+            getCanvas: () => canvasRef.current,
+            store: {
+              getWidgets: () => useStore.getState().domElements,
+              setWidgets: (w) => useStore.getState().setDomElements(w),
+              getPageIndex: () => useStore.getState().currentPageIndex,
+              getViewport: () => useStore.getState().viewportTransform,
+              setViewport: (vp) => useStore.getState().setViewport(vp[0] || 1, vp),
+            },
+          });
+          yBindingRef.current = binding;
+        }
+        binding.start();
+      } else if (yBindingRef.current) {
+        yBindingRef.current.dispose();
+        yBindingRef.current = null;
+      }
     });
 
+    socket.on('y-update', (p) => { yBindingRef.current?.handle('y-update', p); });
+    socket.on('y-sync-reply', (p) => { yBindingRef.current?.handle('y-sync-reply', p); });
+
     socket.on('canvas-init', (raw) => {
+      if (yBindingRef.current) return; // CRDT room: state arrives through y-update
       const data = toFabricJson(raw);
       if (isViewerRef.current && data) {
          if (canvasRef.current) {
@@ -295,6 +328,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
     });
 
     socket.on('canvas-update', (raw) => {
+      if (yBindingRef.current) return; // CRDT room: state arrives through y-update
       const data = toFabricJson(raw);
       if (isViewerRef.current && canvasRef.current && data) {
          try {
@@ -306,6 +340,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
     });
 
     socket.on('canvas-delta', (delta) => {
+      if (yBindingRef.current) return;
       if (isViewerRef.current && canvasRef.current && delta) {
          const canvas = canvasRef.current;
          try {
@@ -352,12 +387,14 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
     });
 
     socket.on('dom-elements-init', (data) => {
+        if (yBindingRef.current) return;
         if (isViewerRef.current && data) {
             useStore.getState().setDomElements(data);
         }
     });
 
     socket.on('dom-elements-update', (data) => {
+        if (yBindingRef.current) return;
         if (isViewerRef.current && data) {
             useStore.getState().setDomElements(data);
         }
@@ -397,6 +434,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
     socket.on('disconnect', (reason) => {
       logger.debug('Socket disconnected', { reason });
       if (reason === 'io client disconnect') return; // our own cleanup
+      yBindingRef.current?.handleDisconnect();
       useQuizResultsStore.getState().setHostReady(false);
       setConnection('reconnecting');
       if (!announcedOutage) {
@@ -414,6 +452,8 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       try {
         if (legacyRoleTimer) clearTimeout(legacyRoleTimer);
         unregisterTransport();
+        yBindingRef.current?.dispose();
+        yBindingRef.current = null;
         useQuizResultsStore.getState().setHostReady(false);
         if (socketRef.current === socket) socketRef.current = null;
         socket.removeAllListeners();
@@ -434,6 +474,12 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
      const emitDelta = (action: 'add' | 'modify' | 'remove', obj: any) => {
        if (!obj || obj.id === 'agent_cursor' || obj.id === 'spatial_indicator') return;
        if (obj.isDomPlaceholder) return; // derived from the widgets, which sync via dom-elements-update
+       const yb = yBindingRef.current;
+       if (yb) { // CRDT room: no legacy write events; the binding diffs the whole current scene into the doc
+         if (!obj.id && action !== 'remove') obj.id = `obj_${Date.now()}_${generateRoomId().slice(0, 7)}`;
+         yb.notifyLocalChange();
+         return;
+       }
        if (!socket.connected || roleRef.current !== 'host') return;
 
        if (!obj.id) {
@@ -499,7 +545,19 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
         if (canEmit()) socket.emit('dom-elements-update', { roomId, domElements });
       });
 
+      // Panning only changes `meta.lastViewport`: throttle it so a pan does not re-serialise the board every frame.
+      const crdtViewportEmitter = createTrailingEmitter<boolean>(VIEWPORT_EMIT_MS, () => yBindingRef.current?.notifyLocalChange());
+
       const unsubscribe = useStore.subscribe((state, prevState) => {
+        const yb = yBindingRef.current;
+        if (yb) {
+          if (state.viewportTransform !== prevState.viewportTransform) crdtViewportEmitter.push(true);
+          if (state.currentPageIndex !== prevState.currentPageIndex ||
+              (state.domElements !== prevState.domElements && !shallowEqualDom(state.domElements, prevState.domElements))) {
+            yb.notifyLocalChange();
+          }
+          return;
+        }
         if (state.viewportTransform !== prevState.viewportTransform) {
           viewportEmitter.push(state.viewportTransform);
         }
@@ -512,6 +570,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
         unsubscribe();
         viewportEmitter.cancel();
         domEmitter.cancel();
+        crdtViewportEmitter.cancel();
       };
   }, [roomId, isViewer]);
 

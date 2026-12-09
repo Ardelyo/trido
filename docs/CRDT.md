@@ -1,6 +1,6 @@
 # CRDT board sync (Yjs) — opt-in transport
 
-Status: server + client library + tests are in. UI wiring (`hooks/useSocketSync.ts`) is the integration step below.
+Status: server, client library, UI wiring (`hooks/useSocketSync.ts` + `hooks/useYjsBoard.ts`) and e2e (`e2e/crdt.spec.ts`) are in.
 Default is OFF: with `TRIDO_CRDT` unset nothing about the legacy `canvas-update` / `canvas-delta` /
 `dom-elements-update` protocol changes.
 
@@ -115,28 +115,42 @@ Server: no wiring needed in `server.ts` beyond what exists. `registerSocketHandl
 synchronously flushes the CRDT docs. `handlers.crdt` (only when enabled) exposes `flushSync()`, `idle()`, `stats()`.
 `deps.crdt = { enabled?, limits? }` overrides env and limits (tests).
 
-Client integration (`hooks/useSocketSync.ts`), per room:
+Client integration (implemented): `hooks/useYjsBoard.ts` exports `createYjsBoardBinding({ roomId, role, send, getCanvas, store })`
+(framework-free, unit tested in `tests/useYjsBoard.test.ts`), `hooks/useSocketSync.ts` creates it when `room-role.crdt === true`:
 
 ```ts
-import { createYjsBoardSync } from '../services/yjsSync';
-
-socket.on('room-role', p => {
-  if (!p.crdt) return /* legacy path */;
-  sync = createYjsBoardSync({ roomId: p.roomId, role: p.role, send: (ev, payload) => socket.emit(ev, payload) });
-  sync.onRemoteScene(scene => applySceneToCanvasAndStore(scene));   // objects, widgets, meta
-  sync.start();
-});
-socket.on('y-update', p => sync?.handle('y-update', p));
-socket.on('y-sync-reply', p => sync?.handle('y-sync-reply', p));
-socket.on('disconnect', () => sync?.handleDisconnect());
-socket.on('connect', () => sync?.start());                 // re-sync via state vector after a reconnect
-// on every local canvas/widget change (replaces canvas-update/delta/dom-elements-update when p.crdt):
-sync?.pushScene({ objects, widgets, meta: { pageIndex, lastViewport } });
+socket.on('room-role', p => { if (p.crdt) { binding = reuseOrCreate(p.role); binding.start(); } else { binding?.dispose(); binding = null; } });
+socket.on('y-update', p => binding?.handle('y-update', p));
+socket.on('y-sync-reply', p => binding?.handle('y-sync-reply', p));
+socket.on('disconnect', () => binding?.handleDisconnect());
+// fabric object:added/modified/removed, store domElements / viewport / page index  ->  binding.notifyLocalChange()
 ```
 
-`pushScene` is a no-op for viewers and coalesces to one `y-update` per 50 ms. Remote scenes are delivered whole
-(`sceneFromDoc`) together with a change description. While `crdt` is on, do not also emit the legacy write events
-(they would diverge from the doc).
+Behaviour:
+
+- With `crdt` absent/false nothing changes (legacy `canvas-*` / `dom-elements-*` / `viewport-update` path). With it on, the legacy
+  write events are not emitted and the legacy init/update/delta listeners are ignored.
+- `notifyLocalChange()` builds the scene from the CURRENT local state (`serializeCanvas` objects minus placeholders and
+  `agent_cursor`/`spatial_indicator`, store `domElements`, `meta.pageIndex`, `meta.lastViewport`) in a microtask (so it always runs
+  before the next remote message) and diffs it into the doc; `createYjsBoardSync` coalesces sending to one `y-update` per 50 ms. Viewport
+  panning is throttled to 100 ms. While the canvas is silenced (undo/redo, page load) the push waits until the load is done.
+- First sync of a host: a fresh (empty) server doc is seeded from the host's local board; a non-empty server doc wins (it is
+  applied to the canvas). Local edits made before the first sync reply are not pushed in that case.
+- Remote scenes are applied via `store.setDomElements` (widgets, only if they changed) and `applyRemoteCanvas` (objects, only if
+  objects changed; guarded by the scene event guard, so no echo) and never produce a push. Viewers also apply `meta.lastViewport`.
+- Reconnect: `room-role` arrives again; a binding with the same role is kept (its doc holds the offline edits) and only `start()`ed, so
+  state vectors catch up in both directions.
+
+Limitations: only the current page is synced (as in the legacy protocol; `meta.pageIndex` is informational); a remote change that
+touches objects reloads the host canvas through `loadFromJSON` (an in-progress drag on the other device can be interrupted);
+edits made while two devices are connected to the same object are LWW per object; `crdt` is announced per `room-role`, so a server
+restarted WITHOUT `TRIDO_CRDT` makes clients fall back to the legacy path on the next join.
+
+## e2e
+
+`npx playwright test e2e/crdt.spec.ts --trace off` runs against a second server (port 3101, `TRIDO_CRDT=1`, own rooms file) defined as
+the `crdt` project / second `webServer` in `playwright.config.ts`; the default `chromium` project ignores that spec and keeps using
+port 3100 without CRDT. Vite's HMR port clashes between the two dev servers (a harmless `Port 24678 is already in use` log line).
 
 ## Perf (measured in `tests/yjsScene.test.ts`, 200 objects: 150 rects + 50 paths of 12 segments, 2 widgets)
 

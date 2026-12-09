@@ -1,4 +1,4 @@
-import { chromium, type FullConfig } from '@playwright/test';
+import { chromium, type Browser, type FullConfig } from '@playwright/test';
 import { chromiumLaunchOptions } from './browser';
 
 /**
@@ -7,10 +7,18 @@ import { chromiumLaunchOptions } from './browser';
  * interrupted by a navigation (cold CI cache).
  */
 export default async function globalSetup(config: FullConfig): Promise<void> {
-  const baseURL = config.projects[0]?.use?.baseURL ?? 'http://localhost:3100';
+  const baseURLs = Array.from(new Set(config.projects.map((p) => p.use?.baseURL ?? 'http://localhost:3100')));
   const browser = await chromium.launch(chromiumLaunchOptions);
   try {
-    const page = await browser.newPage();
+    for (const baseURL of baseURLs) await warm(browser, baseURL);
+  } finally {
+    await browser.close();
+  }
+}
+
+async function warm(browser: Browser, baseURL: string): Promise<void> {
+  const page = await browser.newPage();
+  try {
     for (const route of ['/app', '/?landing=true']) {
       await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle', timeout: 90_000 });
       await page.waitForFunction(() => Boolean(document.body && document.body.children.length), undefined, { timeout: 30_000 });
@@ -19,6 +27,6 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     await page.goto(`${baseURL}/app`, { waitUntil: 'networkidle', timeout: 90_000 });
     await page.waitForFunction(() => Boolean((window as unknown as { fabric?: unknown }).fabric), undefined, { timeout: 30_000 });
   } finally {
-    await browser.close();
+    await page.close();
   }
 }
