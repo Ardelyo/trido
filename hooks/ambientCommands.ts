@@ -7,6 +7,10 @@
  * matches), and destructive commands (clear board) need a spoken confirmation within 8 seconds.
  */
 import { normalizeSpokenNumbers } from './useGeminiBrain';
+import type { ScreenName } from '../services/screens';
+import type { MarkStyle } from '../types';
+
+export type MoveDirection = 'left' | 'right' | 'up' | 'down' | 'center';
 
 export const CONFIRM_WINDOW_MS = 8000;
 
@@ -23,13 +27,32 @@ export type AmbientCommand =
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'add_page' }
+  // The app.
+  | { kind: 'open_screen'; screen: ScreenName }
+  | { kind: 'close_screen' }
+  | { kind: 'assistant'; open: boolean }
+  | { kind: 'density'; on: boolean }
+  | { kind: 'page'; dir: 'next' | 'prev' }
+  | { kind: 'zoom'; dir: 'in' | 'out' }
+  | { kind: 'stop' }
+  | { kind: 'abort' }
+  // The board. A `null` target means "this one": what the teacher last touched.
+  | { kind: 'mark'; style: MarkStyle; target: string | null }
+  | { kind: 'other' }
+  | { kind: 'remove_marks' }
+  | { kind: 'move'; target: string | null; direction: MoveDirection }
+  | { kind: 'arrange' }
+  | { kind: 'focus'; target: string | null }
+  | { kind: 'lesson'; dir: 'next' | 'prev' }
   /** A destructive command was heard: ask for a spoken "ya" (pending is set on the result). */
   | { kind: 'confirm_request'; action: 'CLEAR_CANVAS' }
   /** The pending destructive command was confirmed in time. */
   | { kind: 'confirmed'; action: 'CLEAR_CANVAS' }
   /** The pending destructive command was explicitly cancelled. */
   | { kind: 'cancelled' }
-  | { kind: 'ai'; prompt: string; chatText: string };
+  | { kind: 'ai'; prompt: string; chatText: string }
+  /** Said to Trido but not a known phrase: the interpreter decides what it means. */
+  | { kind: 'unknown'; prompt: string; chatText: string };
 
 export interface ParseResult {
   command: AmbientCommand;
@@ -74,6 +97,57 @@ const UNDO = re(String.raw`(?:undo|batalkan)(?:\s+aksi(?:\s+terakhir|\s+tadi)?)?
 const REDO = re(String.raw`(?:redo|ulangi)(?:\s+aksi(?:\s+terakhir|\s+tadi)?)?`);
 const ADD_PAGE = re(String.raw`halaman\s+baru|tambah(?:kan)?\s+halaman(?:\s+baru)?|buat\s+halaman\s+baru|new\s+page|add\s+page`);
 
+const OPEN = String.raw`(?:(?:buka|tampilkan|lihat|open|show)\s+)?`;
+const SCREENS: [ScreenName, RegExp][] = [
+  ['settings', re(`${OPEN}(?:pengaturan|setelan|settings)`)],
+  ['export', re(`${OPEN}(?:ekspor(?:\\s+(?:dan|&)\\s+impor)?|export)`)],
+  ['guide', re(`${OPEN}(?:panduan(?:\\s+guru)?|cara\\s+pakai|bantuan|guide|help)`)],
+  ['history', re(`${OPEN}(?:riwayat(?:\\s+sesi)?|history)`)],
+  ['share', re(`${OPEN}(?:bagikan(?:\\s+papan)?|share(?:\\s+(?:the\\s+)?board)?)`)],
+];
+const OPEN_ASSISTANT = re(String.raw`(?:buka|tampilkan|open|show)\s+(?:asisten|assistant|chat)`);
+const CLOSE_ASSISTANT = re(String.raw`(?:tutup|close)\s+(?:asisten|assistant|chat)`);
+const CLOSE_SCREEN = re(
+  String.raw`(?:tutup|close)(?:\s+(?:ini|layar(?:\s+ini)?|pengaturan|ekspor|panduan|riwayat|settings|this))?|kembali\s+ke\s+papan|back\s+to\s+(?:the\s+)?board`
+);
+const DENSITY_OFF = re(String.raw`(?:matikan|nonaktifkan|turn\s+off)\s+(?:mode\s+kelas|class(?:room)?\s+mode)`);
+const DENSITY_ON = re(String.raw`(?:(?:nyalakan|aktifkan|hidupkan|turn\s+on)\s+)?(?:mode\s+kelas|class(?:room)?\s+mode)`);
+const PAGE_NEXT = re(String.raw`(?:ke\s+)?halaman\s+(?:berikutnya|selanjutnya)|next\s+page`);
+const PAGE_PREV = re(String.raw`(?:ke\s+)?halaman\s+sebelumnya|previous\s+page`);
+const ZOOM_IN = re(String.raw`(?:perbesar|zoom\s+in)(?:\s+(?:papan|layar|tampilan|kanvas))?`);
+const ZOOM_OUT = re(String.raw`(?:perkecil|zoom\s+out)(?:\s+(?:papan|layar|tampilan|kanvas))?`);
+const STOP = re(String.raw`berhenti(?:\s+(?:mendengar(?:kan)?|dengar))?|diam|stop(?:\s+listening)?`);
+const ABORT = re(String.raw`batal|(?:gak|nggak|tidak)\s+jadi|cancel`);
+const OTHER = re(String.raw`(?:bukan(?:\s+yang\s+itu|\s+itu)?[,\s]*)?yang\s+lain(?:nya)?|bukan\s+yang\s+itu|not\s+that\s+one|the\s+other\s+one`);
+const REMOVE_MARKS = re(
+  String.raw`(?:hapus|hilangkan|bersihkan|remove|clear)\s+(?:semua\s+|all\s+|the\s+)?(?:tanda(?:nya)?|lingkaran(?:nya)?|stabilo(?:nya)?|sorotan(?:nya)?|garis\s+bawah(?:nya)?|marks?|highlights?)`
+);
+const MARKS: [MarkStyle, RegExp][] = [
+  ['underline', /^(?:garis\s*bawah(?:i|in)?|garisin|garisi|underline)(?![\p{L}\p{N}])(.*)$/iu],
+  ['circle', /^(?:lingkari|lingkarin|lingkarkan|circle)(?![\p{L}\p{N}])(.*)$/iu],
+  ['highlight', /^(?:stabilo(?:in)?|sorot(?:i|in)?|tandai|highlight)(?![\p{L}\p{N}])(.*)$/iu],
+];
+const MOVE = /^(?:geser(?:kan|in)?|pindah(?:kan|in)?|move)(?![\p{L}\p{N}])(.*?)\s*(?:(?:ke|to(?:\s+the)?)\s+)?(kiri|kanan|atas|bawah|tengah|left|right|up|down|center)$/iu;
+const DIRECTIONS: Record<string, MoveDirection> = {
+  kiri: 'left', left: 'left', kanan: 'right', right: 'right', atas: 'up', up: 'up',
+  bawah: 'down', down: 'down', tengah: 'center', center: 'center',
+};
+const ARRANGE = re(
+  String.raw`(?:rapikan|rapihkan|rapiin)(?:\s+(?:papan(?:nya)?|kartu(?:nya)?|semua(?:nya)?|semua\s+kartu))?|(?:atur|susun|tata|organisir)(?:\s+ulang)?\s+(?:papan(?:nya)?|kartu(?:nya)?|semua(?:nya)?|semua\s+kartu)|(?:tidy(?:\s+up)?|arrange|organi[sz]e)(?:\s+(?:the\s+)?(?:board|cards))?`
+);
+const FOCUS = /^(?:fokus(?:kan)?(?:\s+(?:ke|pada))?|perbesar|focus(?:\s+on)?)\s+(.+)$/iu;
+const LESSON_NEXT = re(String.raw`lanjut(?:kan|in)?|selanjutnya|berikutnya|next(?:\s+step)?|continue`);
+const LESSON_PREV = re(String.raw`kembali|sebelumnya|mundur|back|previous`);
+
+/** Words that point at "the thing I mean" instead of naming it. */
+const THIS_ONE = /^(?:ini|itu|this(?:\s+one)?|that(?:\s+one)?|it|nya|yang\s+ini|kartu(?:nya|\s+ini|\s+itu)?|this\s+card|yang\s+(?:aku|saya|ku)\s*tunjuk(?:kan)?|yang\s+ditunjuk)$/i;
+
+function asTarget(raw: string): string | null {
+  const words = raw.replace(/^[\s,:]+|[\s,.!?]+$/g, '')
+    .replace(/^(?:(?:bagian|tulisan|kata|kalimat|di|pada|the)\s+)+/i, '');
+  return !words || THIS_ONE.test(words) ? null : words;
+}
+
 const AI_KEYWORDS = /(?:peta\s+konsep|mindmap|diagram|kuis|quiz)/i;
 const AI_VERBS = /^(?:buat|buatkan|gambar|gambarkan|jelaskan|terangkan|ubah|edit|perbarui|tambahkan|rangkum|ringkas|apa|mengapa|kenapa|bagaimana|siapa|create|draw|explain|modify|update|what|how|why)(?![\p{L}\p{N}])/iu;
 
@@ -98,6 +172,37 @@ export function hasWakeWord(text: string): boolean {
   return WAKE_WORD.test(text);
 }
 
+function matchBoardAndApp(phrase: string): AmbientCommand {
+  if (CLOSE_ASSISTANT.test(phrase)) return { kind: 'assistant', open: false };
+  if (OPEN_ASSISTANT.test(phrase)) return { kind: 'assistant', open: true };
+  if (CLOSE_SCREEN.test(phrase)) return { kind: 'close_screen' };
+  const screen = SCREENS.find(([, pattern]) => pattern.test(phrase));
+  if (screen) return { kind: 'open_screen', screen: screen[0] };
+  if (DENSITY_OFF.test(phrase)) return { kind: 'density', on: false };
+  if (DENSITY_ON.test(phrase)) return { kind: 'density', on: true };
+  if (PAGE_NEXT.test(phrase)) return { kind: 'page', dir: 'next' };
+  if (PAGE_PREV.test(phrase)) return { kind: 'page', dir: 'prev' };
+  if (ZOOM_IN.test(phrase)) return { kind: 'zoom', dir: 'in' };
+  if (ZOOM_OUT.test(phrase)) return { kind: 'zoom', dir: 'out' };
+  if (STOP.test(phrase)) return { kind: 'stop' };
+  if (ABORT.test(phrase)) return { kind: 'abort' };
+  if (OTHER.test(phrase)) return { kind: 'other' };
+  if (REMOVE_MARKS.test(phrase)) return { kind: 'remove_marks' };
+  const bare = phrase.replace(/[.!?]+$/, '').trim();
+  for (const [style, pattern] of MARKS) {
+    const mark = pattern.exec(bare);
+    if (mark) return { kind: 'mark', style, target: asTarget(mark[1]) };
+  }
+  const move = MOVE.exec(bare);
+  if (move) return { kind: 'move', target: asTarget(move[1]), direction: DIRECTIONS[move[2].toLowerCase()] };
+  if (ARRANGE.test(phrase)) return { kind: 'arrange' };
+  const focus = FOCUS.exec(bare);
+  if (focus) return { kind: 'focus', target: asTarget(focus[1]) };
+  if (LESSON_NEXT.test(phrase)) return { kind: 'lesson', dir: 'next' };
+  if (LESSON_PREV.test(phrase)) return { kind: 'lesson', dir: 'prev' };
+  return { kind: 'none' };
+}
+
 function matchCommand(phrase: string): AmbientCommand {
   if (!phrase) return { kind: 'none' };
 
@@ -118,7 +223,7 @@ function matchCommand(phrase: string): AmbientCommand {
   if (UNDO.test(phrase)) return { kind: 'undo' };
   if (REDO.test(phrase)) return { kind: 'redo' };
   if (ADD_PAGE.test(phrase)) return { kind: 'add_page' };
-  return { kind: 'none' };
+  return matchBoardAndApp(phrase);
 }
 
 /**
@@ -168,15 +273,21 @@ export function parseAmbientCommand(text: string, pending: PendingConfirm = null
       hadWakeWord: true
     };
   }
-  if (command.kind !== 'none') return { command, pending: null, hadWakeWord: true };
+  if (command.kind !== 'none') {
+    // Targets are looked up in the board's own words, so keep "dua" as "dua", not "2".
+    if (command.kind === 'mark' || command.kind === 'move' || command.kind === 'focus') {
+      const spoken = matchCommand(cleanPhrase((restOriginal || '').toLowerCase()));
+      if (spoken.kind === command.kind) return { command: spoken, pending: null, hadWakeWord: true };
+    }
+    return { command, pending: null, hadWakeWord: true };
+  }
 
-  // 3. Free-form request for the AI assistant, only after the wake word.
-  if (phrase.length > 2 && (AI_VERBS.test(phrase) || AI_KEYWORDS.test(phrase))) {
-    return {
-      command: { kind: 'ai', prompt: phrase, chatText: cleanPhrase(restOriginal || phrase) },
-      pending: null,
-      hadWakeWord: true
-    };
+  // 3. Free-form, only after the wake word: a clear request for content goes to the assistant,
+  //    anything else to the interpreter.
+  if (phrase.length > 2) {
+    const chatText = cleanPhrase(restOriginal || phrase);
+    const kind = AI_VERBS.test(phrase) || AI_KEYWORDS.test(phrase) ? 'ai' : 'unknown';
+    return { command: { kind, prompt: phrase, chatText }, pending: null, hadWakeWord: true };
   }
 
   return { command: { kind: 'none' }, pending: null, hadWakeWord: true };

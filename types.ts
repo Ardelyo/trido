@@ -94,6 +94,15 @@ export interface CanvasObjectData {
   zIndex?: number;
 }
 
+export type MarkStyle = 'underline' | 'circle' | 'highlight';
+
+/** A pointer Trido drew on a card. `text` null marks the whole card. */
+export interface CardMark {
+  id: string;
+  style: MarkStyle;
+  text: string | null;
+}
+
 export interface DomElementState {
   id: string;
   html: string;
@@ -107,6 +116,7 @@ export interface DomElementState {
   scaleY: number;
   rotation: number;
   zIndex: number;
+  marks?: CardMark[];
 }
 
 export interface PageState {
