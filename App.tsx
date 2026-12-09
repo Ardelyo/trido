@@ -42,6 +42,7 @@ import { spring } from './design/motion';
 import { installAgenticBoard } from './services/agenticBoard';
 import { AgentConfirmHost } from './components/AgentConfirmHost';
 import { useAgentConfig, resolveAgentSetup, useDefaultAi, probeDefaultAi } from './services/agentConfig';
+import { agentIsActive, deriveAiStatus, useAiStatusView } from './services/aiStatus';
 
 const App: React.FC = () => {
   const { t } = useTranslation();
@@ -178,86 +179,6 @@ const App: React.FC = () => {
     }
   };
 
-  const getStatusConfig = () => {
-    const storeState = useStore.getState();
-    const isUsingOllama = aiStatus.mode === 'ollama' || storeState.aiPreference === 'ollama';
-
-    // 1. Explicit Ollama mode OR browser is offline but local Ollama is ready
-    if (isUsingOllama || (!isBrowserOnline && aiStatus.ollamaStatus?.online && aiStatus.ollamaStatus?.hasModel)) {
-      const activeModel = storeState.selectedOllamaModel || aiStatus.ollamaStatus?.activeModel || aiStatus.model || 'trido-model:latest';
-      return {
-        mode: 'ollama' as const,
-        text: !isBrowserOnline ? 'Mode Offline (Ollama Aktif)' : t('modeLuring', 'Mode Offline (Ollama)'),
-        detail: `Ollama: ${activeModel} • Tanpa Internet & 100% Privat`,
-        color: 'text-emerald-800 bg-emerald-100/90 border-emerald-300',
-        dot: 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]',
-        statusColor: 'text-emerald-600',
-        action: null
-      };
-    }
-
-    // 2. Browser is offline and local Ollama is NOT running / ready
-    if (!isBrowserOnline) {
-      return {
-        mode: 'unavailable' as const,
-        text: t('modeOfflineWarning', 'Offline (Gunakan Opsi Ollama)'),
-        detail: 'Internet terputus. Klik di sini untuk mengaktifkan opsi Ollama lokal di laptop.',
-        color: 'text-amber-800 bg-amber-100/90 border-amber-300',
-        dot: 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)] animate-pulse',
-        statusColor: 'text-amber-600',
-        action: 'OPEN_SETTINGS'
-      };
-    }
-
-    if (aiStatus.mode === 'gemini') {
-      const activeModel = storeState.selectedGeminiModel || (aiStatus.model === 'gemini-3.7-flash' ? 'gemini-3.8-flash' : aiStatus.model) || 'gemini-3.8-flash';
-      return {
-        mode: 'gemini' as const,
-        text: t('modeCloud', 'Mode Cloud'),
-        detail: `Gemini: ${activeModel}`,
-        color: 'text-trido-deep bg-trido/8 border-trido/10',
-        dot: 'bg-trido/50 shadow-[0_0_10px_rgba(59,130,246,0.5)]',
-        statusColor: 'text-trido',
-        action: null
-      };
-    }
-    if (aiStatus.mode === 'vertex') {
-      const activeModel = storeState.selectedVertexModel || (aiStatus.model === 'gemini-3.7-flash' ? 'gemini-3.8-flash' : aiStatus.model) || 'gemini-3.8-flash';
-      return {
-        mode: 'vertex' as const,
-        text: t('modeCloudVertex', 'Mode Cloud (Vertex AI)'),
-        detail: `Vertex: ${activeModel}`,
-        color: 'text-purple-700 bg-purple-100/80 border-purple-200/50',
-        dot: 'bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.5)]',
-        statusColor: 'text-purple-600',
-        action: null
-      };
-    }
-
-    // Unavailable cases
-    if (aiStatus.ollamaStatus?.online && !aiStatus.ollamaStatus?.hasModel) {
-      return {
-        mode: 'unavailable' as const,
-        text: t('localModelMissing', 'Model Lokal Hilang'),
-        detail: t('localModelMissingDetail', 'Ollama aktif tapi model belum diunduh'),
-        color: 'text-amber-700 bg-amber-100/80 border-amber-200/50',
-        dot: 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)] animate-pulse',
-        statusColor: 'text-amber-600',
-        action: 'PULL_MODEL'
-      };
-    }
-
-    return {
-      mode: 'unavailable' as const,
-      text: t('aiUnavailable', 'AI Tidak Tersedia'),
-      detail: aiStatus.reason === 'invalid_key' ? t('invalidApiKey', 'Kunci API perlu diperiksa') : aiStatus.reason === 'missing_project' ? t('missingProject', 'Project ID Vertex belum diatur') : t('notConnected', 'Gemini/Ollama/Vertex belum terhubung'),
-      color: 'text-amber-700 bg-amber-100/80 border-amber-200/50',
-      dot: 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]',
-      statusColor: 'text-amber-600',
-      action: 'OPEN_SETTINGS'
-    };
-  };
-
   const pullOllamaModel = async () => {
     try {
       const res = await fetch('/api/ai/pull-model', { method: 'POST', headers: { ...getAiAuthHeaders() } });
@@ -271,7 +192,30 @@ const App: React.FC = () => {
     }
   };
 
-  const statusConfig = getStatusConfig();
+  // One status for the whole app (header badge and chat drawer read the same value).
+  const selectedGeminiModel = useStore((st) => st.selectedGeminiModel);
+  const selectedVertexModel = useStore((st) => st.selectedVertexModel);
+  const selectedOllamaModel = useStore((st) => st.selectedOllamaModel);
+  const aiPreferenceForStatus = useStore((st) => st.aiPreference);
+  const agentForStatus = useMemo(
+    () => (agentIsActive(agentSetup, aiPreferenceForStatus, isBrowserOnline) ? agentSetup : null),
+    [agentSetup, aiPreferenceForStatus, isBrowserOnline],
+  );
+  const statusConfig = useMemo(() => deriveAiStatus({
+    server: {
+      mode: aiStatus.mode,
+      model: aiStatus.model,
+      reason: aiStatus.reason,
+      ollamaOnline: aiStatus.ollamaStatus?.online,
+      ollamaHasModel: aiStatus.ollamaStatus?.hasModel,
+    },
+    aiPreference: aiPreferenceForStatus,
+    isOnline: isBrowserOnline,
+    selectedGeminiModel, selectedVertexModel, selectedOllamaModel,
+    agent: agentForStatus,
+  }), [aiStatus.mode, aiStatus.model, aiStatus.reason, aiStatus.ollamaStatus?.online, aiStatus.ollamaStatus?.hasModel,
+    aiPreferenceForStatus, isBrowserOnline, selectedGeminiModel, selectedVertexModel, selectedOllamaModel, agentForStatus]);
+  useEffect(() => { useAiStatusView.getState().set(statusConfig); }, [statusConfig]);
 
   const handleCanvasReady = (ref: any) => {
     canvasRef.current = ref.current;
@@ -710,12 +654,13 @@ const App: React.FC = () => {
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-extrabold text-ink text-[15px]">{t('assistant', 'Asisten')}</span>
-                            <div className={`w-2 h-2 rounded-full ${agentSetup ? 'bg-emerald-500' : statusConfig.dot}`} title={agentSetup ? `Agen Kelas · ${agentSetup.providerName}` : statusConfig.text} />
+                            <div className={`w-2 h-2 rounded-full ${statusConfig.dot}`} title={statusConfig.detail} />
                           </div>
                           <div className="text-[11px] text-slate-500 font-semibold tracking-tight">
-                            {agentSetup
-                              ? <span className="inline-flex items-center gap-1 text-trido"><Network size={11} /> Agen Kelas · {agentSetup.providerName}</span>
-                              : statusConfig.mode === 'ollama' ? t('modeLuring', 'Mode Offline (Ollama)') : t('modeCloud', 'Mode Cloud')}
+                            <span className={`inline-flex items-center gap-1 ${statusConfig.ready ? 'text-trido' : 'text-amber-700'}`}>
+                              {statusConfig.mode === 'agent' && <Network size={11} />}
+                              {statusConfig.text}
+                            </span>
                           </div>
                         </div>
                     </div>

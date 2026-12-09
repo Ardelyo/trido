@@ -46,14 +46,31 @@ export async function searchWikipedia(lang, query, limit = 4, fetchImpl = fetch)
     .filter(page => page && !page.missing && page.extract)
     .sort((a, b) => (a.index || 0) - (b.index || 0))
     .map(page => ({
-      title: page.title,
-      summary: String(page.extract).replace(/\s+/g, " ").trim().slice(0, 700),
+      title: plainText(page.title, 160),
+      summary: plainText(page.extract, 700),
       url: page.fullurl || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
       site: `${lang}.wikipedia.org`,
       image: page.thumbnail && page.thumbnail.source
         ? { url: page.thumbnail.source, width: page.thumbnail.width, height: page.thumbnail.height }
         : undefined,
     }));
+}
+
+/**
+ * Reduce text from the web to plain text: no tags, no control characters, one line, a length cap.
+ * It is data for the model to read, never markup for the page.
+ *
+ * :param value: Text from a search result.
+ * :param max: The most characters to keep.
+ * :return: The cleaned text.
+ */
+export function plainText(value, max) {
+  return String(value ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
 }
 
 /**

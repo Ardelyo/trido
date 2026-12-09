@@ -1,5 +1,6 @@
 import type { AgentStep, SourceRef } from '../types';
 import { resolveAgentSetup, type ResolvedAgentSetup } from './agentConfig';
+import { agentIsActive } from './aiStatus';
 import { askAgentConfirm } from './agentConfirm';
 import { useStore } from '../store';
 
@@ -10,7 +11,16 @@ import { useStore } from '../store';
  * public/site-actions.js. Its own chat widget is not mounted; Trido's Asisten is the interface.
  */
 
-type Engine = any;
+/** The parts of the browser runtime's Engine (public/runtime/engine.js) that Trido uses. */
+export interface Engine {
+  trace: EventTarget;
+  onAnswerDelta: ((delta: string) => void) | null;
+  onActionConfirm: ((items: any[]) => Promise<boolean>) | null;
+  onConsent: ((info: any) => Promise<'allow' | 'always' | 'decline'>) | null;
+  loadTop(): Promise<void>;
+  runTurn(prompt: string): Promise<{ text?: string } | undefined>;
+  resetHistory?(): void;
+}
 
 let enginePromise: Promise<Engine> | null = null;
 let engineSignature = '';
@@ -24,7 +34,7 @@ export const AGENT_LABELS: Record<string, string> = {
 };
 
 /** What each website_* action is called in the activity list, given its arguments. */
-function describeTool(name: string, args: any): { label: string; detail?: string } {
+export function describeTool(name: string, args: any): { label: string; detail?: string } {
   const a = args && typeof args === 'object' ? args : {};
   const short = (v: unknown, n = 60) => {
     const s = String(v ?? '').replace(/\s+/g, ' ').trim();
@@ -64,7 +74,7 @@ function describeTool(name: string, args: any): { label: string; detail?: string
 }
 
 /** Status of a finished tool span, from the runtime's result preview. */
-function toolOutcome(ev: any): AgentStep['status'] {
+export function toolOutcome(ev: any): AgentStep['status'] {
   if (ev.status === 'error') return 'error';
   const preview = String(ev.resultPreview || '');
   if (/"status"\s*:\s*"cancelled"/.test(preview)) return 'cancelled';
@@ -74,7 +84,17 @@ function toolOutcome(ev: any): AgentStep['status'] {
 }
 
 /** Load (or reuse) a runtime engine for this key, router and model. */
+let engineOverride: ((setup: ResolvedAgentSetup) => Promise<Engine>) | null = null;
+
+/** Tests only: replace the browser runtime with a fake engine. Pass null to restore. */
+export function setEngineFactoryForTests(factory: ((setup: ResolvedAgentSetup) => Promise<Engine>) | null): void {
+  engineOverride = factory;
+  enginePromise = null;
+  engineSignature = '';
+}
+
 async function getEngine(setup: ResolvedAgentSetup): Promise<Engine> {
+  if (engineOverride) return engineOverride(setup);
   const signature = `${setup.router}|${setup.model}|${setup.isDefault ? 'default' : setup.key.slice(-6)}`;
   if (enginePromise && engineSignature === signature) return enginePromise;
   engineSignature = signature;
@@ -82,7 +102,7 @@ async function getEngine(setup: ResolvedAgentSetup): Promise<Engine> {
     // A full URL: Vite's dev server would otherwise add ?import and refuse a /public file.
     const runtimeUrl = `${window.location.origin}/runtime/engine.js`;
     const mod = await import(/* @vite-ignore */ runtimeUrl);
-    const engine = new mod.Engine({
+    const engine: Engine = new mod.Engine({
       originUrl: window.location.origin,
       sandboxWorkerUrl: '/runtime/sandbox-worker.js',
       byokKey: setup.key,
@@ -155,7 +175,8 @@ export class AgentUnavailableError extends Error {}
 
 /** True when the teacher has set up a key, so prompts go to the agent network. */
 export function agentModeReady(): boolean {
-  return resolveAgentSetup() !== null;
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+  return agentIsActive(resolveAgentSetup(), useStore.getState().aiPreference, online);
 }
 
 // When the chat is cleared (or a new board starts), the agents forget the old conversation too.

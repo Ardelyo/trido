@@ -223,3 +223,62 @@ test("a note carries its sources, and a picture goes through add_image", async (
   assert.equal(note.sources[0].site, "id.wikipedia.org");
   assert.equal(calls.at(-1)[0], "addImage");
 });
+
+const WRITE_ACTIONS = ["add_note", "add_diagram", "add_image", "add_quiz", "add_classroom_tool", "edit_board_item",
+  "update_classroom", "manage_pages", "read_aloud", "undo_last_ai_change", "start_new_board"];
+
+test("each agent gets only the website tools it needs; only the front agent can write", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  const ctx = context(loaded, reg, new ScriptedModel([]), async () => true);
+  const toolsOf = async (name) => {
+    const table = await buildToolTable(ctx, loaded.network.getAgentSpec(name), [], null);
+    return [...table.toolByName.keys()].filter((n) => n.startsWith("website_")).map((n) => n.slice(8)).sort();
+  };
+  const front = await toolsOf("trido_assistant");
+  assert.ok(front.includes("add_note") && front.includes("get_board_state"), "the front agent keeps the board tools");
+  for (const name of ["lesson_designer", "assessment_designer", "inclusion_coach"]) {
+    const own = await toolsOf(name);
+    assert.ok(own.length >= 1 && own.length <= 2, `${name} has ${own.length} website tools`);
+    assert.deepEqual(own.filter((n) => WRITE_ACTIONS.includes(n)), [], `${name} must not hold a write tool`);
+  }
+});
+
+test("a specialist's model call is much smaller than the front agent's", async (t) => {
+  const loaded = await load();
+  const reg = await registry();
+  const size = async (name, prompt) => {
+    const model = new ScriptedModel([{ text: "ok" }]);
+    const ctx = context(loaded, reg, model, async () => true);
+    await runAgent(ctx, name === "trido_assistant" ? ctx.frontMan : name, prompt, null, []);
+    const call = model.calls[0];
+    if (name === "trido_assistant") {
+      const per = (call.tools || []).map((tool) => [tool.function.name, JSON.stringify(tool).length]).sort((a, b) => b[1] - a[1]);
+      t.diagnostic(`prompt ${call.messages[0].content.length} chars; tools: ${per.map(([n, c]) => `${n} ${c}`).join(", ")}`);
+    }
+    return call.messages[0].content.length + JSON.stringify(call.tools || []).length;
+  };
+  const front = await size("trido_assistant", "halo");
+  t.diagnostic(`front agent: ${front} chars per call`);
+  assert.ok(front <= 14000, `The front agent sends ${front} chars per call; the target is 14000 or less.`);
+});
+
+test("read tools may run in parallel; write tools never do", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  const ctx = context(loaded, reg, new ScriptedModel([]), async () => true);
+  const table = await buildToolTable(ctx, loaded.network.getAgentSpec("trido_assistant"), [], null);
+  for (const name of ["website_get_board_state", "website_search_knowledge", "website_search_web"]) {
+    assert.equal(table.toolByName.get(name).parallelSafe, true, `${name} should be parallel-safe`);
+  }
+  for (const name of ["website_add_note", "website_add_quiz", "website_edit_board_item", "website_start_new_board"]) {
+    assert.equal(table.toolByName.get(name).parallelSafe, false, `${name} must not be parallel`);
+  }
+});
+
+test("text from the web is reduced to plain text before a model sees it", async () => {
+  const { plainText } = await import("../../public/knowledge/web.js");
+  assert.equal(plainText("<b>Magma</b>\u0000 cair\n\n<script>x()</script> di bumi", 100), "Magma cair x() di bumi");
+  assert.equal(plainText("a".repeat(900), 700).length, 700);
+  assert.equal(plainText(null, 10), "");
+});

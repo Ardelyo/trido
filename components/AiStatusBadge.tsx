@@ -1,10 +1,10 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Sparkles, WifiOff, Cloud, HardDrive, AlertTriangle, Settings } from 'lucide-react';
+import { WifiOff, Cloud, AlertTriangle, Settings } from 'lucide-react';
 
 interface AiStatusBadgeProps {
   status: {
-    mode?: 'gemini' | 'ollama' | 'vertex' | 'unavailable';
+    mode?: 'agent' | 'gemini' | 'ollama' | 'vertex' | 'unavailable';
     text: string;
     detail: string;
     color: string;
@@ -24,25 +24,10 @@ export const AiStatusBadge: React.FC<AiStatusBadgeProps> = ({ status, onPullMode
       title={`${status.text}: ${status.detail} (Klik untuk pengaturan)`}
       className={`flex items-center gap-2.5 ${status.color} backdrop-blur px-3.5 py-1.5 rounded-full border shadow-xs transition-all group relative cursor-pointer hover:shadow-sm hover:scale-[1.01] select-none`}
     >
-      {/* Icon Badge */}
       <div className="flex items-center justify-center shrink-0">
-        {isOffline ? (
-          <div className="p-0.5 text-emerald-700">
-            <WifiOff size={13} className="stroke-[2.5]" />
-          </div>
-        ) : status.mode === 'vertex' ? (
-          <div className="p-0.5 text-purple-700">
-            <Sparkles size={13} className="stroke-[2.5]" />
-          </div>
-        ) : status.mode === 'gemini' ? (
-          <div className="p-0.5 text-blue-700">
-            <Cloud size={13} className="stroke-[2.5]" />
-          </div>
-        ) : (
-          <div className="p-0.5 text-amber-700">
-            <AlertTriangle size={13} className="stroke-[2.5]" />
-          </div>
-        )}
+        {isOffline ? <WifiOff size={16} />
+          : status.mode === 'unavailable' ? <AlertTriangle size={16} />
+          : <Cloud size={16} />}
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -70,7 +55,7 @@ export const AiStatusBadge: React.FC<AiStatusBadgeProps> = ({ status, onPullMode
           }}
           className="ml-1 bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1 shadow-sm"
         >
-          <Settings size={11} /> Opsi Ollama
+          <Settings size={14} /> Buka Pengaturan
         </button>
       )}
     </div>

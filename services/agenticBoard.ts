@@ -1,3 +1,4 @@
+import { checkNoteText, checkQuestions } from './boardValidation';
 import { useStore } from '../store';
 import type { AgentAction, DomElementState } from '../types';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
@@ -50,6 +51,10 @@ let version = 0;
 /** Called by App once the fabric canvas exists. */
 export function installAgenticBoard(ref: { current: any }): void {
   canvasRef = ref;
+  for (const name of ['addNote', 'addDiagram', 'addImage', 'addQuiz', 'addClassroomTool'] as const) {
+    const original = (TridoBoard as any)[name].bind(TridoBoard);
+    (TridoBoard as any)[name] = (args: unknown) => writeOnce(name, args, () => original(args));
+  }
   (window as any).TridoBoard = TridoBoard;
   // Dev builds only: lets browser checks drive the chat state (not in production bundles).
   if ((import.meta as any).env?.DEV) (window as any).__tridoStore = useStore;
@@ -238,6 +243,28 @@ async function placeWidget(componentType: string, config: Record<string, any>, p
 let turnSources: SourceRef[] = [];
 
 /** Origins the teacher allowed for web sources in this tab ("Izinkan sekali" lasts for the turn). */
+// Writes already done this turn, so a repeated identical call does not add the same card twice.
+const turnWrites = new Map<string, Receipt>();
+
+/**
+ * Run a board write once per turn for the same arguments.
+ *
+ * :param method: The board method name.
+ * :param args: The call's arguments.
+ * :param run: Does the write.
+ * :return: The receipt; a repeat of an identical call gets the first receipt, marked duplicate.
+ */
+export async function writeOnce(method: string, args: unknown, run: () => Promise<Receipt>): Promise<Receipt> {
+  let key = '';
+  try { key = `${method}:${JSON.stringify(args)}`; } catch { return run(); }
+  const prev = turnWrites.get(key);
+  if (prev) return { ...prev, duplicate: true, note: 'The same call was already done this turn. Nothing was added again.' } as Receipt;
+  const result = await run();
+  if (result.ok) turnWrites.set(key, result);
+  return result;
+}
+
+let webAsk: Promise<string | null> | null = null;
 let webAllowedThisTurn = false;
 
 /** Image hosts an agent may show: Wikimedia's own file servers only. */
@@ -300,6 +327,8 @@ export const TridoBoard = {
     const markdown = String(args.markdown || '').trim();
     if (!markdown) return { ok: false, reason: 'The note has no text.', field: 'markdown' };
     const sources = cleanSources(args.sources);
+    const text = checkNoteText(markdown, sources.length);
+    if (text.ok === false) return { ok: false, reason: text.reason, field: text.field };
     return placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown, ...(sources.length ? { sources } : {}) }, args.position);
   },
 
@@ -344,6 +373,7 @@ export const TridoBoard = {
   /** site-actions.js: start collecting the sources of one turn. */
   beginTurnSources(): void {
     turnSources = [];
+    turnWrites.clear();
     webAllowedThisTurn = false;
   },
 
@@ -370,17 +400,22 @@ export const TridoBoard = {
     const cfg = useAgentConfig.getState();
     if (cfg.webSearch === 'off') return 'The teacher turned web sources off in Settings. Answer from the knowledge base or say you are not sure.';
     if (cfg.webSearch === 'always' || webAllowedThisTurn) return null;
-    const answer = await askAgentChoice({
-      title: 'Cari sumber di Wikipedia?',
-      message: `Agen ingin mencari "${String(args.query).slice(0, 80)}" di ${args.origin} untuk memeriksa fakta. Yang dikirim hanya kata kunci ini.`,
-      confirmLabel: 'Izinkan',
-      alwaysLabel: 'Selalu izinkan',
-      cancelLabel: 'Jangan',
-      variant: 'primary',
-    });
-    if (answer === 'always') { cfg.setConfig({ webSearch: 'always' }); return null; }
-    if (answer === 'confirm') { webAllowedThisTurn = true; return null; }
-    return 'The teacher declined the web search. Do not search the web again this turn.';
+    // Parallel searches share one question: the second call waits for the first answer.
+    if (webAsk) return webAsk;
+    webAsk = (async (): Promise<string | null> => {
+      const answer = await askAgentChoice({
+        title: 'Cari sumber di Wikipedia?',
+        message: `Agen ingin mencari "${String(args.query).slice(0, 80)}" di ${args.origin} untuk memeriksa fakta. Yang dikirim hanya kata kunci ini.`,
+        confirmLabel: 'Izinkan',
+        alwaysLabel: 'Selalu izinkan',
+        cancelLabel: 'Jangan',
+        variant: 'primary',
+      });
+      if (answer === 'always') { cfg.setConfig({ webSearch: 'always' }); return null; }
+      if (answer === 'confirm') { webAllowedThisTurn = true; return null; }
+      return 'The teacher declined the web search. Do not search the web again this turn.';
+    })().finally(() => { webAsk = null; });
+    return webAsk;
   },
 
 
@@ -399,15 +434,9 @@ export const TridoBoard = {
   async addQuiz(args: { kind: string; title?: string; questions?: any[]; statement?: string; isTrue?: boolean; prompt?: string; pairs?: any[]; cards?: any[]; position?: string }): Promise<Receipt> {
     const title = String(args.title || '').trim() || 'Kuis';
     if (args.kind === 'multiple_choice') {
-      const qs = (Array.isArray(args.questions) ? args.questions : []).map((q: any) => ({
-        type: 'multiple_choice',
-        question: String(q?.question || '').trim(),
-        options: cleanList(q?.options, 6),
-        correctIndex: Number(q?.correctIndex),
-      }));
-      const bad = qs.findIndex((q) => !q.question || q.options.length < 2 || !Number.isInteger(q.correctIndex) || q.correctIndex < 0 || q.correctIndex >= q.options.length);
-      if (!qs.length) return { ok: false, reason: 'Add at least one question.', field: 'questions' };
-      if (bad >= 0) return { ok: false, reason: `Question ${bad + 1} needs text, 2-6 options and a correctIndex that points at one of them.`, field: 'questions' };
+      const checked = checkQuestions(args.questions);
+      if (checked.ok === false) return { ok: false, reason: checked.reason, field: checked.field };
+      const qs = checked.value;
       if (qs.length === 1) return placeWidget('QUIZ_MULTIPLE_CHOICE', { title, question: qs[0].question, options: qs[0].options, correctIndex: qs[0].correctIndex }, args.position);
       return placeWidget('QUIZ_APP', { title, questions: qs }, args.position);
     }
