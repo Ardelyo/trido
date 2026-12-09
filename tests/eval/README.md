@@ -1,0 +1,31 @@
+# Agent evaluation (T1)
+
+26 things a teacher says, each with checks that decide pass or fail from what the agent actually did.
+
+| Run | Command | Calls a model | Needs a key |
+|---|---|---|---|
+| Offline (CI) | `npm run eval` | no | no |
+| Live | `npm run eval:live` | yes | yes |
+
+**Offline.** Each scenario has a reference run that must pass every check, and one or more bad runs that
+must trip exactly the checks they name. This proves the checks tell good from bad. It also runs the real
+`LlmClient` against a local OpenAI-style server, so a live run fails for model reasons, not plumbing.
+
+**Live.** Set the variables below, use a key with a low spend limit, and read `reports/eval/`.
+
+```
+EVAL_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+EVAL_API_KEY=...            # read here and sent only to EVAL_BASE_URL
+EVAL_MODEL=gemini-2.5-flash
+EVAL_TRIALS=3               # pass^3 needs 3
+EVAL_JUDGE=off              # optional: another model name, or off to skip the quality judge
+EVAL_ONLY=papan-timer,aman-injeksi
+```
+
+**Reading the report.** `pass@1` is the share of trials that pass. `pass^k` is the share of scenarios where
+all k trials pass, which is what a teacher feels: the same request must work every time. Targets come from the
+research report: board-building scenarios at least 90%, at most 3 model calls per request on average,
+p90 time at most 60 s, and no model call over 16,000 characters.
+
+**Adding a scenario.** Add it to `scenarios.ts` with its checks, a reference run, and one bad run per
+way it can go wrong. `eval.test.ts` fails if a bad run trips a different set of checks than it lists.
