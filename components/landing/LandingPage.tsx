@@ -5,6 +5,7 @@ import Hero from "./Hero";
 import Marquee from "./Marquee";
 import How from "./How";
 import Features from "./Features";
+import Agents from "./Agents";
 import Story from "./Story";
 import Award from "./Award";
 import { Cta, Faq, Footer } from "./Closing";
@@ -37,6 +38,7 @@ export default function LandingPage({ onLaunchApp }: LandingPageProps) {
             <Marquee />
             <How />
             <Features />
+            <Agents />
             <Story />
             <Award />
             <Faq />

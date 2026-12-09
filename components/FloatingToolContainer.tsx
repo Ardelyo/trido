@@ -23,7 +23,9 @@ export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({
   // Clamp to the viewport so tools never spill off-screen on phones (no-op on desktop).
   const width = typeof window !== 'undefined' ? Math.min(preferredWidth, window.innerWidth - 24) : preferredWidth;
   const height = typeof window !== 'undefined' ? Math.min(preferredHeight, window.innerHeight - 100) : preferredHeight;
-  const safeLeft = typeof window !== 'undefined' ? Math.min(Math.max(16, defaultPosition.x), Math.max(16, window.innerWidth - width - 20)) : defaultPosition.x;
+  // On wide screens start clear of the sidebar (it ends near 276 px), not on top of it.
+  const minLeft = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 296 : 16;
+  const safeLeft = typeof window !== 'undefined' ? Math.min(Math.max(minLeft, defaultPosition.x), Math.max(16, window.innerWidth - width - 20)) : defaultPosition.x;
   const safeTop = typeof window !== 'undefined' ? Math.min(Math.max(60, defaultPosition.y), Math.max(60, window.innerHeight - height - 20)) : defaultPosition.y;
 
   return (
@@ -58,12 +60,12 @@ export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({
                 <div className="w-7 h-7 rounded-full bg-trido flex items-center justify-center text-white shadow-xs">
                    <Icon size={14} />
                 </div>
-                <span className="text-[13px] font-bold text-ink tracking-tight">{title}</span>
+                <span className="text-sm font-bold text-ink tracking-tight">{title}</span>
              </div>
              <div className="flex items-center gap-1">
                 <button 
                   onClick={onClose}
-                  className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors cursor-pointer"
+                  className="w-7 h-7 flex items-center justify-center text-ink/60 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors cursor-pointer"
                   title="Tutup"
                 >
                   <X size={15} strokeWidth={2.5} />

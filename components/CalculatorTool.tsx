@@ -50,15 +50,15 @@ export const CalculatorTool: React.FC = () => {
   };
 
   const btnClass = "flex items-center justify-center py-2.5 sm:py-3 text-base sm:text-lg font-bold rounded-xl transition-all active:scale-95 shadow-sm select-none cursor-pointer";
-  const numClass = `${btnClass} bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/80`;
+  const numClass = `${btnClass} bg-white text-ink/85 hover:bg-ink/5 border border-slate-200/80`;
   const opClass = `${btnClass} bg-trido text-white hover:bg-trido-deep`;
-  const actionClass = `${btnClass} bg-slate-100 text-slate-600 hover:bg-slate-200`;
+  const actionClass = `${btnClass} bg-ink/5 text-ink/75 hover:bg-ink/10`;
 
   return (
-    <div className="flex flex-col h-full w-full bg-slate-50 p-3 justify-between font-sans select-none">
+    <div className="flex flex-col h-full w-full bg-ink/3 p-3 justify-between font-sans select-none">
       {/* Display Screen */}
-      <div className="flex flex-col justify-end p-3.5 mb-2 bg-white rounded-2xl shadow-inner border border-slate-200 overflow-hidden shrink-0">
-        <div className="text-right text-slate-400 text-xs h-4 mb-0.5 font-mono truncate">
+      <div className="flex flex-col justify-end p-3.5 mb-2 bg-white rounded-2xl shadow-inner border border-ink/15 overflow-hidden shrink-0">
+        <div className="text-right text-ink/60 text-xs h-4 mb-0.5 font-mono truncate">
           {equation}
         </div>
         <div className="text-right text-2xl sm:text-3xl font-extrabold text-ink tracking-tight font-mono truncate">

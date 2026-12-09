@@ -44,6 +44,8 @@ function playChime() {
   } catch {}
 }
 
+const MODE_LABEL: Record<string, string> = { CLOCK: 'Jam', TIMER: 'Timer', STOPWATCH: 'Stopwatch', ALARM: 'Alarm' };
+
 export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
   const { t, language } = useTranslation();
   const experimentalConfig = useStore(state => state.experimentalConfig);
@@ -182,16 +184,16 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
   return (
     <div className="flex flex-col h-full bg-white font-sans overflow-hidden">
       {/* Tabs */}
-      <div className="flex border-b border-slate-100 bg-slate-50/50">
+      <div className="flex border-b border-ink/10 bg-slate-50/50">
         {(['CLOCK', 'TIMER', 'STOPWATCH', 'ALARM'] as Mode[]).map((m) => (
           <button
             key={m}
             onClick={() => setMode(m)}
-            className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest transition-all ${
-              mode === m ? 'text-trido bg-white border-b-2 border-trido' : 'text-slate-400 hover:text-slate-600'
+            className={`flex-1 min-h-(--hit) text-sm font-semibold transition-all ${
+              mode === m ? 'text-trido bg-white border-b-2 border-trido' : 'text-ink/60 hover:text-ink/75'
             }`}
           >
-            {m}
+            {MODE_LABEL[m]}
           </button>
         ))}
       </div>
@@ -208,10 +210,10 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
           >
             {mode === 'CLOCK' && (
               <div className="text-center">
-                <div className="text-5xl font-black text-ink tracking-tighter font-mono">
+                <div className="text-5xl font-bold text-ink tracking-tighter font-mono">
                   {currentTime.toLocaleTimeString(language === 'en' ? 'en-US' : 'id-ID', { hour12: false })}
                 </div>
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2">
+                <div className="text-xs font-bold text-ink/60 mt-2">
                   {currentTime.toLocaleDateString(language === 'en' ? 'en-US' : 'id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}
                 </div>
               </div>
@@ -246,16 +248,16 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <div className={`text-3xl font-black font-mono tracking-tight ${timeLeft === 0 ? 'text-rose-500 animate-pulse' : 'text-ink'}`}>
+                      <div className={`text-3xl font-bold font-mono tracking-tight ${timeLeft === 0 ? 'text-rose-500 animate-pulse' : 'text-ink'}`}>
                         {formatTime(timeLeft)}
                       </div>
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
-                        Time Timer
+                      <span className="text-xs font-bold text-ink/60 mt-1">
+                        Sisa waktu
                       </span>
                     </div>
                   </div>
                 ) : (
-                  <div className={`text-6xl font-black tracking-tighter font-mono ${timeLeft === 0 ? 'text-rose-500 animate-pulse' : 'text-ink'}`}>
+                  <div className={`text-6xl font-bold tracking-tighter font-mono ${timeLeft === 0 ? 'text-rose-500 animate-pulse' : 'text-ink'}`}>
                     {formatTime(timeLeft)}
                   </div>
                 )}
@@ -263,10 +265,10 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                 <div className="mt-3 flex items-center gap-3">
                   <button
                     onClick={() => setIsVisualPie(!isVisualPie)}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
                       isVisualPie
                         ? 'bg-trido/5 border-trido/20 text-trido'
-                        : 'bg-white border-slate-200 text-slate-500 hover:text-slate-700'
+                        : 'bg-white border-ink/15 text-ink/65 hover:text-ink/85'
                     }`}
                     title="Beralih Mode Visual Lingkaran"
                   >
@@ -278,31 +280,31 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                 <div className="flex flex-wrap items-center justify-center gap-1 mt-2.5">
                   <button
                     onClick={() => { setIsActive(false); setTotalSeconds(1500); setTimeLeft(1500); }}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
                   >
                     🍅 25m
                   </button>
                   <button
                     onClick={() => { setIsActive(false); setTotalSeconds(600); setTimeLeft(600); }}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
                   >
                     🗣️ 10m
                   </button>
                   <button
                     onClick={() => { setIsActive(false); setTotalSeconds(300); setTimeLeft(300); }}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
                   >
                     🎤 5m
                   </button>
                   <button
                     onClick={() => { setIsActive(false); setTotalSeconds(180); setTimeLeft(180); }}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
                   >
                     ⚖️ 3m
                   </button>
                   <button
                     onClick={() => { setIsActive(false); setTotalSeconds(60); setTimeLeft(60); }}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-trido/5 hover:text-trido text-[10px] font-bold text-slate-600 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
                   >
                     ⚡ 1m
                   </button>
@@ -312,7 +314,7 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                   <button onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
                     {isActive ? <Pause size={20} /> : <Play size={20} className="ml-1" />}
                   </button>
-                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-slate-200 hover:bg-slate-300 text-slate-600 shadow-lg transition-all active:scale-90">
+                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-ink/10 hover:bg-ink/20 text-ink/75 shadow-lg transition-all active:scale-90">
                     <RotateCcw size={20} />
                   </button>
                 </div>
@@ -321,14 +323,14 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
 
             {mode === 'STOPWATCH' && (
               <div className="flex flex-col items-center">
-                <div className="text-6xl font-black tracking-tighter text-ink font-mono">
+                <div className="text-6xl font-bold tracking-tighter text-ink font-mono">
                   {formatTime(stopwatchTime)}
                 </div>
                 <div className="mt-6 flex gap-4">
                   <button onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
                     {isActive ? <Pause size={20} /> : <Play size={20} className="ml-1" />}
                   </button>
-                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-slate-200 hover:bg-slate-300 text-slate-600 shadow-lg transition-all active:scale-90">
+                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-ink/10 hover:bg-ink/20 text-ink/75 shadow-lg transition-all active:scale-90">
                     <RotateCcw size={20} />
                   </button>
                 </div>
@@ -337,12 +339,12 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
 
             {mode === 'ALARM' && (
               <div className="flex flex-col items-center w-full max-w-[200px]">
-                <Bell size={40} className={`mb-4 ${isAlarmActive ? 'text-trido animate-bounce' : 'text-slate-300'}`} />
+                <Bell size={40} className={`mb-4 ${isAlarmActive ? 'text-trido animate-bounce' : 'text-ink/40'}`} />
                 <input
                   type="time"
                   value={alarmTime}
                   onChange={(e) => setAlarmTime(e.target.value)}
-                  className="w-full text-2xl font-black text-center border-b-2 border-slate-200 focus:border-trido/50 outline-none py-2 bg-transparent text-ink"
+                  className="w-full text-2xl font-bold text-center border-b-2 border-ink/15 focus:border-trido/50 outline-none py-2 bg-transparent text-ink"
                 />
                 <button
                   onClick={() => setIsAlarmActive(!isAlarmActive)}
@@ -359,10 +361,10 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
       </div>
 
       {/* Decorative footer */}
-      <div className="p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-center gap-2">
-         <div className="w-1 h-1 rounded-full bg-slate-300" />
-         <div className="w-1 h-1 rounded-full bg-slate-300" />
-         <div className="w-1 h-1 rounded-full bg-slate-300" />
+      <div className="p-3 bg-ink/3 border-t border-ink/10 flex items-center justify-center gap-2">
+         <div className="w-1 h-1 rounded-full bg-ink/20" />
+         <div className="w-1 h-1 rounded-full bg-ink/20" />
+         <div className="w-1 h-1 rounded-full bg-ink/20" />
       </div>
     </div>
   );

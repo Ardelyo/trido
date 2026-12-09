@@ -90,22 +90,22 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
         </div>
 
         {/* Function Type Selector */}
-        <div className="flex bg-slate-950 p-1 rounded-lg text-[10px] font-bold">
+        <div className="flex bg-slate-950 p-1 rounded-lg text-xs font-bold">
           <button
             onClick={() => { setFuncType('QUADRATIC'); setA(1); setB(-2); setC(-3); }}
-            className={`px-2 py-0.5 rounded transition ${funcType === 'QUADRATIC' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}`}
+            className={`px-2 py-0.5 rounded transition ${funcType === 'QUADRATIC' ? 'bg-cyan-500 text-slate-950' : 'text-ink/60'}`}
           >
             Kuadrat
           </button>
           <button
             onClick={() => { setFuncType('LINEAR'); setA(1.5); setB(1); }}
-            className={`px-2 py-0.5 rounded transition ${funcType === 'LINEAR' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}`}
+            className={`px-2 py-0.5 rounded transition ${funcType === 'LINEAR' ? 'bg-cyan-500 text-slate-950' : 'text-ink/60'}`}
           >
             Linear
           </button>
           <button
             onClick={() => { setFuncType('SIN'); setA(2); setB(1); setC(0); }}
-            className={`px-2 py-0.5 rounded transition ${funcType === 'SIN' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}`}
+            className={`px-2 py-0.5 rounded transition ${funcType === 'SIN' ? 'bg-cyan-500 text-slate-950' : 'text-ink/60'}`}
           >
             Sinus
           </button>
@@ -169,7 +169,7 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
       {/* Interactive Parameter Sliders */}
       <div className="p-3 bg-slate-800/90 border-t border-slate-700 text-xs flex items-center justify-around gap-4 shrink-0 font-mono">
         <div className="flex items-center gap-2">
-          <span className="text-slate-400">a:</span>
+          <span className="text-ink/60">a:</span>
           <input
             type="range" min="-3" max="3" step="0.5" value={a}
             onChange={e => setA(Number(e.target.value))}
@@ -179,7 +179,7 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-slate-400">b:</span>
+          <span className="text-ink/60">b:</span>
           <input
             type="range" min="-5" max="5" step="0.5" value={b}
             onChange={e => setB(Number(e.target.value))}
@@ -189,7 +189,7 @@ export const MathGraphTool: React.FC<MathGraphProps> = ({ config }) => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-slate-400">c:</span>
+          <span className="text-ink/60">c:</span>
           <input
             type="range" min="-6" max="6" step="1" value={c}
             onChange={e => setC(Number(e.target.value))}

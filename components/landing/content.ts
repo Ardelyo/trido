@@ -2,6 +2,7 @@ const en = {
   nav: {
     how: "How it works",
     features: "Features",
+    agents: "Agents",
     story: "Story",
     award: "Recognition",
     faq: "FAQ",
@@ -140,8 +141,32 @@ const en = {
     cloudOn: "Cloud",
     cloudOff: "Offline",
   },
-  story: {
+  agents: {
     pill: "03",
+    kicker: "Open Agentic Web",
+    title: "A team of agents, open to the web.",
+    sub: "Behind the Asisten is a network of four agents that runs in your browser. It is described in public files, so other agentic websites can find it and call it.",
+    front: { t: "Asisten Trido", d: "Talks with the teacher. The only agent allowed to write on the board." },
+    team: [
+      { t: "Lesson designer", d: "Plans Memahami, Mengaplikasi, Merefleksi." },
+      { t: "Assessment designer", d: "Quizzes with checked answers." },
+      { t: "Inclusion coach", d: "Adapts for different learners." },
+    ],
+    points: [
+      { t: "Sources you can check", d: "Facts come with numbered Wikipedia sources. A card without one is marked “not verified”." },
+      { t: "Asks first", d: "Searching the web and replacing the board both wait for the teacher's yes." },
+      { t: "One undo", d: "Everything from one request comes back with a single tap." },
+      { t: "No key needed", d: "The AI is provided. Teachers can still use their own key in Settings." },
+    ],
+    filesTitle: "Public files",
+    files: [
+      { href: "/agent-manifest.json", label: "Agent manifest" },
+      { href: "/trido_classroom.network.json", label: "Agent network" },
+      { href: "/runtime/index.js", label: "Browser runtime" },
+    ],
+  },
+  story: {
+    pill: "04",
     kicker: "Why we built it",
     title: "It started with one teacher.",
     p1: "Pak Dadan M. Ramdhan — “Pak Damar” — teaches Bahasa Indonesia at SMPN 20 Bandung. He lives with a disability and has never stopped teaching.",
@@ -152,7 +177,7 @@ const en = {
     tagline: "TRIDO: Together building inclusive education",
   },
   award: {
-    pill: "04",
+    pill: "05",
     kicker: "Recognition",
     title: "2nd place in the world.",
     sub: "Gemma 4 Good Hackathon by Google — a challenge to build with Gemma 4 for real-world impact.",
@@ -170,7 +195,7 @@ const en = {
     by: "Presented by",
   },
   faq: {
-    pill: "05",
+    pill: "06",
     kicker: "FAQ",
     title: "Good questions.",
     items: [
@@ -182,7 +207,7 @@ const en = {
     ],
   },
   cta: {
-    pill: "06",
+    pill: "07",
     title: "Bring TRIDO to your classroom.",
     sub: "Leave your email and we'll arrange a live demo — in English or Bahasa Indonesia.",
     placeholder: "you@school.id",
@@ -203,6 +228,7 @@ const id: Dict = {
   nav: {
     how: "Cara kerja",
     features: "Fitur",
+    agents: "Tim agen",
     story: "Cerita",
     award: "Penghargaan",
     faq: "FAQ",
@@ -341,8 +367,32 @@ const id: Dict = {
     cloudOn: "Cloud",
     cloudOff: "Offline",
   },
-  story: {
+  agents: {
     pill: "03",
+    kicker: "Open Agentic Web",
+    title: "Satu tim agen, terbuka untuk web.",
+    sub: "Di balik Asisten ada jaringan empat agen yang berjalan di browser Anda. Jaringan ini dijelaskan dalam file publik, jadi situs agentik lain bisa menemukannya dan memanggilnya.",
+    front: { t: "Asisten Trido", d: "Berbicara dengan guru. Satu-satunya agen yang boleh menulis di papan." },
+    team: [
+      { t: "Perancang Pelajaran", d: "Menyusun Memahami, Mengaplikasi, Merefleksi." },
+      { t: "Perancang Asesmen", d: "Kuis dengan jawaban yang diperiksa." },
+      { t: "Pendamping Inklusi", d: "Menyesuaikan untuk murid yang beragam." },
+    ],
+    points: [
+      { t: "Sumber yang bisa dicek", d: "Fakta disertai sumber Wikipedia bernomor. Kartu tanpa sumber ditandai “belum diverifikasi”." },
+      { t: "Bertanya dulu", d: "Mencari di web dan mengganti papan selalu menunggu persetujuan guru." },
+      { t: "Sekali batalkan", d: "Semua hasil satu permintaan bisa ditarik dengan satu ketukan." },
+      { t: "Tanpa kunci AI", d: "AI sudah disediakan. Guru tetap bisa memakai kunci sendiri di Pengaturan." },
+    ],
+    filesTitle: "File publik",
+    files: [
+      { href: "/agent-manifest.json", label: "Manifest agen" },
+      { href: "/trido_classroom.network.json", label: "Jaringan agen" },
+      { href: "/runtime/index.js", label: "Runtime browser" },
+    ],
+  },
+  story: {
+    pill: "04",
     kicker: "Mengapa kami membuatnya",
     title: "Semua berawal dari satu guru.",
     p1: "Pak Dadan M. Ramdhan — “Pak Damar” — mengajar Bahasa Indonesia di SMPN 20 Bandung. Beliau penyandang disabilitas dan tidak pernah berhenti mengajar.",
@@ -353,7 +403,7 @@ const id: Dict = {
     tagline: "TRIDO: Bersama Wujudkan Pendidikan Inklusif",
   },
   award: {
-    pill: "04",
+    pill: "05",
     kicker: "Penghargaan",
     title: "Juara 2 Dunia.",
     sub: "Gemma 4 Good Hackathon by Google — tantangan membangun solusi dengan Gemma 4 untuk dampak nyata.",
@@ -371,7 +421,7 @@ const id: Dict = {
     by: "Dipresentasikan oleh",
   },
   faq: {
-    pill: "05",
+    pill: "06",
     kicker: "FAQ",
     title: "Pertanyaan yang sering muncul.",
     items: [
@@ -383,7 +433,7 @@ const id: Dict = {
     ],
   },
   cta: {
-    pill: "06",
+    pill: "07",
     title: "Bawa TRIDO ke kelas Anda.",
     sub: "Tinggalkan email Anda dan kami akan mengatur demo langsung — dalam Bahasa Indonesia atau English.",
     placeholder: "anda@sekolah.id",

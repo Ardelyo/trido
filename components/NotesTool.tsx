@@ -49,13 +49,13 @@ export const NotesTool: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-white font-sans">
       {/* Toolbar */}
-      <div className="flex items-center gap-1 p-2 bg-slate-50 border-b border-slate-100 flex-wrap">
-        <button type="button" onClick={() => appendFormat(' **teks tebal**')} title="Tebal" className="p-2 text-slate-500 hover:text-ink hover:bg-white rounded-lg transition-colors cursor-pointer"><Bold size={16} /></button>
-        <button type="button" onClick={() => appendFormat(' *teks miring*')} title="Miring" className="p-2 text-slate-500 hover:text-ink hover:bg-white rounded-lg transition-colors cursor-pointer"><Italic size={16} /></button>
-        <button type="button" onClick={() => appendFormat('\n- Poin catatan')} title="Daftar" className="p-2 text-slate-500 hover:text-ink hover:bg-white rounded-lg transition-colors cursor-pointer"><List size={16} /></button>
-        <div className="w-px h-4 bg-slate-200 mx-1" />
-        <button type="button" onClick={handlePinToBoard} title="Tempel ke Papan Tulis" className="p-2 text-slate-500 hover:text-ink hover:bg-white rounded-lg transition-colors ml-auto cursor-pointer"><Save size={16} /></button>
-        <button type="button" onClick={() => setNote('')} title="Bersihkan Catatan" className="p-2 text-slate-500 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"><Trash2 size={16} /></button>
+      <div className="flex items-center gap-1 p-2 bg-ink/3 border-b border-ink/10 flex-wrap">
+        <button type="button" onClick={() => appendFormat(' **teks tebal**')} title="Tebal" className="p-2 text-ink/65 hover:text-ink hover:bg-white rounded-lg transition-colors cursor-pointer"><Bold size={16} /></button>
+        <button type="button" onClick={() => appendFormat(' *teks miring*')} title="Miring" className="p-2 text-ink/65 hover:text-ink hover:bg-white rounded-lg transition-colors cursor-pointer"><Italic size={16} /></button>
+        <button type="button" onClick={() => appendFormat('\n- Poin catatan')} title="Daftar" className="p-2 text-ink/65 hover:text-ink hover:bg-white rounded-lg transition-colors cursor-pointer"><List size={16} /></button>
+        <div className="w-px h-4 bg-ink/10 mx-1" />
+        <button type="button" onClick={handlePinToBoard} title="Tempel ke Papan Tulis" className="p-2 text-ink/65 hover:text-ink hover:bg-white rounded-lg transition-colors ml-auto cursor-pointer"><Save size={16} /></button>
+        <button type="button" onClick={() => setNote('')} title="Bersihkan Catatan" className="p-2 text-ink/65 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"><Trash2 size={16} /></button>
       </div>
 
       {/* Editor */}
@@ -63,11 +63,11 @@ export const NotesTool: React.FC = () => {
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t('notesPlaceholder', 'Tulis catatan pelajaran di sini...')}
-        className="flex-1 p-6 text-[15px] leading-relaxed text-slate-700 bg-transparent outline-none resize-none font-medium placeholder:text-slate-300"
+        className="flex-1 p-6 text-[15px] leading-relaxed text-ink/85 bg-transparent outline-none resize-none font-medium placeholder:text-ink/40"
       />
 
-      <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-between items-center shrink-0">
-         <span className="text-[11px] font-bold text-slate-400 tracking-wider uppercase">{t('autoSaveActive', 'Auto-save aktif')}</span>
+      <div className="p-4 bg-ink/3 border-t border-ink/10 flex justify-between items-center shrink-0">
+         <span className="text-xs font-bold text-ink/60 ">{t('autoSaveActive', 'Auto-save aktif')}</span>
          <div className="flex gap-1">
             <div className="w-1 h-1 rounded-full bg-emerald-400" />
             <div className="w-1 h-1 rounded-full bg-emerald-400" />

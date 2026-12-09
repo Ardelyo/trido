@@ -261,6 +261,11 @@ async function placeWidget(componentType: string, config: Record<string, any>, p
 
 /** Sources the agents read during the current turn (shown under the reply). */
 let turnSources: SourceRef[] = [];
+/** Sources the agents actually put on a card this turn: shown first, so search noise stays out. */
+let citedSources: SourceRef[] = [];
+const cite = (list: SourceRef[]): void => {
+  for (const src of list) if (!citedSources.some((t) => t.title === src.title && t.site === src.site)) citedSources.push(src);
+};
 
 /** Origins the teacher allowed for web sources in this tab ("Izinkan sekali" lasts for the turn). */
 // Writes already done this turn, so a repeated identical call does not add the same card twice.
@@ -349,6 +354,7 @@ export const TridoBoard = {
     const sources = cleanSources(args.sources);
     const text = checkNoteText(markdown, sources.length);
     if (text.ok === false) return { ok: false, reason: text.reason, field: text.field };
+    cite(sources as SourceRef[]);
     const unverified = isUnverified(markdown, sources.length, args.facts !== false);
     const receipt = await placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown, ...(sources.length ? { sources } : {}), ...(unverified ? { unverified: true } : {}) }, args.position);
     return unverified && receipt.ok ? { ...receipt, unverified: true, hint: 'The card is marked "belum diverifikasi" because it has no source. Search first and pass sources next time, or tell the teacher to check it.' } : receipt;
@@ -364,6 +370,7 @@ export const TridoBoard = {
     const checked = checkLesson(args, sources.length);
     if (checked.ok === false) return { ok: false, reason: checked.reason, field: checked.field };
     const lesson = checked.value;
+    cite(sources as SourceRef[]);
     const busy = boardReady();
     if (busy) return { ok: false, reason: busy };
 
@@ -484,6 +491,7 @@ export const TridoBoard = {
   beginTurnSources(): void {
     turnStartIds = new Set(Object.keys(useStore.getState().domElements));
     turnSources = [];
+    citedSources = [];
     turnWrites.clear();
     webAllowedThisTurn = false;
   },
@@ -498,8 +506,10 @@ export const TridoBoard = {
 
   /** The sources of the turn that just ended. */
   endTurnSources(): SourceRef[] {
-    const out = turnSources;
+    // When a card cites sources, the reply lists those; otherwise what the searches returned.
+    const out = citedSources.length ? citedSources.slice(0, 10) : turnSources;
     turnSources = [];
+    citedSources = [];
     return out;
   },
 

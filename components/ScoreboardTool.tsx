@@ -78,7 +78,7 @@ export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config }) => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 font-sans select-none text-ink overflow-hidden">
+    <div className="flex flex-col h-full bg-ink/3 font-sans select-none text-ink overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200/90 text-xs shrink-0 shadow-xs">
         <div className="flex items-center gap-2">
@@ -87,13 +87,13 @@ export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config }) => {
           </div>
           <div>
             <h4 className="font-display font-extrabold text-ink text-sm tracking-tight">{title}</h4>
-            <span className="text-[10px] text-slate-400 font-bold">{teams.length} Kelompok Bertanding</span>
+            <span className="text-xs text-ink/60 font-bold">{teams.length} Kelompok Bertanding</span>
           </div>
         </div>
 
         <button
           onClick={resetAll}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+          className="p-1.5 rounded-lg text-ink/60 hover:text-ink/75 hover:bg-ink/5 transition cursor-pointer"
           title="Reset Semua Skor"
         >
           <RotateCcw size={14} />
@@ -105,7 +105,7 @@ export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config }) => {
         {teams.map(team => (
           <div
             key={team.id}
-            className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-3 relative overflow-hidden"
+            className="bg-white rounded-2xl border border-ink/15 p-4 shadow-xs flex flex-col justify-between gap-3 relative overflow-hidden"
           >
             <div
               className="absolute top-0 left-0 right-0 h-1.5"
@@ -117,7 +117,7 @@ export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config }) => {
                 {team.name}
               </span>
               <span
-                className="font-black text-2xl font-mono tracking-tight"
+                className="font-bold text-2xl font-mono tracking-tight"
                 style={{ color: team.color }}
               >
                 {team.score}
@@ -125,24 +125,24 @@ export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config }) => {
             </div>
 
             {/* Score Increment Buttons */}
-            <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-ink/10">
               <button
                 onClick={() => updateScore(team.id, -5)}
-                className="py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold transition cursor-pointer"
+                className="py-1 rounded-lg bg-ink/5 hover:bg-rose-50 text-ink/75 hover:text-rose-600 text-xs font-bold transition cursor-pointer"
                 title="-5 Poin"
               >
                 -5
               </button>
               <button
                 onClick={() => updateScore(team.id, 1)}
-                className="py-1 rounded-lg bg-slate-100 hover:bg-trido/5 text-slate-600 hover:text-trido text-xs font-bold transition cursor-pointer"
+                className="py-1 rounded-lg bg-ink/5 hover:bg-trido/5 text-ink/75 hover:text-trido text-xs font-bold transition cursor-pointer"
                 title="+1 Poin"
               >
                 +1
               </button>
               <button
                 onClick={() => updateScore(team.id, 5)}
-                className="py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-600 text-xs font-bold transition cursor-pointer"
+                className="py-1 rounded-lg bg-ink/5 hover:bg-emerald-50 text-ink/75 hover:text-emerald-600 text-xs font-bold transition cursor-pointer"
                 title="+5 Poin"
               >
                 +5

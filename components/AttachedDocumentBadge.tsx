@@ -76,9 +76,9 @@ export const AttachedDocumentBadge: React.FC<AttachedDocumentBadgeProps> = ({ cl
         };
       default:
         return {
-          bg: 'bg-slate-100 border-slate-200 text-slate-700',
+          bg: 'bg-ink/5 border-ink/15 text-ink/85',
           badge: 'bg-slate-600 text-white',
-          icon: <File size={compact ? 14 : 16} className="text-slate-600 shrink-0" />,
+          icon: <File size={compact ? 14 : 16} className="text-ink/75 shrink-0" />,
           label: 'FILE'
         };
     }
@@ -95,7 +95,7 @@ export const AttachedDocumentBadge: React.FC<AttachedDocumentBadgeProps> = ({ cl
           exit={{ opacity: 0, scale: 0.85 }}
           className={`relative inline-flex items-center group ${className}`}
         >
-          <div className="relative rounded-[0.85rem] overflow-hidden border-2 border-white shadow-sm ring-1 ring-slate-200/60 bg-slate-100">
+          <div className="relative rounded-[0.85rem] overflow-hidden border-2 border-white shadow-sm ring-1 ring-slate-200/60 bg-ink/5">
             <img
               src={doc.dataUrl}
               alt={doc.name}
@@ -124,14 +124,14 @@ export const AttachedDocumentBadge: React.FC<AttachedDocumentBadgeProps> = ({ cl
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl border shadow-sm backdrop-blur-sm ${theme.bg} ${className}`}
       >
         {theme.icon}
-        <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${theme.badge}`}>
+        <span className={`text-xs font-bold px-1.5 py-0.5 rounded-md ${theme.badge}`}>
           {theme.label}
         </span>
-        <span className={`font-medium truncate max-w-[130px] sm:max-w-[180px] ${compact ? 'text-[11px]' : 'text-xs'}`} title={doc.name}>
+        <span className={`font-medium truncate max-w-[130px] sm:max-w-[180px] ${compact ? 'text-xs' : 'text-xs'}`} title={doc.name}>
           {doc.name}
         </span>
         {doc.pageCount && doc.pageCount > 1 && (
-          <span className="text-[10px] opacity-75 whitespace-nowrap">
+          <span className="text-xs opacity-75 whitespace-nowrap">
             {doc.pageCount} hlm
           </span>
         )}

@@ -108,7 +108,7 @@ export const QuizTool: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 font-sans">
+    <div className="flex flex-col h-full bg-ink/3 font-sans">
       <AnimatePresence mode="wait">
         {view === 'hub' ? (
           <motion.div 
@@ -119,7 +119,7 @@ export const QuizTool: React.FC = () => {
             className="flex-1 p-6 overflow-y-auto custom-scrollbar"
           >
             <div className="mb-6">
-               <h4 className="font-display text-[14px] font-black text-slate-400 uppercase tracking-widest mb-4">{t('quiz_createNew', 'Buat Baru')}</h4>
+               <h4 className="font-display text-[14px] font-bold text-ink/60 mb-4">{t('quiz_createNew', 'Buat Baru')}</h4>
                <button 
                  onClick={() => setView('create')}
                  className="w-full h-32 rounded-[1.5rem] bg-trido flex flex-col items-center justify-center text-white shadow-xl shadow-trido/20 hover:scale-[1.02] active:scale-98 transition-all group"
@@ -131,23 +131,23 @@ export const QuizTool: React.FC = () => {
             </div>
 
             <div>
-               <h4 className="font-display text-[14px] font-black text-slate-400 uppercase tracking-widest mb-4">{t('quiz_templates', 'Template Kuis')}</h4>
+               <h4 className="font-display text-[14px] font-bold text-ink/60 mb-4">{t('quiz_templates', 'Template Kuis')}</h4>
                <div className="grid grid-cols-1 gap-3">
                   {quizTypes.map((type, i) => (
                     <button
                       key={i}
                       type="button"
                       onClick={() => handleSpawnTemplate(type)}
-                      className="flex items-center gap-4 p-4 bg-white rounded-2xl border border-slate-200 hover:border-trido/70 hover:bg-trido/3 transition-all group text-left cursor-pointer"
+                      className="flex items-center gap-4 p-4 bg-white rounded-2xl border border-ink/15 hover:border-trido/70 hover:bg-trido/3 transition-all group text-left cursor-pointer"
                     >
                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${type.color} group-hover:scale-110 transition-transform shadow-sm`}>
                           <type.icon size={24} />
                        </div>
                        <div className="flex-1 min-w-0">
                           <div className="font-bold text-ink text-[15px]">{type.title}</div>
-                          <div className="text-[12px] text-slate-500 font-medium truncate">{type.desc}</div>
+                          <div className="text-[12px] text-ink/65 font-medium truncate">{type.desc}</div>
                        </div>
-                       <ChevronRight size={18} className="text-slate-300 group-hover:text-trido/50" />
+                       <ChevronRight size={18} className="text-ink/40 group-hover:text-trido/50" />
                     </button>
                   ))}
                </div>
@@ -161,26 +161,26 @@ export const QuizTool: React.FC = () => {
             exit={{ opacity: 0, x: -20 }}
             className="flex-1 p-6 flex flex-col"
           >
-             <button onClick={() => setView('hub')} className="text-[12px] font-bold text-slate-500 mb-4 flex items-center gap-1 hover:text-ink cursor-pointer">
+             <button onClick={() => setView('hub')} className="text-[12px] font-bold text-ink/65 mb-4 flex items-center gap-1 hover:text-ink cursor-pointer">
                <ChevronRight size={14} className="rotate-180" /> {t('quiz_back', 'Kembali')}
              </button>
              <h3 className="font-display text-xl font-extrabold text-ink mb-2">{t('quiz_automation', 'Automasi Kuis')}</h3>
-             <p className="text-[14px] text-slate-500 mb-4 font-medium">{t('quiz_automationDesc', 'Trido AI akan membaca isi papan tulis Anda dan membuat pertanyaan yang relevan.')}</p>
+             <p className="text-[14px] text-ink/65 mb-4 font-medium">{t('quiz_automationDesc', 'Trido AI akan membaca isi papan tulis Anda dan membuat pertanyaan yang relevan.')}</p>
              
              <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-[12px] font-black text-slate-400 uppercase tracking-wider">Topik Kuis (Opsional)</label>
+                  <label className="text-[12px] font-bold text-ink/60 ">Topik Kuis (Opsional)</label>
                   <input
                     type="text"
                     value={topicInput}
                     onChange={(e) => setTopicInput(e.target.value)}
                     placeholder="Kosongkan untuk otomatis dari papan tulis..."
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-ink outline-none focus:border-trido/50"
+                    className="w-full px-3.5 py-2.5 bg-white border border-ink/15 rounded-xl text-sm font-medium text-ink outline-none focus:border-trido/50"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[12px] font-black text-slate-400 uppercase tracking-wider">{t('quiz_questionCount', 'Jumlah Pertanyaan')}</label>
+                  <label className="text-[12px] font-bold text-ink/60 ">{t('quiz_questionCount', 'Jumlah Pertanyaan')}</label>
                   <div className="flex gap-2">
                      {[3, 5, 10].map(n => (
                        <button
@@ -190,7 +190,7 @@ export const QuizTool: React.FC = () => {
                          className={`flex-1 py-3 border rounded-xl font-bold transition-colors cursor-pointer ${
                            questionCount === n
                              ? 'bg-trido text-white border-trido shadow-sm'
-                             : 'bg-white border-slate-200 text-slate-700 hover:bg-trido/5 hover:border-trido/30'
+                             : 'bg-white border-ink/15 text-ink/85 hover:bg-trido/5 hover:border-trido/30'
                          }`}
                        >
                          {n}

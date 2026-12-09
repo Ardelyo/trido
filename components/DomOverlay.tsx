@@ -64,7 +64,7 @@ const getComponentIcon = (type?: string) => {
     case 'TIMER':
       return <Clock size={14} className="text-amber-600" />;
     case 'CALCULATOR':
-      return <Calculator size={14} className="text-slate-600" />;
+      return <Calculator size={14} className="text-ink/75" />;
     case 'ATTENDANCE':
     case 'PRESENSI':
       return <Users size={14} className="text-trido" />;
@@ -147,7 +147,7 @@ const renderContent = (el: DomElementState) => {
       case 'IMAGE_URL':
         return (
           <figure className="w-full h-full flex flex-col bg-white m-0">
-            <div className="flex-1 min-h-0 flex items-center justify-center bg-slate-50 p-3">
+            <div className="flex-1 min-h-0 flex items-center justify-center bg-ink/3 p-3">
               <img
                 src={typeof config.url === 'string' ? config.url : undefined}
                 alt={typeof config.caption === 'string' ? config.caption : (typeof config.title === 'string' ? config.title : 'Gambar')}
@@ -156,10 +156,10 @@ const renderContent = (el: DomElementState) => {
               />
             </div>
             {typeof config.caption === 'string' && config.caption && (
-              <figcaption className="px-4 py-3 border-t border-slate-100 flex items-start justify-between gap-3">
+              <figcaption className="px-4 py-3 border-t border-ink/10 flex items-start justify-between gap-3">
                 <span className="text-[16px] font-bold text-ink leading-snug">{config.caption}</span>
                 {typeof config.sourceUrl === 'string' && (
-                  <a href={config.sourceUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11.5px] font-semibold text-slate-400 hover:text-trido underline decoration-slate-300 whitespace-nowrap">
+                  <a href={config.sourceUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs font-semibold text-ink/60 hover:text-trido underline decoration-slate-300 whitespace-nowrap">
                     Sumber: Wikimedia
                   </a>
                 )}
@@ -253,7 +253,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
         } ${
           isDragging
             ? 'shadow-[0_24px_70px_rgba(10,26,58,0.22)] border-trido z-40 ring-4 ring-trido/15'
-            : 'shadow-[0_12px_45px_rgba(10,26,58,0.10)] border-slate-200/90 hover:border-slate-300'
+            : 'shadow-[0_12px_45px_rgba(10,26,58,0.10)] border-slate-200/90 hover:border-ink/20'
         }`}
         style={{
           width: `${w}px`,
@@ -279,10 +279,10 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
         >
           {/* Title & Icon & Drag Hitbox (Flex-1 so touching/clicking anywhere drags) */}
           <div className="flex-1 flex items-center gap-2.5 min-w-0 pr-3 py-1 cursor-grab active:cursor-grabbing">
-            <div className="flex items-center justify-center text-slate-400 group-hover:text-slate-600 shrink-0">
+            <div className="flex items-center justify-center text-ink/60 group-hover:text-ink/75 shrink-0">
               <GripVertical size={16} />
             </div>
-            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-slate-200 shadow-2xs shrink-0">
+            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-ink/15 shadow-2xs shrink-0">
               {getComponentIcon(el.componentType)}
             </div>
             <div className="font-extrabold text-[12.5px] text-ink tracking-tight truncate font-sans">
@@ -294,14 +294,14 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
           <div className="flex items-center gap-1 shrink-0 no-print" onPointerDown={stop}>
             <button
               onClick={() => onEnterFullscreen(el.id)}
-              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-slate-400 hover:text-trido transition cursor-pointer"
+              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-ink/60 hover:text-trido transition cursor-pointer"
               title="Layar Penuh (Fokus)"
             >
               <Maximize2 size={14} />
             </button>
             <button
               onClick={(e) => onDelete(el.id, e)}
-              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-ink/60 hover:text-rose-600 transition cursor-pointer"
               title="Tutup Komponen"
             >
               <X size={15} strokeWidth={2.5} />
@@ -318,7 +318,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
           />
           {isActing && (
             <div className="absolute inset-0 z-50 bg-[#00f0ff]/5 flex items-center justify-center backdrop-blur-[1px]">
-              <div className="bg-black/90 px-3 py-1 rounded border border-cyan-400/50 text-cyan-300 text-[10px] font-mono animate-pulse tracking-tighter">
+              <div className="bg-black/90 px-3 py-1 rounded border border-cyan-400/50 text-cyan-300 text-xs font-mono animate-pulse tracking-tighter">
                 AGENT_INTERACTING...
               </div>
             </div>
@@ -334,7 +334,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
         >
           <div className="w-3.5 h-3.5 rounded-br-sm border-b-2 border-r-2 border-trido group-hover/resize:border-sun group-hover/resize:scale-125 transition-all" />
           {isResizing && (
-            <div className="absolute -top-7 right-0 px-2 py-0.5 rounded-full bg-ink text-white text-[10px] font-mono font-bold whitespace-nowrap shadow-md pointer-events-none">
+            <div className="absolute -top-7 right-0 px-2 py-0.5 rounded-full bg-ink text-white text-xs font-mono font-bold whitespace-nowrap shadow-md pointer-events-none">
               {el.width} × {el.height}
             </div>
           )}
@@ -367,53 +367,53 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
             />
           ) : null}
 
-          <div className="relative w-full h-full max-w-7xl max-h-[95vh] bg-white rounded-sheet shadow-[0_30px_100px_rgba(0,0,0,0.6)] border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10">
+          <div className="relative w-full h-full max-w-7xl max-h-[95vh] bg-white rounded-sheet shadow-[0_30px_100px_rgba(0,0,0,0.6)] border border-ink/15 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 z-10">
             {isFullscreen ? (
-              <div className="flex h-14 px-6 items-center justify-between bg-slate-50 border-b border-slate-200/90 shrink-0 select-none">
+              <div className="flex h-14 px-6 items-center justify-between bg-ink/3 border-b border-slate-200/90 shrink-0 select-none">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white border border-slate-200 shadow-sm shrink-0">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white border border-ink/15 shadow-sm shrink-0">
                     {getComponentIcon(el.componentType)}
                   </div>
                   <div>
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-ink tracking-tight truncate">
                       {title}
                     </h3>
-                    <p className="text-[11px] text-slate-500 font-medium">Mode Fokus Layar Penuh (Tekan ESC untuk kembali)</p>
+                    <p className="text-xs text-ink/65 font-medium">Mode Fokus Layar Penuh (Tekan ESC untuk kembali)</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
                     onClick={(e) => onExportPng(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-ink/5 border border-ink/15 text-xs font-bold text-ink/85 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Unduh Gambar PNG HD Objek"
                   >
                     <ImageIcon size={14} /> Unduh PNG
                   </button>
                   <button
                     onClick={(e) => onCopyImage(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-ink/5 border border-ink/15 text-xs font-bold text-ink/85 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Salin Gambar ke Clipboard"
                   >
                     <Copy size={14} /> Salin Gambar
                   </button>
                   <button
                     onClick={(e) => onPrint(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-ink/5 border border-ink/15 text-xs font-bold text-ink/85 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Cetak Dokumen Bersih / PDF"
                   >
                     <Printer size={14} /> Cetak / PDF
                   </button>
                   <button
                     onClick={(e) => onQuickExport(el, e)}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-ink/5 border border-ink/15 text-xs font-bold text-ink/85 flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                     title="Unduh Berkas Mandiri"
                   >
                     <Download size={14} /> Unduh Berkas
                   </button>
                   <button
                     onClick={onExitFullscreen}
-                    className="p-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition cursor-pointer ml-1"
+                    className="p-2 rounded-xl bg-ink/10 hover:bg-ink/20 text-ink/85 transition cursor-pointer ml-1"
                     title="Keluar Layar Penuh (ESC)"
                   >
                     <Minimize2 size={16} />

@@ -675,7 +675,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
             });
             canvas.add(rect);
             updateDomElement(id, { id, html, x, y, width, height, scaleX: 1, scaleY: 1, rotation: 0, zIndex: 10, componentType, config });
-            canvas.setActiveObject(rect);
+            // Not selected: a fresh card should read as content, not as a box mid-edit (dashed handles).
             canvas.requestRenderAll();
           });
           break;

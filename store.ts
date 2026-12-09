@@ -1163,7 +1163,8 @@ export const useStore = create<AppStore>((set, get) => ({
       isThinking: false, 
       isActing: false, 
       currentAction: null,
-      agentMessage: 'Tugas dibatalkan oleh pengguna.' 
+      // The open drawer already says it was stopped; a bubble on the board would only cover cards.
+      agentMessage: state.isAiDrawerOpen ? null : 'Dihentikan.',
     });
   },
 

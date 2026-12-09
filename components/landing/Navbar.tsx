@@ -73,6 +73,7 @@ export default function Navbar({ onLaunchApp }: { onLaunchApp?: () => void }) {
   const links = [
     { href: "#how", label: t.nav.how },
     { href: "#features", label: t.nav.features },
+    { href: "#agents", label: t.nav.agents },
     { href: "#story", label: t.nav.story },
     { href: "#award", label: t.nav.award },
     { href: "#faq", label: t.nav.faq },

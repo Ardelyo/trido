@@ -243,32 +243,32 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
       {isEditing && (
         <div className="bg-slate-900 text-slate-100 p-3 border-b border-slate-800 text-xs flex flex-col gap-2 shrink-0 z-30">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] text-slate-400 flex items-center gap-1.5">
+            <span className="font-mono text-xs text-ink/60 flex items-center gap-1.5">
               <Sparkles size={12} className="text-trido/70" /> Editor Kode Mermaid:
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 onClick={handleSwitchToMindmapTemplate}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-trido/30 transition cursor-pointer"
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-trido/30 transition cursor-pointer"
               >
                 Template Mindmap
               </button>
               <button
                 onClick={handleSwitchToFlowchartTemplate}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-emerald-300 transition cursor-pointer"
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 transition cursor-pointer"
               >
                 Template Flowchart
               </button>
               <button
                 onClick={handleSaveCodeEdit}
-                className="px-2.5 py-1 rounded bg-trido hover:bg-trido/50 text-white font-bold text-[10px] transition cursor-pointer flex items-center gap-1"
+                className="px-2.5 py-1 rounded bg-trido hover:bg-trido/50 text-white font-bold text-xs transition cursor-pointer flex items-center gap-1"
               >
                 <Check size={11} /> Terapkan
               </button>
             </div>
           </div>
           {healedCode && (
-            <div className="flex items-center justify-between gap-2 text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
+            <div className="flex items-center justify-between gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
               <span>Kode tidak valid; pratinjau memakai versi yang diperbaiki otomatis. Teks Anda tidak diubah.</span>
               <button onClick={handleUseHealedCode} className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 font-bold cursor-pointer">
                 Pakai versi perbaikan
@@ -279,7 +279,7 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
             value={activeCode}
             onChange={(e) => setActiveCode(e.target.value)}
             rows={5}
-            className="w-full bg-slate-950 font-mono text-[11px] p-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-trido/50 text-slate-200 resize-y"
+            className="w-full bg-slate-950 font-mono text-xs p-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-trido/50 text-slate-200 resize-y"
             placeholder="mindmap&#10;  root((Judul))&#10;    Cabang 1&#10;      Detail A"
           />
         </div>
@@ -293,7 +293,7 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
               <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
               <div>
                 <div className="font-bold mb-0.5">Gagal merender diagram Mermaid:</div>
-                <div className="font-mono text-[11px] opacity-90 break-all">{error}</div>
+                <div className="font-mono text-xs opacity-90 break-all">{error}</div>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -325,46 +325,46 @@ export const MermaidTool: React.FC<MermaidToolProps> = ({ id, config }) => {
         <button
           onClick={() => setIsEditing(!isEditing)}
           className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
-            isEditing ? 'bg-trido/10 text-trido-deep' : 'text-slate-600 hover:bg-slate-100'
+            isEditing ? 'bg-trido/10 text-trido-deep' : 'text-ink/75 hover:bg-ink/5'
           }`}
           title="Edit Kode Mermaid"
         >
           {isEditing ? <Eye size={13} /> : <Edit3 size={13} />}
-          <span className="text-[11px]">{isEditing ? 'Lihat' : 'Edit'}</span>
+          <span className="text-xs">{isEditing ? 'Lihat' : 'Edit'}</span>
         </button>
-        <div className="w-[1px] h-3.5 bg-slate-200 mx-0.5" />
+        <div className="w-[1px] h-3.5 bg-ink/10 mx-0.5" />
         <button
           onClick={() => setZoom(z => Math.max(0.4, z - 0.15))}
-          className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink transition cursor-pointer"
+          className="p-1 rounded-md text-ink/65 hover:bg-ink/5 hover:text-ink transition cursor-pointer"
           title="Perkecil"
         >
           <ZoomOut size={13} />
         </button>
         <button
           onClick={() => setZoom(1)}
-          className="px-1.5 py-0.5 text-[10px] font-bold font-mono text-slate-600 hover:bg-slate-100 rounded transition cursor-pointer"
+          className="px-1.5 py-0.5 text-xs font-bold font-mono text-ink/75 hover:bg-ink/5 rounded transition cursor-pointer"
           title="Reset Zoom (100%)"
         >
           {Math.round(zoom * 100)}%
         </button>
         <button
           onClick={() => setZoom(z => Math.min(2.5, z + 0.15))}
-          className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink transition cursor-pointer"
+          className="p-1 rounded-md text-ink/65 hover:bg-ink/5 hover:text-ink transition cursor-pointer"
           title="Perbesar"
         >
           <ZoomIn size={13} />
         </button>
-        <div className="w-[1px] h-3.5 bg-slate-200 mx-0.5" />
+        <div className="w-[1px] h-3.5 bg-ink/10 mx-0.5" />
         <button
           onClick={handleCopyCode}
-          className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink transition cursor-pointer"
+          className="p-1 rounded-md text-ink/65 hover:bg-ink/5 hover:text-ink transition cursor-pointer"
           title="Salin Kode Mermaid"
         >
           {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
         </button>
         <button
           onClick={handleExportSvg}
-          className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink transition cursor-pointer"
+          className="p-1 rounded-md text-ink/65 hover:bg-ink/5 hover:text-ink transition cursor-pointer"
           title="Unduh Vektor SVG"
         >
           <Download size={13} />
