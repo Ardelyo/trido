@@ -5,7 +5,7 @@
  *   EVAL_API_KEY=... EVAL_MODEL=gemini-2.5-flash EVAL_TRIALS=3 npm run eval:live
  *
  * Optional: EVAL_JUDGE=<model> (default: the agent model; set to "off" to skip the judge),
- * EVAL_ONLY=id1,id2 to run a few scenarios. Use a key with a low spend limit. The report is
+ * EVAL_ONLY=id1,id2 to run a few scenarios, EVAL_RECORD=<folder> to save every reply as a fixture. Use a key with a low spend limit. The report is
  * written to reports/eval/. The key is read here and goes nowhere else.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -33,6 +33,7 @@ describe.skipIf(!on)('live evaluation', () => {
       trials: Number(process.env.EVAL_TRIALS || 3),
       only: process.env.EVAL_ONLY ? process.env.EVAL_ONLY.split(',').map((s) => s.trim()) : undefined,
       publisherFunded: process.env.EVAL_PUBLISHER_FUNDED === '1',
+      recordTo: process.env.EVAL_RECORD || undefined,
       onProgress: (line) => console.log(line),
     });
     const date = new Date().toISOString().slice(0, 10);

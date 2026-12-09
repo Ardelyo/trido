@@ -113,7 +113,10 @@ export function attendanceAction(
   if (entry) {
     const [id, el] = entry;
     const students = Array.isArray(el.config?.students) ? [...el.config.students] : [];
-    const idx = students.findIndex((s: any) => String(s?.name || '').toLowerCase().includes(name.toLowerCase()));
+    const key = name.toLowerCase();
+    // An exact name wins over a name that merely contains it ("Ani" over "Ani Lestari").
+    let idx = students.findIndex((s: any) => String(s?.name || '').trim().toLowerCase() === key);
+    if (idx < 0) idx = students.findIndex((s: any) => String(s?.name || '').toLowerCase().includes(key));
     if (idx >= 0) {
       students[idx] = { ...students[idx], status, note };
     } else {
@@ -145,7 +148,8 @@ export function scoreAction(
   if (entry) {
     const [id, el] = entry;
     const teams = Array.isArray(el.config?.teams) ? [...el.config.teams] : [];
-    const idx = teams.findIndex((t: any) => teamKey && String(t?.name || '').toLowerCase().includes(teamKey));
+    let idx = teams.findIndex((t: any) => teamKey && String(t?.name || '').trim().toLowerCase() === teamKey);
+    if (idx < 0) idx = teams.findIndex((t: any) => teamKey && String(t?.name || '').toLowerCase().includes(teamKey));
     if (idx >= 0) {
       teams[idx] = { ...teams[idx], score: (Number(teams[idx].score) || 0) + delta };
     } else if (teamKey) {

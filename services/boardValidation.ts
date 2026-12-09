@@ -184,3 +184,29 @@ export function checkLesson(raw: unknown, sourceCount: number): Checked<Lesson> 
   }
   return { ok: true, value: { title, grade: String(a.grade ?? '').trim(), minutes: sum, phases, quiz } };
 }
+
+/**
+ * Find which entry of a list a spoken name means.
+ *
+ * An exact match (ignoring case and spacing) wins. Otherwise a name that is part of exactly one
+ * entry is that entry. Anything else is refused with the list, so a typo or a short name such as
+ * "a" cannot quietly change the wrong student or add a new one.
+ *
+ * :param names: The names on the card.
+ * :param wanted: What the teacher or the model said.
+ * :param noun: "student" or "team", for the message.
+ * :return: The matching name, or a reason that lists the names.
+ */
+export function resolveName(names: string[], wanted: string, noun: string): { name: string } | { error: string } {
+  const list = names.map((n) => String(n || '').trim()).filter(Boolean);
+  const want = String(wanted || '').trim().toLowerCase();
+  const shown = list.length ? list.join(', ') : '(none yet)';
+  if (!want) return { error: `Say which ${noun}. On the card: ${shown}.` };
+  const exact = list.filter((n) => n.toLowerCase() === want);
+  if (exact.length === 1) return { name: exact[0] };
+  if (exact.length > 1) return { error: `More than one ${noun} is called "${wanted}". On the card: ${shown}.` };
+  const partial = list.filter((n) => n.toLowerCase().includes(want));
+  if (partial.length === 1) return { name: partial[0] };
+  if (partial.length > 1) return { error: `"${wanted}" could be any of: ${partial.join(', ')}. Use the full name.` };
+  return { error: `No ${noun} called "${wanted}" is on the card. On the card: ${shown}.` };
+}
