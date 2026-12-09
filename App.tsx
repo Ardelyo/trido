@@ -851,7 +851,7 @@ const App: React.FC = () => {
                           rows={1}
                           disabled={isThinking}
                           placeholder={isThinking 
-                            ? 'Trido sedang bekerja. Tekan ■ untuk berhenti.' 
+                            ? 'Trido sedang bekerja…' 
                             : (attachedDocument 
                                 ? (attachedDocument.category === 'pdf' 
                                     ? 'Tanya tentang PDF ini...' 

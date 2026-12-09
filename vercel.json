@@ -82,7 +82,7 @@
   ],
   "functions": {
     "api/agent/v1/chat/completions.ts": {
-      "maxDuration": 60
+      "maxDuration": 300
     }
   }
 }

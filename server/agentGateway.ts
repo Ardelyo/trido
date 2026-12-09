@@ -39,6 +39,10 @@ export const gatewayConfig = () => ({
   globalDaily: num(process.env.AGENT_DAILY_GLOBAL, 3000),
   model: sanitizeModelId(process.env.AGENT_MODEL, CONFIG.ai.vertex.model),
   maxOutputTokens: Math.min(num(process.env.AGENT_MAX_TOKENS, 4096), 8192),
+  /** How long the model may think before answering. "low" keeps a sub-agent call well under the
+   *  function time limit (a call at the default took 60 s and timed out with 504 in production). */
+  reasoningEffort: (['none', 'low', 'medium', 'high'].includes(String(process.env.AGENT_REASONING || '').toLowerCase())
+    ? String(process.env.AGENT_REASONING).toLowerCase() : 'low') as 'none' | 'low' | 'medium' | 'high',
   /** Extra browser origins allowed besides the site itself (comma separated). */
   extraOrigins: (process.env.AGENT_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 });
@@ -133,6 +137,7 @@ export const buildUpstreamPayload = (
     messages: b.messages,
     max_tokens: Number.isFinite(requestedMax) && requestedMax > 0 ? Math.min(Math.floor(requestedMax), cfg.maxOutputTokens) : cfg.maxOutputTokens,
     temperature: Number.isFinite(temperature) ? Math.min(Math.max(temperature, 0), 1) : 0.3,
+    reasoning_effort: cfg.reasoningEffort,
   };
   if (b.tools !== undefined && b.tools.length) payload.tools = b.tools;
   if (b.tool_choice !== undefined && (typeof b.tool_choice === 'string' || typeof b.tool_choice === 'object')) payload.tool_choice = b.tool_choice;

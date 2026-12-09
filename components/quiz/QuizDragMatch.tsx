@@ -56,7 +56,7 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
         <div className="bg-fuchsia-100 p-1.5 rounded-md">
             <svg className="w-5 h-5 text-fuchsia-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
         </div>
-        <span className="text-sm font-bold text-fuchsia-600 uppercase tracking-wide">Cocokkan Pasangan</span>
+        <span className="text-sm font-bold text-fuchsia-600 ">Cocokkan Pasangan</span>
       </div>
 
       <div className="flex-1 overflow-auto mb-4 custom-scrollbar">
@@ -65,13 +65,13 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
           <div className="flex-1 flex flex-col gap-3">
             {(config.pairs || []).map((pair, i) => {
               const matchedRightIdx = matches[i];
-              let clz = "border-slate-200 bg-white text-slate-700 hover:border-fuchsia-300";
+              let clz = "border-ink/15 bg-white text-ink/85 hover:border-fuchsia-300";
               if (submitted) {
                  const isCorrect = rightItems[matchedRightIdx]?.originalIndex === i;
                  clz = isCorrect ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-rose-400 bg-rose-50 text-rose-800";
               } else {
                  if (selectedLeft === i) clz = "border-fuchsia-500 ring-2 ring-fuchsia-200 bg-fuchsia-50 text-fuchsia-800 shadow-sm";
-                 else if (matchedRightIdx !== undefined) clz = "border-slate-300 bg-slate-100 text-slate-500 opacity-80";
+                 else if (matchedRightIdx !== undefined) clz = "border-ink/20 bg-ink/5 text-ink/65 opacity-80";
               }
 
               return (
@@ -90,13 +90,13 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
           <div className="flex-1 flex flex-col gap-3">
             {rightItems.map((item, rightIdx) => {
               const isMatchedByLeftIdx = Object.keys(matches).find(k => matches[Number(k)] === rightIdx);
-              let clz = "border-slate-200 bg-white text-slate-700 hover:border-slate-400";
+              let clz = "border-ink/15 bg-white text-ink/85 hover:border-ink/30";
               if (submitted) {
                  if (isMatchedByLeftIdx !== undefined) {
                     const isCorrect = Number(isMatchedByLeftIdx) === item.originalIndex;
                     clz = isCorrect ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-rose-400 bg-rose-50 text-rose-800";
                  } else {
-                    clz = "border-slate-200 bg-slate-50 text-slate-400 opacity-60";
+                    clz = "border-ink/15 bg-ink/3 text-ink/60 opacity-60";
                  }
               } else {
                  if (isMatchedByLeftIdx !== undefined) clz = "border-slate-800 bg-slate-800 text-white font-medium shadow-md scale-95";
@@ -117,7 +117,7 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
         </div>
       </div>
       
-      <div className="border-t border-slate-200 pt-4 mt-2">
+      <div className="border-t border-ink/15 pt-4 mt-2">
         {!submitted ? (
            <button 
              disabled={!isAllMatched}
@@ -129,7 +129,7 @@ export const QuizDragMatch: React.FC<QuizDragMatchProps> = ({ config }) => {
         ) : (
            <button 
              onClick={() => { setMatches({}); setSubmitted(false); setSelectedLeft(null); }}
-             className="w-full bg-white border border-slate-200 font-bold text-slate-600 py-3 block text-center rounded-xl hover:bg-slate-50 transition drop-shadow-sm no-print"
+             className="w-full bg-white border border-ink/15 font-bold text-ink/75 py-3 block text-center rounded-xl hover:bg-ink/3 transition drop-shadow-sm no-print"
            >
              Ulangi
            </button>
