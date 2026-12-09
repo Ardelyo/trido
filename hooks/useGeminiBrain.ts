@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
 import { buildComponentPayload, attendanceAction, scoreAction } from '../services/componentPayload';
-import { agentModeReady, runAgentPrompt } from '../services/agentChat';
+import { agentModeReady, runAgentPrompt, agentFallbackNotice } from '../services/agentChat';
 import { createLogger } from '../utils/logger';
 import { sounds } from '../utils/sounds';
 import { layoutMindmap, expandMindmapNodes, findMatchingMindmapNode, NODE_STYLE_CONFIG, MindmapInputNode, MindmapLayoutNode } from '../utils/mindmapLayout';
@@ -551,6 +551,11 @@ export const useGeminiBrain = () => {
       thinkingStarted = true;
       const handled = await runAgentPrompt(prompt);
       if (handled) return;
+    } else {
+      // The server AI answers. Say so once, so the teacher knows why there is no agent team,
+      // no Wikipedia sources and no pictures in this reply.
+      const note = agentFallbackNotice(!!(storeState.attachedDocument || storeState.lastUploadedImage));
+      if (note) addMessage({ role: 'model', text: note });
     }
 
     setThinking(true);

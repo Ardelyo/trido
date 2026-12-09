@@ -1,9 +1,29 @@
 import { useStore } from '../store';
 import { sounds } from '../utils/sounds';
 import { AgentUnavailableError, agentModeReady, explainAgentError, runAgentTurn } from './agentRuntime';
-import { resolveAgentSetup } from './agentConfig';
+import { resolveAgentSetup, useAgentConfig } from './agentConfig';
 
 export { agentModeReady };
+
+let noticeShown = false;
+
+/**
+ * Why the server AI (not the agent team) is answering, as a one-time chat note.
+ * Null when the teacher turned Agen Kelas off on purpose, or the note was already shown.
+ */
+export function agentFallbackNotice(hasAttachment: boolean): string | null {
+  const cfg = useAgentConfig.getState();
+  if (!cfg.enabled || noticeShown) return null;
+  if (hasAttachment && resolveAgentSetup()) {
+    noticeShown = true;
+    return 'Ada gambar atau dokumen terlampir, jadi permintaan ini dijawab AI server Trido, bukan tim Agen Kelas. Hapus lampirannya untuk memakai Agen Kelas (dengan sumber Wikipedia dan gambar).';
+  }
+  if (!resolveAgentSetup()) {
+    noticeShown = true;
+    return 'Agen Kelas belum aktif karena belum ada kunci AI, jadi permintaan ini dijawab AI server Trido (tanpa tim agen, sumber Wikipedia, dan gambar). Isi kunci di **Pengaturan → Kecerdasan AI → Agen Kelas** untuk mengaktifkannya.';
+  }
+  return null;
+}
 
 function newId(prefix: string): string {
   const c: any = (globalThis as any).crypto;
