@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLesson, checkNoteText, checkQuestions, isUnverified } from '../services/boardValidation';
+import { checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from '../services/boardValidation';
 import { layoutRows, placeBlock } from '../services/lessonLayout';
 
 const q = (over: Record<string, unknown> = {}) => ({ question: 'Apa ibu kota Indonesia?', options: ['Jakarta', 'Bandung', 'Medan', 'Surabaya'], correctIndex: 0, ...over });
@@ -169,5 +169,34 @@ describe('lesson layout', () => {
     expect(placeBlock({ w: 3000, h: 400 }, [], view)).toEqual({ x: 28, y: 400 });
     expect(placeBlock({ w: 1000, h: 400 }, [{ x: 100, y: 200, w: 500, h: 300 }, { x: 700, y: 150, w: 400, h: 300 }], view)).toEqual({ x: 1148, y: 150 });
     expect(placeBlock({ w: 10, h: 10 }, [], null)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('resolveName', () => {
+  const roll = ['Ani Lestari', 'Ani', 'Budi Santoso', 'Citra'];
+  it('prefers an exact name over a longer one that contains it', () => {
+    expect(resolveName(roll, 'Ani', 'student')).toEqual({ name: 'Ani' });
+    expect(resolveName(roll, '  ani ', 'student')).toEqual({ name: 'Ani' });
+  });
+  it('accepts a part of exactly one name', () => {
+    expect(resolveName(roll, 'budi', 'student')).toEqual({ name: 'Budi Santoso' });
+  });
+  it('refuses a part of several names and lists them', () => {
+    const r = resolveName(['Budi Santoso', 'Budi Hartono'], 'budi', 'student');
+    expect(r).toHaveProperty('error');
+    expect((r as { error: string }).error).toMatch(/Budi Santoso, Budi Hartono/);
+  });
+  it('refuses a name that is not on the card and says who is', () => {
+    const r = resolveName(roll, 'Zorro', 'student') as { error: string };
+    expect(r.error).toMatch(/No student called "Zorro"/);
+    expect(r.error).toMatch(/Citra/);
+  });
+  it('refuses a single letter that would match by accident', () => {
+    expect(resolveName(['Budi', 'Citra'], 'z', 'student')).toHaveProperty('error');
+    expect(resolveName(['Ani', 'Budi', 'Citra'], 'a', 'student')).toHaveProperty('error');
+  });
+  it('refuses an empty name and an empty list', () => {
+    expect(resolveName(roll, '', 'team')).toHaveProperty('error');
+    expect((resolveName([], 'Elang', 'team') as { error: string }).error).toMatch(/none yet/);
   });
 });

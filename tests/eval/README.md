@@ -11,6 +11,16 @@
 must trip exactly the checks they name. This proves the checks tell good from bad. It also runs the real
 `LlmClient` against a local OpenAI-style server, so a live run fails for model reasons, not plumbing.
 
+**Adversarial and wire fixtures (T3).** `adversarial.test.ts` sends the board 36 wrong calls (bad types, scripts in
+notes, a stale version, a picture from `javascript:`), an unknown tool, a specialist trying to write, a `__proto__`
+key, and seven receipts nobody planned for. Every one must come back to the model as a visible error, leave the
+board as it was, and not crash. `wire.test.ts` plays provider reply shapes (split chunks, no index, parallel calls)
+and failures (500, daily limit, hiccup, wrong key, truncated arguments) through the real client.
+
+**Recorded replies.** Add `EVAL_RECORD=<folder>` to a live run to save each model reply as `<scenario>-<trial>-<call>.sse`
+(the reply only, never the request or key). `loadRecorded(folder)` plays them back with no model. Read the files
+before committing a folder: they hold what the model said about the request.
+
 **Live.** Set the variables below, use a key with a low spend limit, and read `reports/eval/`.
 
 ```

@@ -1,9 +1,9 @@
-import { checkLesson, checkNoteText, checkQuestions, isUnverified } from './boardValidation';
+import { checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from './boardValidation';
 import { layoutRows, placeBlock } from './lessonLayout';
 import { useStore } from '../store';
 import type { AgentAction, DomElementState } from '../types';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
-import { buildComponentPayload, attendanceAction, scoreAction } from './componentPayload';
+import { buildComponentPayload, attendanceAction, scoreAction, findWidget } from './componentPayload';
 import { useAgentConfig } from './agentConfig';
 import { askAgentChoice } from './agentConfirm';
 import type { SourceRef } from '../types';
@@ -641,16 +641,26 @@ export const TridoBoard = {
       const name = String(args.studentName || '').trim();
       if (!name) return { ok: false, reason: 'Say which student.', field: 'studentName' };
       if (!['H', 'S', 'I', 'A'].includes(String(args.status))) return { ok: false, reason: 'Status is H (hadir), S (sakit), I (izin) or A (alpa).', field: 'status' };
-      const edit = attendanceAction(doms, name, String(args.status), args.note ? String(args.note) : undefined);
+      const card = findWidget(doms, ['ATTENDANCE', 'PRESENSI']);
+      if (!card) return { ok: false, reason: 'There is no attendance card on this page. Add one first with website_add_classroom_tool (tool "attendance", students [...]).', field: 'kind' };
+      const roll = (Array.isArray(card[1].config?.students) ? card[1].config.students : []).map((x: any) => String(x?.name || ''));
+      const hit = resolveName(roll, name, 'student');
+      if ('error' in hit) return { ok: false, reason: hit.error, field: 'studentName' };
+      const edit = attendanceAction(doms, hit.name, String(args.status), args.note ? String(args.note) : undefined);
       await run([edit]);
-      return { ok: true, attendance: { student: name, status: args.status }, version };
+      return { ok: true, attendance: { student: hit.name, status: args.status }, version };
     }
     if (args.kind === 'score') {
       const team = String(args.teamName || '').trim();
       const points = Math.round(Number(args.points));
       if (!team) return { ok: false, reason: 'Say which team.', field: 'teamName' };
       if (!Number.isFinite(points) || points === 0 || Math.abs(points) > 1000) return { ok: false, reason: 'Points is a whole number from -1000 to 1000, not 0.', field: 'points' };
-      const edit = scoreAction(doms, team, points);
+      const card = findWidget(doms, ['SCOREBOARD', 'PAPAN_SKOR']);
+      if (!card) return { ok: false, reason: 'There is no scoreboard on this page. Add one first with website_add_classroom_tool (tool "scoreboard", teams [...]).', field: 'kind' };
+      const teams = (Array.isArray(card[1].config?.teams) ? card[1].config.teams : []).map((x: any) => String(x?.name || ''));
+      const hit = resolveName(teams, team, 'team');
+      if ('error' in hit) return { ok: false, reason: hit.error, field: 'teamName' };
+      const edit = scoreAction(doms, hit.name, points);
       await run([edit]);
       const board = Object.values(useStore.getState().domElements).find((e) => e.componentType === 'SCOREBOARD' || e.componentType === 'PAPAN_SKOR');
       return { ok: true, scores: board?.config?.teams || [], version };

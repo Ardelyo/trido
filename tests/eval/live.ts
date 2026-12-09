@@ -8,6 +8,7 @@ import { runScenario, type ModelLike, type Run } from './harness';
 import { judgeRun } from './judge';
 import { summarize, type ScenarioResult, type Summary, type Trial } from './metrics';
 import { SCENARIOS, type Scenario } from './scenarios';
+import { RecordingClient } from './record';
 // @ts-ignore plain browser JavaScript
 import { LlmClient } from '../../public/runtime/llm.js';
 
@@ -25,6 +26,8 @@ export interface LiveOptions {
   only?: string[];
   /** The router is paid for by the site and takes no key. */
   publisherFunded?: boolean;
+  /** Save every model reply to this folder as a replayable fixture (see record.ts). */
+  recordTo?: string;
   onProgress?: (line: string) => void;
 }
 
@@ -60,7 +63,9 @@ export async function scoreRun(
  * :return: The results and their summary.
  */
 export async function runLive(opts: LiveOptions): Promise<{ results: ScenarioResult[]; summary: Summary }> {
-  const client = new LlmClient({ baseUrl: opts.baseUrl, apiKey: opts.apiKey, trace: undefined, mock: false, publisherFunded: !!opts.publisherFunded }) as ModelLike;
+  const init = { baseUrl: opts.baseUrl, apiKey: opts.apiKey, trace: undefined, mock: false, publisherFunded: !!opts.publisherFunded };
+  let tag = 'run';
+  const client = (opts.recordTo ? new RecordingClient(init, opts.recordTo, () => tag) : new LlmClient(init)) as ModelLike;
   const judgeName = opts.judgeModel === undefined ? opts.model : opts.judgeModel;
   const judge = judgeName ? { model: client, name: judgeName } : null;
   const trials = Math.max(1, opts.trials ?? 3);
@@ -70,6 +75,7 @@ export async function runLive(opts: LiveOptions): Promise<{ results: ScenarioRes
     const row: ScenarioResult = { id: scenario.id, category: scenario.category, trials: [] };
     for (let t = 1; t <= trials; t++) {
       let trial: Trial;
+      tag = `${scenario.id}-${t}`;
       try {
         const run = await runScenario(scenario, client, { model: opts.model });
         trial = await scoreRun(scenario, run, judge);

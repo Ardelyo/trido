@@ -32,7 +32,20 @@ function board(method, args) {
   }
   const input = args || {};
   if (typeof input.position === "string" && WHERE[input.position]) input.position = WHERE[input.position];
-  return api[method](input);
+  return Promise.resolve(api[method](input)).then((receipt) => clearReceipt(method, receipt));
+}
+
+const UNCLEAR = "The board gave an unclear answer, so Trido cannot tell whether it worked. Read the board with website_get_board_state before trying again.";
+
+/**
+ * A receipt the model can build on: reading the board returns an object, and every other
+ * call returns one with a boolean ok. Anything else (nothing, a bare string, an unknown shape)
+ * is reported as a failure rather than passed on as a success.
+ */
+function clearReceipt(method, receipt) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return { ok: false, reason: UNCLEAR };
+  if (method !== "getState" && typeof receipt.ok !== "boolean") return { ok: false, reason: UNCLEAR };
+  return receipt;
 }
 
 /**

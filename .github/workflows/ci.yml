@@ -4,9 +4,8 @@ on:
   push:
     branches:
       - main
+  # Every pull request, so a stacked one (a branch that targets another branch) is checked too.
   pull_request:
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -38,7 +37,8 @@ jobs:
         run: npm run check
 
       - name: Run automated test suite (Vitest)
-        run: npx vitest run
+        # The agent evaluation has its own job below, so a failure there is named as one.
+        run: npx vitest run --exclude "tests/eval/**"
 
       - name: Open agentic web checks
         run: npm run agentic:check && npm run agentic:test
@@ -48,3 +48,26 @@ jobs:
 
       - name: Bundle Electron main, preload & server
         run: node scripts/build-electron.js
+
+  agent-eval:
+    name: Agent evaluation (offline, no model or key)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # 26 scenarios with reference and bad runs, adversarial fixtures, provider wire formats,
+      # and the live client against a local server. About five seconds.
+      - name: Agent evaluation
+        run: npm run eval
