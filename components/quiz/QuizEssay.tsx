@@ -17,7 +17,7 @@ export const QuizEssay: React.FC<QuizEssayProps> = ({ config }) => {
         <div className="bg-amber-100 p-1.5 rounded-md">
             <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
         </div>
-        <span className="text-sm font-bold text-amber-600 uppercase tracking-wide">Esai</span>
+        <span className="text-sm font-bold text-amber-600 ">Esai</span>
       </div>
 
       <h3 className="font-display mb-4 text-lg font-bold text-ink">
@@ -30,7 +30,7 @@ export const QuizEssay: React.FC<QuizEssayProps> = ({ config }) => {
            value={answer}
            onChange={(e) => setAnswer(e.target.value)}
            placeholder={config?.placeholder || "Ketik jawaban Anda..."}
-           className="w-full h-full resize-none rounded-xl border-2 border-slate-200 p-4 text-slate-700 focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20 outline-none transition disabled:bg-slate-50 disabled:text-slate-500"
+           className="w-full h-full resize-none rounded-xl border-2 border-ink/15 p-4 text-ink/85 focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20 outline-none transition disabled:bg-ink/3 disabled:text-ink/65"
         />
         {submitted && (
            <div className="absolute top-4 right-4 bg-emerald-100 text-emerald-700 px-3 py-1 rounded shadow-sm text-xs font-bold border border-emerald-200 flex items-center gap-1">
@@ -52,7 +52,7 @@ export const QuizEssay: React.FC<QuizEssayProps> = ({ config }) => {
         ) : (
            <button 
              onClick={() => { setAnswer(""); setSubmitted(false); }}
-             className="w-full bg-white border-2 border-slate-200 font-bold text-slate-600 py-3 rounded-xl hover:bg-slate-50 transition no-print"
+             className="w-full bg-white border-2 border-ink/15 font-bold text-ink/75 py-3 rounded-xl hover:bg-ink/3 transition no-print"
            >
              Tulis Ulang
            </button>

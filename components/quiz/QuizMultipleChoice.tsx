@@ -59,13 +59,13 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
           navigator.clipboard.writeText(text);
           toast.success('Soal berhasil disalin!');
         }}
-        className="absolute top-4 right-4 p-2 text-slate-400 hover:text-trido hover:bg-trido/5 rounded-lg transition-colors no-print"
+        className="absolute top-4 right-4 p-2 text-ink/60 hover:text-trido hover:bg-trido/5 rounded-lg transition-colors no-print"
         title="Salin Teks Soal"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
       </button>
 
-      <span className="text-[11px] font-black tracking-widest text-trido uppercase mb-2">🎯 Kuis Pilihan Ganda</span>
+      <span className="text-sm font-bold text-trido mb-2">Kuis pilihan ganda</span>
 
       <h3 className="font-display mb-5 text-lg font-bold text-ink leading-snug pr-8">
         {questionText}
@@ -73,14 +73,14 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
 
       <div className="flex-1 space-y-2.5 overflow-y-auto pr-2 custom-scrollbar">
         {options.map((opt, i) => {
-          let optClass = "border-slate-200 text-slate-700 hover:border-trido/70 hover:bg-trido/3";
+          let optClass = "border-ink/15 text-ink/85 hover:border-trido/70 hover:bg-trido/3";
           if (submitted) {
             if (i === correctIdx) {
               optClass = "border-emerald-500 bg-emerald-50 text-emerald-800 font-semibold ring-2 ring-emerald-500/20";
             } else if (selected === i && i !== correctIdx) {
               optClass = "border-rose-400 bg-rose-50 text-rose-800 ring-2 ring-rose-400/20";
             } else {
-              optClass = "border-slate-100 text-slate-400 opacity-60";
+              optClass = "border-ink/10 text-ink/60 opacity-60";
             }
           } else if (selected === i) {
             optClass = "border-trido bg-trido/5 text-ink font-semibold ring-2 ring-trido/50/20";
@@ -95,7 +95,7 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
               <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors font-bold text-xs
                 ${submitted && i === correctIdx ? 'border-emerald-500 bg-emerald-500 text-white' : 
                   (submitted && selected === i ? 'border-rose-400 bg-rose-400 text-white' : 
-                  (selected === i ? 'border-trido bg-trido text-white' : 'border-slate-300 text-slate-500'))
+                  (selected === i ? 'border-trido bg-trido text-white' : 'border-ink/20 text-ink/65'))
                 }
               `}>
                 {submitted && i === correctIdx ? (
@@ -112,12 +112,12 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
         })}
       </div>
       
-      <div className="mt-4 border-t border-slate-100 pt-3 flex flex-col gap-2">
+      <div className="mt-4 border-t border-ink/10 pt-3 flex flex-col gap-2">
         {!submitted ? (
            <button 
              disabled={selected === null}
              onClick={() => setSubmitted(true)}
-             className="w-full bg-trido font-bold text-white py-3 rounded-xl shadow-md shadow-trido/20 hover:bg-trido-deep transition disabled:opacity-40 disabled:shadow-none uppercase tracking-wider text-xs no-print"
+             className="w-full bg-trido font-bold text-white py-3 rounded-xl shadow-md shadow-trido/20 hover:bg-trido-deep transition disabled:opacity-40 disabled:shadow-none text-base no-print"
            >
              Periksa Jawaban
            </button>
@@ -131,7 +131,7 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
                  <span className="font-bold text-sm">{isCorrect ? 'Hebat! Jawaban Anda Benar' : 'Jawaban Kurang Tepat'}</span>
                </div>
                {explanation && (
-                 <p className="text-xs text-slate-600 mt-1 pl-8 leading-relaxed">
+                 <p className="text-xs text-ink/75 mt-1 pl-8 leading-relaxed">
                    <strong>Pembahasan:</strong> {explanation}
                  </p>
                )}
@@ -140,7 +140,7 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
              <div className="flex gap-2">
                <button 
                  onClick={() => { setSelected(null); setSubmitted(false); }}
-                 className="flex-1 bg-slate-100 font-bold text-slate-600 py-2.5 rounded-xl hover:bg-slate-200 transition text-xs uppercase tracking-wider no-print"
+                 className="flex-1 bg-ink/5 font-bold text-ink/75 py-2.5 rounded-xl hover:bg-ink/10 transition text-base no-print"
                >
                  Coba Lagi
                </button>

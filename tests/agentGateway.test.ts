@@ -73,7 +73,7 @@ describe('agent gateway: request shaping', () => {
     });
     expect(built.ok).toBe(true);
     if (built.ok) {
-      expect(Object.keys(built.payload).sort()).toEqual(['max_tokens', 'messages', 'stream', 'stream_options', 'temperature', 'tools']);
+      expect(Object.keys(built.payload).sort()).toEqual(['max_tokens', 'messages', 'reasoning_effort', 'stream', 'stream_options', 'temperature', 'tools']);
       expect(built.payload.max_tokens).toBe(gatewayConfig().maxOutputTokens);
       expect(built.payload.temperature).toBe(1);
       expect(built.stream).toBe(true);
@@ -184,5 +184,13 @@ describe('agent gateway: handling', () => {
     expect(res.status).toBe(200);
     expect(res.headers['Content-Type']).toContain('text/event-stream');
     expect(typeof res.body).not.toBe('string');
+  });
+});
+
+describe('model thinking time', () => {
+  it('asks the model for low reasoning by default, so a call stays under the function limit', () => {
+    const r: any = buildUpstreamPayload({ messages: [{ role: 'user', content: 'hai' }] }, gatewayConfig());
+    expect(r.ok).toBe(true);
+    expect(r.payload.reasoning_effort).toBe('low');
   });
 });

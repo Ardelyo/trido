@@ -25,12 +25,12 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
       } else if (selected === val && val !== expectedBool) {
         return "border-rose-400 bg-rose-50 text-rose-800 ring-2 ring-rose-400";
       } else {
-        return "border-slate-100 bg-slate-50 text-slate-400 opacity-60";
+        return "border-ink/10 bg-ink/3 text-ink/60 opacity-60";
       }
     } else if (selected === val) {
       return "border-trido bg-trido/5 text-ink ring-2 ring-trido/50";
     }
-    return "border-slate-200 text-slate-700 hover:border-trido/30 hover:bg-slate-50";
+    return "border-ink/15 text-ink/85 hover:border-trido/30 hover:bg-ink/3";
   };
 
   const isCorrect = selected === expectedBool;
@@ -38,7 +38,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
   return (
     <div className="flex w-full h-full flex-col bg-white p-6 font-sans select-none">
       <div className="flex-1 flex flex-col justify-center items-center text-center">
-        <span className="text-[11px] font-black tracking-widest text-trido uppercase mb-3 bg-trido/5 px-3 py-1 rounded-full">
+        <span className="text-sm font-bold text-trido mb-3 bg-trido/5 px-3 py-1 rounded-full">
           ⚖️ Benar atau Salah
         </span>
         <h3 className="font-display mb-6 text-lg font-bold text-ink leading-relaxed max-w-sm">
@@ -53,7 +53,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
             <div className="bg-white p-2.5 rounded-full shadow-sm">
                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="w-6 h-6 text-emerald-500"><polyline points="20 6 9 17 4 12"></polyline></svg>
             </div>
-            <span className="font-bold text-sm tracking-wider">BENAR</span>
+            <span className="font-bold text-sm ">BENAR</span>
           </button>
           
           <button
@@ -63,17 +63,17 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
             <div className="bg-white p-2.5 rounded-full shadow-sm">
                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="w-6 h-6 text-rose-500"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </div>
-            <span className="font-bold text-sm tracking-wider">SALAH</span>
+            <span className="font-bold text-sm ">SALAH</span>
           </button>
         </div>
       </div>
       
-      <div className="mt-4 border-t border-slate-100 pt-3 flex flex-col gap-2">
+      <div className="mt-4 border-t border-ink/10 pt-3 flex flex-col gap-2">
         {!submitted ? (
            <button 
              disabled={selected === null}
              onClick={() => setSubmitted(true)}
-             className="w-full bg-trido font-bold text-white py-3 rounded-xl shadow-md shadow-trido/20 hover:bg-trido-deep transition disabled:opacity-40 disabled:shadow-none uppercase tracking-wider text-xs no-print"
+             className="w-full bg-trido font-bold text-white py-3 rounded-xl shadow-md shadow-trido/20 hover:bg-trido-deep transition disabled:opacity-40 disabled:shadow-none text-base no-print"
            >
              Periksa Jawaban
            </button>
@@ -87,7 +87,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
                  <span className="font-bold text-sm">{isCorrect ? 'Tepat Sekali!' : 'Belum Tepat'}</span>
                </div>
                {config?.explanation && (
-                 <p className="text-xs text-slate-600 mt-1 pl-8 leading-relaxed">
+                 <p className="text-xs text-ink/75 mt-1 pl-8 leading-relaxed">
                    <strong>Penjelasan:</strong> {config.explanation}
                  </p>
                )}
@@ -95,7 +95,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
              
              <button 
                onClick={() => { setSelected(null); setSubmitted(false); }}
-               className="w-full bg-slate-100 font-bold text-slate-600 py-2.5 rounded-xl hover:bg-slate-200 transition text-xs uppercase tracking-wider no-print"
+               className="w-full bg-ink/5 font-bold text-ink/75 py-2.5 rounded-xl hover:bg-ink/10 transition text-base no-print"
              >
                Coba Lagi
              </button>

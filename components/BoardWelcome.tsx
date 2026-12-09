@@ -57,11 +57,11 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center pl-24 pr-6 pb-32 pt-6 ${drawerOpen ? 'sm:pr-[26rem]' : ''}`}
+      className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center pl-24 pr-6 pb-28 pt-4 ${drawerOpen ? 'sm:pr-[26rem]' : ''}`}
     >
       <section
         aria-labelledby="board-welcome-title"
-        className="pointer-events-auto relative w-full max-w-xl rounded-sheet bg-white border border-ink/10 shadow-float p-6 sm:p-8"
+        className="pointer-events-auto relative w-full max-w-xl max-h-full overflow-y-auto rounded-sheet bg-white border border-ink/10 shadow-float p-6 sm:p-8"
       >
         <IconButton label="Tutup sambutan" icon={<X className="size-5" />} onClick={() => setClosed(true)} className="absolute right-3 top-3" />
         <h2 id="board-welcome-title" className="font-display text-2xl sm:text-3xl font-bold text-ink leading-tight pr-10">

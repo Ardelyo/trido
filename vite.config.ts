@@ -54,10 +54,18 @@ export default defineConfig(({ mode }) => {
             clientsClaim: true,
             cleanupOutdatedCaches: true,
             maximumFileSizeToCacheInBytes: 7 * 1024 * 1024,
-            globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+            // The page itself is not precached: it always comes from the network (NetworkFirst below),
+            // so a new deploy shows on the next visit instead of one visit later. Hashed assets stay precached.
+            globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+            navigateFallback: null,
             // Agent sites load /bridge/action-bridge.html in a hidden frame: never answer it with the app shell.
             navigateFallbackDenylist: [/^\/bridge\//, /^\/api\//, /^\/\.well-known\//],
             runtimeCaching: [
+              {
+                urlPattern: ({ request }) => request.mode === 'navigate',
+                handler: 'NetworkFirst',
+                options: { cacheName: 'trido-pages', networkTimeoutSeconds: 4, cacheableResponse: { statuses: [200] } },
+              },
               {
                 urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
                 handler: 'CacheFirst',
