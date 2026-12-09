@@ -1,4 +1,5 @@
 import { AiResultBar } from './AiResultBar';
+import { ListenButton } from './ListenButton';
 import { useActionProgress } from '../hooks/useActionProgress';
 import { computeFitTransform, clampZoom, ZOOM_STEP } from '../utils/canvasView';
 import { getBoardContentBoundingBox } from '../utils/smartExport';
@@ -442,6 +443,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   }, []);
 
   const toggleListening = async () => {
+    // One microphone at a time: dictating a message pauses "Hey Trido".
+    useStore.getState().setHandsFreeListening(false);
     if (transcribeMode === 'upload_audio') {
       audioUploadInputRef.current?.click();
       return;
@@ -975,6 +978,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                     >
                       <Mic size={20} />
                     </button>
+
+                    <ListenButton />
 
                     {(isThinking || isActing || actionQueue.length > 0) && (
                       <button

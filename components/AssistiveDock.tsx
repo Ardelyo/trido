@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../store';
 import { toast } from '../utils/toast';
-import { useAmbientListener } from '../hooks/useAmbientListener';
+import { useVoice } from '../services/voice';
 
 export const AssistiveDock: React.FC = () => {
   const isAssistiveMode = useStore((s) => s.isAssistiveMode);
@@ -15,17 +15,18 @@ export const AssistiveDock: React.FC = () => {
   const setViewport = useStore((s) => s.setViewport);
   const updateDomElement = useStore((s) => s.updateDomElement);
 
-  const { isAmbientActive, interimCaption, toggleAmbient, stopAmbient } = useAmbientListener();
+  const isAmbientActive = useVoice((s) => s.active);
+  const interimCaption = useVoice((s) => s.heard);
+  const toggleAmbient = useVoice((s) => s.toggle);
+  const setHandsFreeListening = useStore((s) => s.setHandsFreeListening);
 
   const [isExpanded, setIsExpanded] = useState(true);
 
   // Privacy (L1): leaving assistive mode must switch the hands-free microphone off - the dock UI that
   // controls it disappears, so nothing else could stop it.
   useEffect(() => {
-    if (!isAssistiveMode && isAmbientActive) {
-      stopAmbient();
-    }
-  }, [isAssistiveMode, isAmbientActive, stopAmbient]);
+    if (!isAssistiveMode) setHandsFreeListening(false);
+  }, [isAssistiveMode, setHandsFreeListening]);
 
   if (!isAssistiveMode) return null;
 
@@ -83,7 +84,7 @@ export const AssistiveDock: React.FC = () => {
       {/* Assistive Mode Indicator Badge */}
       <div className="flex items-center gap-2 px-3 py-1 bg-amber-500 text-ink rounded-full font-bold text-xs shadow-lg shadow-amber-500/20">
         <HeartHandshake size={14} />
-        <span>MODE INKLUSIF (PAK DAMAR)</span>
+        <span>Mode Asistif</span>
         <button
           onClick={() => toggleAssistiveMode(false)}
           className="ml-1 text-xs bg-slate-950/20 hover:bg-slate-950/40 text-ink px-1.5 py-0.5 rounded-full cursor-pointer"

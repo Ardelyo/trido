@@ -45,7 +45,7 @@ const WHOLE: Record<MarkStyle, string> = {
 const ON_TEXT: Record<MarkStyle, string> = {
   highlight: 'bg-sun/45 mix-blend-multiply rounded-sm',
   underline: 'border-b-[3px] border-trido',
-  circle: 'border-[3px] border-trido rounded-[50%]',
+  circle: 'border-[3px] border-trido',
 };
 
 /** A circle needs air around the words; the other styles sit on them. */
@@ -127,7 +127,8 @@ export const CardMarks: React.FC<CardMarksProps> = ({ content, marks, onRemove }
             onClick={() => onRemove(mark.id)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRemove(mark.id); } }}
             className={`absolute z-30 cursor-pointer ${ON_TEXT[mark.style]}`}
-            style={box}
+            // A true ellipse around the words, which no radius token draws.
+            style={mark.style === 'circle' ? { ...box, borderRadius: '50%' } : box}
           />
         ));
       })}

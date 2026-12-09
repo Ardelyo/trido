@@ -10,6 +10,7 @@ import { FileUploadButton } from './components/FileUploadButton';
 import { AttachedDocumentBadge } from './components/AttachedDocumentBadge';
 import { ShareDialog } from './components/ShareDialog';
 import { useScreens } from './services/screens';
+import { VoiceHost } from './components/VoiceHost';
 import { ExportDialog } from './components/ExportDialog';
 import { ToolOverlay } from './components/ToolOverlay';
 import { AssistiveDock } from './components/AssistiveDock';
@@ -360,6 +361,7 @@ const App: React.FC = () => {
             />
             <ToolOverlay />
             <AssistiveDock />
+            <VoiceHost />
 
             {/* Mobile Sidebar Overlay */}
             <AnimatePresence>

@@ -1,0 +1,58 @@
+import React, { useEffect } from 'react';
+import { ChevronRight, Ear } from 'lucide-react';
+import { useStore } from '../store';
+import { useAmbientListener } from '../hooks/useAmbientListener';
+import { upcomingStep } from '../services/boardCommands';
+import { useScreens } from '../services/screens';
+import { announce, nextLessonStep, useVoice } from '../services/voice';
+import { Button } from './ui/Button';
+
+const hasSpeechRecognition = () =>
+  typeof window !== 'undefined' && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+
+/**
+ * The one "Hey Trido" listener of the app, and what it shows: that the microphone is on, the
+ * words it hears, what Trido did, and the next lesson step. Mounted once, so every "Dengar"
+ * button switches the same microphone.
+ */
+export const VoiceHost: React.FC = () => {
+  const { isAmbientActive, interimCaption, toggleAmbient } = useAmbientListener();
+  const say = useVoice((s) => s.say);
+  const screen = useScreens((s) => s.screen);
+  // Re-read the lesson hint whenever the cards or the page change.
+  useStore((s) => s.domElements);
+  useStore((s) => s.currentPageIndex);
+  const next = screen ? null : upcomingStep();
+
+  useEffect(() => {
+    useVoice.setState({ active: isAmbientActive, heard: interimCaption, toggle: toggleAmbient });
+  }, [isAmbientActive, interimCaption, toggleAmbient]);
+
+  useEffect(() => {
+    if (isAmbientActive && !hasSpeechRecognition()) {
+      announce('Browser ini tidak punya pengenal suara, jadi rekaman dikirim ke server Trido untuk dikenali.');
+    }
+  }, [isAmbientActive]);
+
+  const text = interimCaption || say || (isAmbientActive ? 'Mendengarkan. Mulai dengan "Trido".' : '');
+
+  return (
+    <div className="fixed top-24 inset-x-0 z-[110] flex flex-col items-center gap-2 px-4 pointer-events-none font-sans">
+      <div role="status" aria-live="polite">
+        {text && (
+          <div className="pointer-events-auto flex items-center gap-3 max-w-[min(92vw,36rem)] pl-4 pr-1.5 py-1.5 bg-ink text-white rounded-full shadow-float">
+            {isAmbientActive && <Ear size={18} className="shrink-0 text-sun" />}
+            <span className={`text-sm font-semibold line-clamp-2 py-2 ${interimCaption ? 'italic' : ''}`}>{text}</span>
+            {isAmbientActive && <Button variant="secondary" onClick={toggleAmbient}>Berhenti</Button>}
+          </div>
+        )}
+      </div>
+      {next && (
+        <Button onClick={() => nextLessonStep('next')} className="pointer-events-auto max-w-[min(92vw,28rem)] shadow-lift">
+          <span className="truncate">Berikutnya: {next}</span>
+          <ChevronRight size={16} className="shrink-0" />
+        </Button>
+      )}
+    </div>
+  );
+};
