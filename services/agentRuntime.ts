@@ -67,6 +67,7 @@ export function describeTool(name: string, args: any): { label: string; detail?:
         : { label: 'Mencatat presensi', detail: `${short(a.studentName, 30)}: ${a.status ?? ''}` };
     case 'manage_pages': return { label: a.operation === 'add' ? 'Menambah halaman' : `Pindah ke halaman ${a.page ?? ''}` };
     case 'read_aloud': return { label: 'Membacakan teks', detail: short(a.text, 50) };
+    case 'point_at_board': return { label: 'Menunjuk dan merapikan papan', detail: short(a.target, 40) };
     case 'undo_last_ai_change': return { label: 'Membatalkan perubahan AI terakhir' };
     case 'start_new_board': return { label: 'Membuka papan baru' };
     default: return { label: name.replace(/^website_/, '').replace(/_/g, ' ') };

@@ -1,6 +1,7 @@
 import { checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from './boardValidation';
 import { layoutRows, placeBlock } from './lessonLayout';
 import { boardCanvas, setBoardCanvas } from './boardCanvas';
+import { arrangeBoard, focusCard, markBoard, moveCard, removeMarks } from './boardCommands';
 import { useStore } from '../store';
 import type { AgentAction, DomElementState } from '../types';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
@@ -724,6 +725,25 @@ export const TridoBoard = {
       return { ok: true, page: { current: n.currentPageIndex + 1, total: n.pages.length }, version };
     }
     return { ok: false, reason: `Unknown operation "${args.operation}".`, field: 'operation' };
+  },
+
+  /** Point at or tidy what is already there (the same commands the teacher can say). */
+  pointAtBoard(args: { operation: string; target?: string; style?: string; direction?: string }): Receipt {
+    const busy = boardReady();
+    if (busy) return { ok: false, reason: busy };
+    const target = typeof args.target === 'string' && args.target.trim() ? args.target.trim() : null;
+    const style = (['highlight', 'underline', 'circle'] as const).find((x) => x === args.style) ?? 'highlight';
+    const direction = (['left', 'right', 'up', 'down', 'center'] as const).find((x) => x === args.direction);
+    let result: { ok: boolean; say: string };
+    if (args.operation === 'mark') result = markBoard(style, target);
+    else if (args.operation === 'remove_marks') result = removeMarks();
+    else if (args.operation === 'focus') result = focusCard(target);
+    else if (args.operation === 'arrange') result = arrangeBoard();
+    else if (args.operation === 'move') {
+      if (!direction) return { ok: false, reason: 'move needs a direction.', field: 'direction' };
+      result = moveCard(target, direction);
+    } else return { ok: false, reason: `Unknown operation "${args.operation}".`, field: 'operation' };
+    return result.ok ? { ok: true, done: result.say, version } : { ok: false, reason: result.say, field: 'target' };
   },
 
   undoLastAiChange(): Receipt {

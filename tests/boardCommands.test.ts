@@ -88,7 +88,7 @@ describe('lesson steps', () => {
 
   it('goes Memahami, Mengaplikasi, Merefleksi, then the quiz, one "lanjut" at a time', () => {
     lesson();
-    expect(upcomingStep()).toBe('Memahami: Amati daun');
+    expect(upcomingStep()).toBe('Memahami · Amati daun');
     for (const title of ['Amati daun', 'Coba', 'Renungkan', 'Kuis daun']) expect(lessonStep('next').say).toContain(title);
     expect(lessonStep('prev').say).toContain('Renungkan');
   });

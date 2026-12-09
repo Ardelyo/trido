@@ -100,6 +100,7 @@ class SiteActions {
     actions.register(slimAction(SiteActions.updateClassroom()));
     actions.register(slimAction(SiteActions.managePages()));
     actions.register(slimAction(SiteActions.readAloud()));
+    actions.register(slimAction(SiteActions.pointAtBoard()));
     actions.register(slimAction(SiteActions.undoLastAiChange()));
     actions.register(slimAction(SiteActions.startNewBoard()));
   }
@@ -414,6 +415,26 @@ class SiteActions {
         properties: { text: TEXT(1500, "Plain text."), language: { type: "string", enum: ["id", "en"] } },
       },
       execute: (args) => board("readAloud", args),
+    };
+  }
+
+  static pointAtBoard() {
+    return {
+      name: "point_at_board",
+      description: "Point at or tidy what is already on the board: mark words, remove marks, focus or move a card, arrange all cards. Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["operation"],
+        properties: {
+          operation: { type: "string", enum: ["mark", "remove_marks", "focus", "move", "arrange"] },
+          target: TEXT(80, "Words on a card, or a card title."),
+          style: { type: "string", enum: ["highlight", "underline", "circle"] },
+          direction: { type: "string", enum: ["left", "right", "up", "down", "center"] },
+        },
+      },
+      execute: (args) => board("pointAtBoard", args),
     };
   }
 

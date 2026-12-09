@@ -31,9 +31,16 @@ function change(note: string, apply: () => void): void {
     dom: JSON.parse(JSON.stringify(state.domElements)),
   };
   apply();
+  // Inside an agent turn, this joins the turn's undo instead of replacing it.
+  const prev = state.aiTransaction;
+  const turnId = state.agentTurnId || undefined;
+  if (turnId && prev && prev.turnId === turnId && prev.pageIndex === state.currentPageIndex && prev.generation === state.boardGeneration) {
+    useStore.getState().setAiTransaction({ ...prev, at: Date.now(), actionCount: prev.actionCount + 1, notes: [...prev.notes, note] });
+    return;
+  }
   useStore.getState().setAiTransaction({
     id: `tx_${Date.now()}`, at: Date.now(), actionCount: 1, notes: [note], failures: [], snapshot,
-    sessionId: state.currentSessionId, pageIndex: state.currentPageIndex, generation: state.boardGeneration,
+    sessionId: state.currentSessionId, pageIndex: state.currentPageIndex, generation: state.boardGeneration, turnId,
   });
 }
 
@@ -183,7 +190,7 @@ function lessonCards(): DomElementState[] {
 }
 
 const pageKey = () => `${useStore.getState().boardGeneration}:${useStore.getState().currentPageIndex}`;
-const stepName = (c: DomElementState) => `${c.config?.phaseLabel || 'Kuis'}: ${c.config?.title || 'kartu'}`;
+const stepName = (c: DomElementState) => `${c.config?.phaseLabel || 'Kuis'} · ${c.config?.title || 'kartu'}`;
 
 function position(): number {
   if (cursor.page !== pageKey()) cursor = { page: pageKey(), index: -1, offered: false };

@@ -93,7 +93,8 @@
       "start_new_board",
       "search_web",
       "add_image",
-      "read_aloud"
+      "read_aloud",
+      "point_at_board"
     ],
     "agentToolsByAgent": {
       "trido_assistant": [
@@ -111,7 +112,8 @@
         "start_new_board",
         "search_web",
         "add_image",
-        "read_aloud"
+        "read_aloud",
+        "point_at_board"
       ],
       "lesson_designer": [
         "search_knowledge",

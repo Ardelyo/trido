@@ -71,6 +71,9 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
           Ketik atau ucapkan permintaan Anda. Tim agen Trido menyusun materinya di papan, dengan sumber yang bisa dicek,
           dan setiap perubahan bisa dibatalkan.
         </p>
+        <p className="mt-2 text-sm text-ink/75">
+          Tanpa mengetik: tekan <strong>Hey Trido</strong> di bawah, lalu ucapkan “Trido, lingkari …”, “Trido, lanjut”, atau “Trido, buka pengaturan”.
+        </p>
 
         {status.ready ? (
           <>
