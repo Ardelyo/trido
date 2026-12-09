@@ -16,6 +16,11 @@ interface QuizAppProps {
   };
 }
 
+/** A question with answer options is multiple choice even when no type was sent (the agent sends none). */
+export function isChoice(q: QuizQuestion): boolean {
+  return q.type === 'multiple_choice' || (q.type !== 'essay' && Array.isArray(q.options) && q.options.length > 0);
+}
+
 export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
   const [answers, setAnswers] = useState<Record<number, any>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -29,7 +34,7 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
     let text = `${title}\n\n`;
     questions.forEach((q, i) => {
       text += `${i + 1}. ${q.question}\n`;
-      if (q.type === 'multiple_choice' && q.options) {
+      if (isChoice(q) && q.options) {
         q.options.forEach((opt, j) => {
           text += `   ${String.fromCharCode(65 + j)}. ${opt}\n`;
         });
@@ -44,7 +49,7 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
     let correct = 0;
     let totalMCQ = 0;
     questions.forEach((q, i) => {
-      if (q.type === 'multiple_choice') {
+      if (isChoice(q)) {
         totalMCQ++;
         if (answers[i] === q.correctIndex) {
           correct++;
@@ -83,7 +88,7 @@ export const QuizApp: React.FC<QuizAppProps> = ({ config }) => {
                   <span>{q.question}</span>
                 </div>
 
-                {q.type === 'multiple_choice' && (
+                {isChoice(q) && (
                   <div className="space-y-2 ml-6">
                     {(q.options || []).map((opt, j) => {
                       const isSelected = answers[i] === j;
