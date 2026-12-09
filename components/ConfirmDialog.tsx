@@ -49,6 +49,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           />
           {/* Dialog */}
           <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={title}
             initial={{ opacity: 0, scale: 0.88, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 10 }}

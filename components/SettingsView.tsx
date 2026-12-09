@@ -1,13 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { clear as clearIdb } from 'idb-keyval';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  X, Key, Cpu, Globe, Moon, Sun, User, Save, CheckCircle2,
-  Eye, EyeOff, ExternalLink, Wifi, WifiOff, Zap, Shield, HardDrive,
-  ChevronRight, RotateCcw, Trash2, Volume2, VolumeX, Info,
-  Mic, Radio, Upload, Sparkles, Database, FileSpreadsheet, Download,
-  Shapes, Users, Flame, Workflow, HeartHandshake, AlertCircle
-} from 'lucide-react';
+import { Key, Cpu, Globe, Moon, Sun, User, Save, CheckCircle2, Eye, EyeOff, ExternalLink, Wifi, WifiOff, Zap, Shield, HardDrive, ChevronRight, RotateCcw, Trash2, Volume2, VolumeX, Info, Mic, Radio, Upload, Sparkles, Database, FileSpreadsheet, Download, Shapes, Users, Flame, Workflow, HeartHandshake, AlertCircle, Settings as SettingsIcon } from 'lucide-react';
+import { Screen } from './ui/Screen';
+import { Button } from './ui/Button';
 import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
@@ -289,73 +285,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   ];
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 20, scale: 0.99 }}
-      transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-      className="absolute inset-0 z-40 bg-[#f8fafc] flex flex-col overflow-hidden font-sans"
+    <Screen
+      title={t('settingsTitle', 'Pengaturan')}
+      subtitle={t('settingsSubtitle', 'AI, fitur kelas, dan tampilan papan')}
+      icon={<SettingsIcon size={20} />}
+      tabs={TABS.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={16} /> }))}
+      tab={activeTab}
+      onTab={(id) => setActiveTab(id as SettingsTab)}
+      onClose={onClose}
+      actions={
+        <Button variant="primary" onClick={handleSave} icon={saved ? <CheckCircle2 size={16} /> : <Save size={16} />}>
+          {saved ? t('saved', 'Tersimpan') : t('save', 'Simpan')}
+        </Button>
+      }
     >
-      {/* Header */}
-      <div className="h-20 lg:h-22 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-slate-200/80 shrink-0">
-        <div>
-          <h2 className="font-display text-xl lg:text-2xl font-bold text-ink tracking-tight">{t('settingsTitle', 'Pengaturan')}</h2>
-          <p className="text-xs lg:text-sm font-semibold text-ink/65 mt-0.5">{t('settingsSubtitle', 'Konfigurasi AI cerdas, fitur kelas, dan preferensi smartboard')}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <motion.button
-            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-            onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2.5 bg-trido text-white rounded-xl font-bold text-sm shadow-md shadow-trido/20 hover:bg-trido-deep transition-colors cursor-pointer"
-          >
-            <AnimatePresence mode="wait">
-              {saved ? (
-                <motion.span key="saved" initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center gap-2">
-                  <CheckCircle2 size={16} /> {t('saved', 'Tersimpan')}
-                </motion.span>
-              ) : (
-                <motion.span key="save" className="flex items-center gap-2">
-                  <Save size={16} /> {t('save', 'Simpan')}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.button>
-          <button
-            onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-ink/5 text-ink/75 hover:bg-ink/10 transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-      </div>
-
-      {/* Modern Horizontal Navigation Tabs */}
-      <div className="bg-white border-b border-slate-200/80 px-6 lg:px-12 shrink-0">
-        <div className="flex items-center gap-2 overflow-x-auto py-2.5 custom-scrollbar">
-          {TABS.map(tab => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'bg-trido text-white shadow-sm shadow-trido/20'
-                    : 'text-ink/75 hover:bg-ink/5 hover:text-ink'
-                }`}
-              >
-                <Icon size={15} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto p-6 lg:p-10 custom-scrollbar">
-        <div className="max-w-3xl mx-auto space-y-6">
+        <div className="space-y-6">
 
           {/* ════════ TAB 1: KECERDASAN AI ════════ */}
           {activeTab === 'ai' && (
@@ -990,12 +934,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
                 <div className="grid grid-cols-2 gap-2 text-xs font-bold text-ink/65 pt-1">
                   <div className="bg-ink/3 rounded-xl p-3 border border-slate-200/60">
-                    <div className="text-ink font-bold text-sm">v1.0.0 Production</div>
+                    <div className="text-ink font-bold text-sm">v1.0.0</div>
                     <div className="text-xs text-ink/60 font-medium">Versi Aplikasi</div>
                   </div>
                   <div className="bg-ink/3 rounded-xl p-3 border border-slate-200/60">
-                    <div className="text-ink font-bold text-sm">Trido AI Spatial Core</div>
-                    <div className="text-xs text-ink/60 font-medium">Engine Cerdas</div>
+                    <div className="text-ink font-bold text-sm">Trido AI</div>
+                    <div className="text-xs text-ink/60 font-medium">Mesin AI</div>
                   </div>
                 </div>
               </Section>
@@ -1014,7 +958,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
           )}
 
         </div>
-      </div>
-    </motion.div>
+    </Screen>
   );
 };

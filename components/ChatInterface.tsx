@@ -924,6 +924,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                         isTranscribing ? <Activity size={20} className="animate-pulse" /> :
                         <Sparkles size={20} />}
                     </div>
+                    {(isListening || isThinking || isTranscribing || progress.active || voiceNotice) && (
                     <div className="flex flex-col min-w-0">
                        <span className="text-sm font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
                          {progress.active && !isThinking ? `${t('applyingChanges', 'Menerapkan perubahan')}${progress.total > 1 ? ` ${progress.done + 1}/${progress.total}` : ''}` :
@@ -955,6 +956,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                          )}
                        </span>
                     </div>
+                    )}
                  </div>
 
                  <div className="flex items-center gap-1 sm:gap-1.5 border-l-2 border-slate-200/60 pl-2 sm:pl-4 shrink-0">

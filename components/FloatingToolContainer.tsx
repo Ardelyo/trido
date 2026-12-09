@@ -14,19 +14,29 @@ interface FloatingToolContainerProps {
   height?: number;
 }
 
+/** Room kept free at the bottom of the window for the page switcher and the bottom bar. */
+const BOTTOM_BAR = 100;
+const HEADER = 60;
+
+/** Opens a tool panel beside the drawing toolbar and above the bottom bar, never on top of them. */
+function placePanel(preferredWidth: number, preferredHeight: number, wanted: { x: number; y: number }) {
+  if (typeof window === 'undefined') return { width: preferredWidth, height: preferredHeight, left: wanted.x, top: wanted.y };
+  const width = Math.min(preferredWidth, window.innerWidth - 24);
+  const height = Math.min(preferredHeight, window.innerHeight - HEADER - BOTTOM_BAR);
+  const toolbar = document.querySelector('[data-drawing-toolbar]')?.getBoundingClientRect();
+  const minLeft = toolbar ? toolbar.right + 12 : 16;
+  const left = Math.min(Math.max(minLeft, wanted.x), Math.max(16, window.innerWidth - width - 20));
+  const top = Math.min(Math.max(HEADER, wanted.y), Math.max(HEADER, window.innerHeight - height - BOTTOM_BAR));
+  return { width, height, left, top };
+}
+
 export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({ 
   title, isOpen, onClose, children, icon: Icon, 
   defaultPosition = { x: 100, y: 100 },
   width: preferredWidth = 340,
   height: preferredHeight = 500
 }) => {
-  // Clamp to the viewport so tools never spill off-screen on phones (no-op on desktop).
-  const width = typeof window !== 'undefined' ? Math.min(preferredWidth, window.innerWidth - 24) : preferredWidth;
-  const height = typeof window !== 'undefined' ? Math.min(preferredHeight, window.innerHeight - 100) : preferredHeight;
-  // On wide screens start clear of the sidebar (it ends near 276 px), not on top of it.
-  const minLeft = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 296 : 16;
-  const safeLeft = typeof window !== 'undefined' ? Math.min(Math.max(minLeft, defaultPosition.x), Math.max(16, window.innerWidth - width - 20)) : defaultPosition.x;
-  const safeTop = typeof window !== 'undefined' ? Math.min(Math.max(60, defaultPosition.y), Math.max(60, window.innerHeight - height - 20)) : defaultPosition.y;
+  const { width, height, left: safeLeft, top: safeTop } = placePanel(preferredWidth, preferredHeight, defaultPosition);
 
   return (
     <AnimatePresence>
@@ -47,7 +57,7 @@ export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({
           transition={spring.smooth}
           style={{ 
             width, 
-            maxHeight: 'calc(100dvh - 80px)',
+            maxHeight: `calc(100dvh - ${HEADER + BOTTOM_BAR}px)`,
             height,
             top: safeTop,
             left: safeLeft,

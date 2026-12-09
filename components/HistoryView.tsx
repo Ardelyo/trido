@@ -6,11 +6,12 @@ import {
   Layers, HardDrive, Sparkles, FolderUp, ArrowRight, CornerDownLeft
 } from 'lucide-react';
 import { useStore } from '../store';
+import { Screen } from './ui/Screen';
+import { Button } from './ui/Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { toast } from '../utils/toast';
 import { BoardSession } from '../types';
 import { downloadFile } from '../utils/smartExport';
-import { tween } from '../design/motion';
 
 const formatSize = (bytes: number) => {
   if (!bytes || bytes === 0) return '0 B';
@@ -178,83 +179,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
 
   return (
     <>
-      <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.98 }}
-        transition={tween.fade}
-        className="absolute inset-0 z-40 bg-[#f8f7f5] overflow-hidden flex flex-col font-sans"
+      <Screen
+        title="Riwayat sesi"
+        subtitle={`${sessions.length} sesi tersimpan di perangkat ini, bisa dibuka tanpa internet`}
+        icon={<Clock size={20} />}
+        wide
+        onClose={onClose}
+        actions={
+          <Button variant="primary" onClick={handleSaveActiveNow} icon={<Plus size={16} />}>
+            Simpan papan aktif
+          </Button>
+        }
       >
-        {/* Header */}
-        <div className="h-20 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-ink/15 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-trido flex items-center justify-center text-white shadow-2xs">
-              <Clock size={20} strokeWidth={2.4} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="font-display text-lg font-bold text-ink tracking-tight">
-                  Riwayat Papan Tulis Lokal
-                </h2>
-                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-ink/5 text-ink/75 border border-ink/15">
-                  {sessions.length} Sesi
-                </span>
-              </div>
-              <p className="text-xs text-ink/65 font-medium">
-                Tersimpan di memori laptop (IndexedDB) • Akses tanpa kuota internet
-              </p>
-            </div>
-          </div>
+        <div className="space-y-4">
 
-          <div className="flex items-center gap-3">
-            {/* Search Input */}
-            <div className="relative hidden sm:block w-64">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" size={15} />
-              <input
-                type="text"
-                placeholder="Cari riwayat papan..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-100/80 border border-ink/15 rounded-full py-1.5 pl-9 pr-3 text-xs font-semibold text-ink outline-hidden focus:bg-white focus:border-trido transition-all placeholder:text-ink/60"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink/60 hover:text-ink/75 cursor-pointer"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-
-            {/* Quick Action: Save Current Board */}
-            <button
-              type="button"
-              onClick={handleSaveActiveNow}
-              className="hidden md:flex items-center gap-1.5 px-4 py-2 bg-trido hover:bg-ink text-white text-xs font-bold rounded-full transition-all shadow-xs cursor-pointer"
-            >
-              <Plus size={14} />
-              <span>Simpan Papan Aktif</span>
-            </button>
-
-            {/* Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-full bg-ink/5 hover:bg-ink/10 text-ink/75 transition-colors cursor-pointer"
-              title="Tutup riwayat"
-            >
-              <X size={18} strokeWidth={2.4} />
-            </button>
-          </div>
-        </div>
-
-        {/* Content Grid */}
-        <div className="flex-1 overflow-y-auto p-6 lg:p-10 w-full max-w-7xl mx-auto custom-scrollbar space-y-4">
-          
-          {/* Mobile Search */}
-          <div className="relative sm:hidden">
+          {/* Search */}
+          <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" size={15} />
             <input
               type="text"
@@ -354,7 +294,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                               onChange={e => setNewTitleValue(e.target.value)}
                               onKeyDown={e => {
                                 if (e.key === 'Enter') handleSaveRename(item);
-                                if (e.key === 'Escape') setEditingTitleId(null);
+                                if (e.key === 'Escape') { e.preventDefault(); setEditingTitleId(null); }
                               }}
                               className="flex-1 text-xs font-bold border border-trido rounded px-2 py-1 outline-hidden"
                             />
@@ -433,32 +373,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
               <p className="text-xs text-ink/65 max-w-sm mx-auto">
                 {searchQuery 
                   ? 'Coba gunakan kata kunci pencarian yang berbeda.' 
-                  : 'Klik tombol Simpan di pojok kanan atas atau gunakan shortcut Ctrl+S untuk mencadangkan materi pelajaran.'}
+                  : 'Tekan "Simpan papan aktif" atau Ctrl+S untuk menyimpan pelajaran ini.'}
               </p>
             </div>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-3.5 bg-white border-t border-ink/15 flex items-center justify-between shrink-0 text-xs text-ink/65">
-          <span className="font-medium">
-            Database Lokal: <strong>IndexedDB Browser (Tanpa Batas Kuota)</strong>
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 bg-ink/5 hover:bg-ink/10 text-ink font-bold rounded-full transition-colors cursor-pointer"
-          >
-            Tutup
-          </button>
-        </div>
-      </motion.div>
+      </Screen>
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={!!confirmDelete}
         title="Hapus Sesi Papan Tulis?"
-        message={`Sesi "${confirmDelete?.title}" akan dihapus dari penyimpanan laptop dan tidak dapat dipulihkan.`}
+        message={`Sesi "${confirmDelete?.title}" akan dihapus dari perangkat ini dan tidak dapat dipulihkan.`}
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmDelete(null)}
         confirmLabel="Ya, Hapus Sesi"

@@ -47,7 +47,7 @@ export const AgentSettingsSection: React.FC = () => {
       </div>
 
       <div className="p-6 space-y-5">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {AGENTS.map((a) => (
             <div key={a.name} className="flex items-center gap-2.5 p-2.5 rounded-xl border border-ink/10 bg-slate-50/60">
               <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${a.tint}`}>{a.icon}</span>

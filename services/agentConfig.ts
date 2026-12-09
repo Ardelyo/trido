@@ -24,7 +24,7 @@ export const AGENT_PROVIDERS: AgentProvider[] = [
   { id: 'openrouter', name: 'OpenRouter', router: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', note: 'Banyak model, termasuk model gratis.' },
   { id: 'groq', name: 'Groq', router: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', note: 'Sangat cepat, ada kuota gratis.' },
   { id: 'openai', name: 'OpenAI', router: 'https://api.openai.com/v1', model: 'gpt-5.5', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-proj-…', note: 'Berbayar.' },
-  { id: 'custom', name: 'Lainnya (kompatibel OpenAI)', router: '', model: '', keyUrl: '', keyHint: '', note: 'Penyedia harus mengizinkan permintaan dari browser (CORS).' },
+  { id: 'custom', name: 'Lainnya (kompatibel OpenAI)', router: '', model: '', keyUrl: '', keyHint: '', note: 'Penyedia harus mengizinkan permintaan dari browser.' },
 ];
 
 export interface AgentConfig {

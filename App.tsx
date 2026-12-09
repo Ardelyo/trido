@@ -9,6 +9,7 @@ import { useGeminiBrain } from './hooks/useGeminiBrain';
 import { FileUploadButton } from './components/FileUploadButton';
 import { AttachedDocumentBadge } from './components/AttachedDocumentBadge';
 import { ShareDialog } from './components/ShareDialog';
+import { useScreens } from './services/screens';
 import { ExportDialog } from './components/ExportDialog';
 import { ToolOverlay } from './components/ToolOverlay';
 import { AssistiveDock } from './components/AssistiveDock';
@@ -52,10 +53,10 @@ const App: React.FC = () => {
   const canvasRef = useRef<any>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const [, setReady] = useState(false);
-  const [isShareOpen, setIsShareOpen] = useState(false);
-  const [isExportOpen, setIsExportOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isGuideOpen, setIsGuideOpen] = useState(false);
+  // One full-screen page at a time (settings, export, guide, share, history); null = the board.
+  const openedScreen = useScreens((s) => s.screen);
+  const openScreen = useScreens((s) => s.openScreen);
+  const closeScreen = useScreens((s) => s.closeScreen);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameValue, setEditNameValue] = useState('');
 
@@ -227,9 +228,6 @@ const App: React.FC = () => {
     setReady(true);
   };
 
-  const isHistoryOpen = useStore((s) => s.isHistoryOpen);
-  const toggleHistory = useStore((s) => s.toggleHistory);
-
   return (
     <div className="flex flex-col h-dvh w-full overflow-hidden bg-paper font-sans text-ink selection:bg-sun selection:text-ink">
 
@@ -321,7 +319,7 @@ const App: React.FC = () => {
 
             {/* Centre (lg and up; below that the bottom bar says it): which AI answers. Hidden while the Asisten drawer is open, which says it itself. */}
             <div className="hidden lg:flex flex-1 items-center justify-center px-2 min-w-0">
-              {!isAiDrawerOpen && <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => setIsSettingsOpen(true)} />}
+              {!isAiDrawerOpen && <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => openScreen('settings')} />}
             </div>
 
             {/* Right: one filled action (Asisten), two quiet ones, and you */}
@@ -330,11 +328,11 @@ const App: React.FC = () => {
                 <span className="hidden sm:inline">{t('assistant', 'Asisten')}</span>
               </Button>
 
-              <Button variant="ghost" onClick={() => setIsShareOpen(true)} icon={<Share2 size={16} />} className="hidden sm:inline-flex">
+              <Button variant="ghost" onClick={() => openScreen('share')} icon={<Share2 size={16} />} className="hidden sm:inline-flex">
                 {t('share', 'Bagikan')}
               </Button>
 
-              <SaveMenu onExportClick={() => setIsExportOpen(true)} />
+              <SaveMenu onExportClick={() => openScreen('export')} />
 
               <IconButton
                 label={t('userMenu', 'Menu Pengguna')}
@@ -350,11 +348,11 @@ const App: React.FC = () => {
 
             {/* Modals & Overlays */}
             <GsapInteractionEffects />
-            <ShareDialog isOpen={isShareOpen} onClose={() => setIsShareOpen(false)} roomId={roomId} />
-            <ExportDialog isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} canvasRef={canvasRef} />
+            <ShareDialog isOpen={openedScreen === 'share'} onClose={closeScreen} roomId={roomId} canvasRef={canvasRef} />
+            <ExportDialog isOpen={openedScreen === 'export'} onClose={closeScreen} canvasRef={canvasRef} />
             <QuickGuideModal 
-              isOpen={isGuideOpen} 
-              onClose={() => setIsGuideOpen(false)} 
+              isOpen={openedScreen === 'guide'}
+              onClose={closeScreen}
               onSamplePromptClick={(prompt) => {
                 setChatInputText(prompt);
                 if (!isAiDrawerOpen) toggleAiDrawer();
@@ -392,66 +390,15 @@ const App: React.FC = () => {
                       className="flex-1 overflow-y-auto px-4 py-6 space-y-1.5 custom-scrollbar"
                     >
                       {/* 1. Whiteboard Core */}
-                      <SidebarItem
-                        icon={Square}
-                        label={t('whiteboard', 'Papan Tulis')}
-                        active={!isHistoryOpen && !isSettingsOpen && !isExportOpen}
-                        onClick={() => {
-                          if (isHistoryOpen) toggleHistory();
-                          setIsSettingsOpen(false);
-                          setIsExportOpen(false);
-                        }}
-                      />
-
+                      <SidebarItem icon={Square} label={t('whiteboard', 'Papan Tulis')} active={openedScreen === null} onClick={closeScreen} />
                       {/* 2. History */}
-                      <SidebarItem
-                        icon={Clock}
-                        label={t('history', 'Riwayat Sesi')}
-                        active={isHistoryOpen}
-                        onClick={() => {
-                          toggleHistory();
-                          setIsSettingsOpen(false);
-                          setIsExportOpen(false);
-                        }}
-                      />
-
+                      <SidebarItem icon={Clock} label={t('history', 'Riwayat Sesi')} active={openedScreen === 'history'} onClick={() => openScreen('history')} />
                       {/* 3. Export & Import */}
-                      <SidebarItem
-                        icon={Download}
-                        label={t('exportImport', 'Ekspor & Impor')}
-                        active={isExportOpen}
-                        onClick={() => {
-                          setIsExportOpen(true);
-                          if (isHistoryOpen) toggleHistory();
-                          setIsSettingsOpen(false);
-                        }}
-                      />
-
+                      <SidebarItem icon={Download} label={t('exportImport', 'Ekspor & Impor')} active={openedScreen === 'export'} onClick={() => openScreen('export')} />
                       {/* 4. Settings */}
-                      <SidebarItem
-                        icon={Settings}
-                        label={t('settings', 'Pengaturan')}
-                        active={isSettingsOpen}
-                        onClick={() => {
-                          setIsSettingsOpen(v => !v);
-                          if (isHistoryOpen) toggleHistory();
-                          setIsExportOpen(false);
-                          setIsGuideOpen(false);
-                        }}
-                      />
-
+                      <SidebarItem icon={Settings} label={t('settings', 'Pengaturan')} active={openedScreen === 'settings'} onClick={() => openScreen('settings')} />
                       {/* 5. Guide */}
-                      <SidebarItem
-                        icon={HelpCircle}
-                        label={t('userGuide', 'Panduan Guru')}
-                        active={isGuideOpen}
-                        onClick={() => {
-                          setIsGuideOpen(true);
-                          if (isHistoryOpen) toggleHistory();
-                          setIsSettingsOpen(false);
-                          setIsExportOpen(false);
-                        }}
-                      />
+                      <SidebarItem icon={HelpCircle} label={t('userGuide', 'Panduan Guru')} active={openedScreen === 'guide'} onClick={() => openScreen('guide')} />
 
                       {/* Kelas mode: bigger text and 56 px touch targets for the board used standing up. */}
                       <SidebarItem
@@ -467,7 +414,7 @@ const App: React.FC = () => {
                           icon={Share2}
                           label={t('share', 'Bagikan')}
                           active={false}
-                          onClick={() => setIsShareOpen(true)}
+                          onClick={() => openScreen('share')}
                         />
                       </div>
 
@@ -575,7 +522,7 @@ const App: React.FC = () => {
                  <ChatInterface canvasRef={canvasRef} />
                  <BoardWelcome
                    canvasRef={canvasRef}
-                   onOpenSettings={() => setIsSettingsOpen(true)}
+                   onOpenSettings={() => openScreen('settings')}
                    onRun={async (prompt) => {
                      if (!useStore.getState().isAiDrawerOpen) toggleAiDrawer();
                      useStore.getState().addMessage({ role: 'user', text: prompt });
@@ -585,17 +532,8 @@ const App: React.FC = () => {
                  </>
                )}
 
-               <AnimatePresence>
-                 {isHistoryOpen && (
-                   <HistoryView onClose={toggleHistory} />
-                 )}
-               </AnimatePresence>
-
-               <AnimatePresence>
-                 {isSettingsOpen && (
-                   <SettingsView onClose={() => setIsSettingsOpen(false)} />
-                 )}
-               </AnimatePresence>
+               {openedScreen === 'history' && <HistoryView onClose={closeScreen} />}
+               {openedScreen === 'settings' && <SettingsView onClose={closeScreen} />}
 
                {/* Loading State */}
                <AnimatePresence>
@@ -673,7 +611,7 @@ const App: React.FC = () => {
                     {!statusConfig.ready && (
                       <div role="status" className="p-4 rounded-surface bg-paper border border-ink/10 text-sm leading-relaxed text-ink flex flex-col gap-3">
                         <p>{statusConfig.detail}</p>
-                        <Button onClick={() => setIsSettingsOpen(true)} className="self-start">{language === 'id' ? 'Atur AI' : 'Set up AI'}</Button>
+                        <Button onClick={() => openScreen('settings')} className="self-start">{language === 'id' ? 'Atur AI' : 'Set up AI'}</Button>
                       </div>
                     )}
                     {messages.length === 0 && (
