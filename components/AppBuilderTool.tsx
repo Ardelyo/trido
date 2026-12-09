@@ -57,13 +57,13 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
           <div className="flex bg-slate-950/50 p-1 rounded-lg">
             <button 
               onClick={() => setActiveTab('PREVIEW')}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md transition-all ${activeTab === 'PREVIEW' ? 'bg-trido text-white shadow-lg shadow-trido/50/20' : 'text-slate-400 hover:text-slate-200'}`}
+              className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${activeTab === 'PREVIEW' ? 'bg-trido text-white shadow-lg shadow-trido/50/20' : 'text-ink/60 hover:text-slate-200'}`}
             >
               <div className="flex items-center gap-1.5"><Eye size={12} /> PREVIEW</div>
             </button>
             <button 
               onClick={() => setActiveTab('CODE')}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md transition-all ${activeTab === 'CODE' ? 'bg-trido text-white shadow-lg shadow-trido/50/20' : 'text-slate-400 hover:text-slate-200'}`}
+              className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${activeTab === 'CODE' ? 'bg-trido text-white shadow-lg shadow-trido/50/20' : 'text-ink/60 hover:text-slate-200'}`}
             >
               <div className="flex items-center gap-1.5"><Code size={12} /> CODE</div>
             </button>
@@ -72,17 +72,17 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
           <div className="h-4 w-[1px] bg-slate-700" />
           
           <div className="flex gap-2">
-            <button onClick={() => setDevice('DESKTOP')} className={`p-1.5 rounded hover:bg-slate-700 transition ${device === 'DESKTOP' ? 'text-trido/70' : 'text-slate-500'}`} title="Desktop View"><Monitor size={14} /></button>
-            <button onClick={() => setDevice('MOBILE')} className={`p-1.5 rounded hover:bg-slate-700 transition ${device === 'MOBILE' ? 'text-trido/70' : 'text-slate-500'}`} title="Mobile View"><Smartphone size={14} /></button>
+            <button onClick={() => setDevice('DESKTOP')} className={`p-1.5 rounded hover:bg-slate-700 transition ${device === 'DESKTOP' ? 'text-trido/70' : 'text-ink/65'}`} title="Desktop View"><Monitor size={14} /></button>
+            <button onClick={() => setDevice('MOBILE')} className={`p-1.5 rounded hover:bg-slate-700 transition ${device === 'MOBILE' ? 'text-trido/70' : 'text-ink/65'}`} title="Mobile View"><Smartphone size={14} /></button>
           </div>
         </div>
         
         <div className="flex items-center gap-3">
-          <div className="text-[10px] font-mono text-slate-500 uppercase tracking-widest bg-slate-950/30 px-2 py-0.5 rounded">
+          <div className="text-xs font-mono text-ink/65 bg-slate-950/30 px-2 py-0.5 rounded">
             Virtual Environment V1.2
           </div>
           <button
-            className="text-slate-400 hover:text-white transition"
+            className="text-ink/60 hover:text-white transition"
             title="Download HTML"
             onClick={() => {
               const blob = new Blob([srcDoc], { type: 'text/html' });
@@ -95,7 +95,7 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
-          <button className="text-slate-400 hover:text-slate-100 transition" title="Reload" onClick={() => setIframeKey(k => k + 1)}>
+          <button className="text-ink/60 hover:text-slate-100 transition" title="Reload" onClick={() => setIframeKey(k => k + 1)}>
             <RefreshCw size={14} />
           </button>
         </div>
@@ -134,23 +134,23 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
             >
               <div className="space-y-6 max-w-4xl mx-auto">
                 <section>
-                  <label className="text-trido/70 text-[10px] font-black uppercase tracking-widest mb-2 block">index.html</label>
-                  <pre className="bg-slate-950 p-4 rounded-xl text-slate-300 border border-slate-800 overflow-x-auto">
+                  <label className="text-trido/70 text-xs font-bold mb-2 block">index.html</label>
+                  <pre className="bg-slate-950 p-4 rounded-xl text-ink/40 border border-slate-800 overflow-x-auto">
                     <code>{config.html}</code>
                   </pre>
                 </section>
                 {config.css && (
                   <section>
-                    <label className="text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-2 block">styles.css</label>
-                    <pre className="bg-slate-950 p-4 rounded-xl text-slate-300 border border-slate-800 overflow-x-auto">
+                    <label className="text-emerald-400 text-xs font-bold mb-2 block">styles.css</label>
+                    <pre className="bg-slate-950 p-4 rounded-xl text-ink/40 border border-slate-800 overflow-x-auto">
                       <code>{config.css}</code>
                     </pre>
                   </section>
                 )}
                 {config.js && (
                   <section>
-                    <label className="text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2 block">main.js</label>
-                    <pre className="bg-slate-950 p-4 rounded-xl text-slate-300 border border-slate-800 overflow-x-auto">
+                    <label className="text-amber-400 text-xs font-bold mb-2 block">main.js</label>
+                    <pre className="bg-slate-950 p-4 rounded-xl text-ink/40 border border-slate-800 overflow-x-auto">
                       <code>{config.js}</code>
                     </pre>
                   </section>
@@ -163,7 +163,7 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
 
       {/* Footer bar */}
       <div className="h-6 bg-trido px-3 flex items-center justify-between">
-         <div className="text-[9px] font-bold text-white uppercase tracking-tighter">APP_READY: {config.title || 'Untitled App'}</div>
+         <div className="text-xs font-bold text-white tracking-tighter">APP_READY: {config.title || 'Untitled App'}</div>
          <div className="flex gap-2">
            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
            <div className="w-1.5 h-1.5 rounded-full bg-white/20" />

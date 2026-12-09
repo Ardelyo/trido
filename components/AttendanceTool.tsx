@@ -209,9 +209,9 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
     : 'https://trido.vercel.app';
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 font-sans select-none text-ink overflow-hidden">
+    <div className="flex flex-col h-full bg-ink/3 font-sans select-none text-ink overflow-hidden">
       {/* Header */}
-      <div className="p-3 bg-white border-b border-slate-100 flex items-center justify-between shrink-0 shadow-xs">
+      <div className="p-3 bg-white border-b border-ink/10 flex items-center justify-between shrink-0 shadow-xs">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-trido/5 text-trido flex items-center justify-center shrink-0">
             <Users size={16} />
@@ -220,14 +220,14 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
             <h4 className="font-display font-extrabold text-ink text-xs sm:text-sm truncate leading-tight">
               {title}
             </h4>
-            <span className="text-[10px] font-bold text-slate-400 block truncate">
+            <span className="text-xs font-bold text-ink/60 block truncate">
               {className} • {total} {t('studentsCount', 'Siswa')}
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className={`text-[11px] font-black px-2.5 py-1 rounded-full ${
+          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
             presentRate >= 85 ? 'bg-emerald-100 text-emerald-700' :
             presentRate >= 70 ? 'bg-amber-100 text-amber-700' :
             'bg-rose-100 text-rose-700'
@@ -236,21 +236,21 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
           </span>
           <button
             onClick={() => setShowQr(!showQr)}
-            className={`p-1.5 rounded-lg transition cursor-pointer ${showQr ? 'bg-trido text-white' : 'text-slate-400 hover:text-trido hover:bg-trido/5'}`}
+            className={`p-1.5 rounded-lg transition cursor-pointer ${showQr ? 'bg-trido text-white' : 'text-ink/60 hover:text-trido hover:bg-trido/5'}`}
             title="Tampilkan QR Check-in Mandiri Siswa"
           >
             <QrCode size={14} />
           </button>
           <button
             onClick={pickRandomStudent}
-            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition cursor-pointer"
+            className="p-1.5 text-ink/60 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition cursor-pointer"
             title="Pilih Siswa Acak (Fair Turn)"
           >
             <Dices size={14} />
           </button>
           <button
             onClick={handleCopyReport}
-            className="p-1.5 text-slate-400 hover:text-trido hover:bg-trido/5 rounded-lg transition cursor-pointer"
+            className="p-1.5 text-ink/60 hover:text-trido hover:bg-trido/5 rounded-lg transition cursor-pointer"
             title="Salin ringkasan laporan presensi"
           >
             {isCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
@@ -260,14 +260,14 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
 
       {/* QR Self-Check-in Slide-Down Banner */}
       {showQr && (
-        <div className="p-4 bg-white border-b border-slate-200 flex flex-col items-center justify-center gap-2 animate-in slide-in-from-top-2 duration-200">
-          <div className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+        <div className="p-4 bg-white border-b border-ink/15 flex flex-col items-center justify-center gap-2 animate-in slide-in-from-top-2 duration-200">
+          <div className="text-xs font-bold text-ink/85">
             Pindai QR untuk Check-in Siswa
           </div>
-          <div className="p-2.5 bg-white border border-slate-200 rounded-2xl shadow-xs">
+          <div className="p-2.5 bg-white border border-ink/15 rounded-2xl shadow-xs">
             <QRCodeSVG value={checkinUrl} size={130} />
           </div>
-          <span className="text-[10px] text-slate-400 font-mono text-center">
+          <span className="text-xs text-ink/60 font-mono text-center">
             {checkinUrl.slice(0, 36)}...
           </span>
         </div>
@@ -281,8 +281,8 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               <Trophy size={16} />
             </div>
             <div>
-              <div className="text-[10px] font-black uppercase tracking-wider text-amber-100">Giliran Menjawab</div>
-              <div className="text-sm font-black">{selectedRandomStudent}</div>
+              <div className="text-xs font-bold text-amber-100">Giliran Menjawab</div>
+              <div className="text-sm font-bold">{selectedRandomStudent}</div>
             </div>
           </div>
           <button
@@ -296,7 +296,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
 
       {/* Progress & Stat Bar */}
       <div className="bg-slate-100/70 p-2.5 border-b border-slate-200/60 shrink-0">
-        <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 mb-1.5">
+        <div className="flex items-center justify-between text-xs font-bold text-ink/65 mb-1.5">
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> H: {countH}
           </span>
@@ -310,7 +310,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
             <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> A: {countA}
           </span>
         </div>
-        <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden flex">
+        <div className="w-full h-1.5 bg-ink/10 rounded-full overflow-hidden flex">
           <div style={{ width: `${total ? (countH / total) * 100 : 0}%` }} className="bg-emerald-500 h-full transition-all" />
           <div style={{ width: `${total ? (countI / total) * 100 : 0}%` }} className="bg-amber-500 h-full transition-all" />
           <div style={{ width: `${total ? (countS / total) * 100 : 0}%` }} className="bg-sky-500 h-full transition-all" />
@@ -319,7 +319,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
       </div>
 
       {/* Quick Action Toolbar */}
-      <div className="px-3 py-1.5 bg-white border-b border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500 shrink-0">
+      <div className="px-3 py-1.5 bg-white border-b border-ink/10 flex items-center justify-between text-xs font-bold text-ink/65 shrink-0">
         <div className="flex gap-1">
           <button
             onClick={() => markAll('H')}
@@ -329,14 +329,14 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
           </button>
           <button
             onClick={handleExportCSV}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-ink/5 hover:bg-ink/10 text-ink/85 transition cursor-pointer"
             title="Ekspor CSV Roster"
           >
             <Download size={12} /> CSV
           </button>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-ink/5 hover:bg-ink/10 text-ink/85 transition cursor-pointer"
             title="Impor CSV Roster"
           >
             <Upload size={12} /> Impor
@@ -358,7 +358,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
             value={newStudentName}
             onChange={e => setNewStudentName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleAddStudent()}
-            className="w-24 sm:w-28 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 outline-none focus:border-trido/50"
+            className="w-24 sm:w-28 text-xs bg-ink/3 border border-ink/15 rounded-lg px-2 py-1 outline-none focus:border-trido/50"
           />
           <button
             onClick={handleAddStudent}
@@ -375,13 +375,13 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
         {students.map((s, idx) => (
           <div
             key={s.id}
-            className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs flex items-center justify-between gap-2 hover:border-slate-200 transition"
+            className="bg-white p-2 rounded-xl border border-ink/10 shadow-2xs flex items-center justify-between gap-2 hover:border-ink/15 transition"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[10px] font-bold text-slate-400 w-4 text-center shrink-0">
+              <span className="text-xs font-bold text-ink/60 w-4 text-center shrink-0">
                 {idx + 1}
               </span>
-              <span className="font-bold text-xs text-slate-700 truncate" title={s.name}>
+              <span className="font-bold text-xs text-ink/85 truncate" title={s.name}>
                 {s.name ?? '-'}
               </span>
             </div>
@@ -389,10 +389,10 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
             <div className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => updateStatus(s.id, 'H')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[11px] font-black transition-all cursor-pointer ${
+                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'H' || !s.status
                     ? 'bg-emerald-500 text-white shadow-xs'
-                    : 'text-slate-400 hover:bg-slate-100'
+                    : 'text-ink/60 hover:bg-ink/5'
                 }`}
                 title="Hadir"
               >
@@ -400,10 +400,10 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               </button>
               <button
                 onClick={() => updateStatus(s.id, 'I')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[11px] font-black transition-all cursor-pointer ${
+                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'I'
                     ? 'bg-amber-500 text-white shadow-xs'
-                    : 'text-slate-400 hover:bg-slate-100'
+                    : 'text-ink/60 hover:bg-ink/5'
                 }`}
                 title="Izin"
               >
@@ -411,10 +411,10 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               </button>
               <button
                 onClick={() => updateStatus(s.id, 'S')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[11px] font-black transition-all cursor-pointer ${
+                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'S'
                     ? 'bg-sky-500 text-white shadow-xs'
-                    : 'text-slate-400 hover:bg-slate-100'
+                    : 'text-ink/60 hover:bg-ink/5'
                 }`}
                 title="Sakit"
               >
@@ -422,10 +422,10 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               </button>
               <button
                 onClick={() => updateStatus(s.id, 'A')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[11px] font-black transition-all cursor-pointer ${
+                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'A'
                     ? 'bg-rose-500 text-white shadow-xs'
-                    : 'text-slate-400 hover:bg-slate-100'
+                    : 'text-ink/60 hover:bg-ink/5'
                 }`}
                 title="Alpa / Tanpa Keterangan"
               >

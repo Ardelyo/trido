@@ -205,13 +205,13 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 font-sans select-none text-ink overflow-hidden">
+    <div className="flex flex-col h-full bg-ink/3 font-sans select-none text-ink overflow-hidden">
       {/* Top Header */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200/90 text-xs shrink-0 shadow-xs">
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
           <span className="font-extrabold text-ink text-sm tracking-tight">{title}</span>
-          <span className="text-[10px] bg-amber-50 text-amber-700 font-bold px-2 py-0.5 rounded-full">
+          <span className="text-xs bg-amber-50 text-amber-700 font-bold px-2 py-0.5 rounded-full">
             {items.length} Opsi
           </span>
         </div>
@@ -226,7 +226,7 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
       </div>
 
       {/* Main Wheel Canvas Area */}
-      <div className="flex-1 relative flex flex-col items-center justify-center p-3 bg-slate-50">
+      <div className="flex-1 relative flex flex-col items-center justify-center p-3 bg-ink/3">
         <canvas
           ref={canvasRef}
           width={320}
@@ -242,13 +242,13 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
                 <Trophy size={18} />
               </div>
               <div>
-                <div className="text-[10px] font-black uppercase tracking-wider text-amber-600">Siswa / Opsi Terpilih</div>
-                <div className="text-base font-black text-ink">{winner}</div>
+                <div className="text-xs font-bold text-amber-600">Siswa / Opsi Terpilih</div>
+                <div className="text-base font-bold text-ink">{winner}</div>
               </div>
             </div>
             <button
               onClick={() => setWinner(null)}
-              className="text-xs font-bold text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+              className="text-xs font-bold text-ink/60 hover:text-ink/85 p-1 rounded-lg"
             >
               ✕
             </button>
@@ -261,12 +261,12 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
         {items.length > 0 && (
           <div className="flex flex-wrap gap-1 max-h-14 overflow-y-auto custom-scrollbar">
             {items.map((item, idx) => (
-              <span key={`${item}-${idx}`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">
+              <span key={`${item}-${idx}`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ink/5 text-xs font-bold text-ink/85">
                 <span className="truncate max-w-[90px]">{item}</span>
                 <button
                   type="button"
                   onClick={() => removeItem(idx)}
-                  className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                  className="text-ink/60 hover:text-rose-500 cursor-pointer"
                   title="Hapus"
                 >
                   <Trash2 size={10} />
@@ -282,7 +282,7 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
             value={newItemName}
             onChange={e => setNewItemName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addItem()}
-            className="flex-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 outline-none focus:border-amber-500"
+            className="flex-1 text-xs bg-ink/3 border border-ink/15 rounded-xl px-3 py-1.5 outline-none focus:border-amber-500"
           />
           <button
             onClick={addItem}

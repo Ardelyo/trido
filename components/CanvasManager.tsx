@@ -1167,7 +1167,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
                 Tarik gambar (.png, .jpg), dokumen (.pdf, .docx), atau catatan (.md) untuk ditaruh langsung ke posisi kursor.
               </p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] font-bold text-trido bg-white/80 px-4 py-1.5 rounded-full border border-trido/20">
+            <div className="flex items-center gap-3 text-xs font-bold text-trido bg-white/80 px-4 py-1.5 rounded-full border border-trido/20">
               <span className="flex items-center gap-1"><ImageIcon size={12} /> Gambar</span>
               <span>•</span>
               <span className="flex items-center gap-1"><Sparkles size={12} /> Mermaid Mindmap</span>

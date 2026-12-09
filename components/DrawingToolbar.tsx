@@ -201,12 +201,12 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
               <ChevronRight size={7} className="absolute right-0.5 bottom-0.5 opacity-50" />
             </Btn>
           <Flyout open={openPanel === 'draw'}>
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">{t('scribbleMode', 'Mode Coret')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-2">{t('scribbleMode', 'Mode Coret')}</div>
             <div className="flex gap-1 mb-3">
               <button
                 onClick={() => setActiveTool('PENCIL')}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 ${
-                  activeTool === 'PENCIL' ? 'bg-trido text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  activeTool === 'PENCIL' ? 'bg-trido text-white' : 'bg-ink/5 text-ink/75 hover:bg-ink/10'
                 }`}
               >
                 <Pencil size={12} /> {t('pencil', 'Pensil')}
@@ -214,21 +214,21 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
               <button
                 onClick={() => setActiveTool('ERASER')}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 ${
-                  activeTool === 'ERASER' ? 'bg-trido text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  activeTool === 'ERASER' ? 'bg-trido text-white' : 'bg-ink/5 text-ink/75 hover:bg-ink/10'
                 }`}
               >
                 <Eraser size={12} /> {t('eraser', 'Penghapus')}
               </button>
             </div>
 
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">{t('colorOptions', 'Pilihan Warna')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-2">{t('colorOptions', 'Pilihan Warna')}</div>
             <div className="grid grid-cols-6 gap-1 mb-2">
               {PALETTE.map(c => (
                 <button
                   key={c}
                   onClick={() => setBrushColor(c)}
                   className={`w-6 h-6 rounded-lg transition-transform hover:scale-110 ${
-                    brushColor === c ? 'ring-2 ring-trido/50 ring-offset-1 scale-110' : 'ring-1 ring-slate-200'
+                    brushColor === c ? 'ring-2 ring-trido/50 ring-offset-1 scale-110' : 'ring-1 ring-ink/15'
                   }`}
                   style={{ background: c }}
                 />
@@ -238,17 +238,17 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
               type="color"
               value={brushColor}
               onChange={e => setBrushColor(e.target.value)}
-              className="w-full h-8 rounded-lg cursor-pointer border border-slate-200 mb-3"
+              className="w-full h-8 rounded-lg cursor-pointer border border-ink/15 mb-3"
             />
 
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5">{t('brushThickness', 'Ketebalan Brush')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-1.5">{t('brushThickness', 'Ketebalan Brush')}</div>
             <div className="flex gap-1">
               {BRUSH_SIZES.map(s => (
                 <button
                   key={s}
                   onClick={() => setBrushWidth(s)}
                   className={`flex-1 h-8 flex items-center justify-center rounded-lg transition-colors ${
-                    brushWidth === s ? 'bg-trido' : 'bg-slate-100 hover:bg-slate-200'
+                    brushWidth === s ? 'bg-trido' : 'bg-ink/5 hover:bg-ink/10'
                   }`}
                 >
                   <div
@@ -272,7 +272,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             <ChevronRight size={7} className="absolute right-0.5 bottom-0.5 opacity-50" />
           </Btn>
           <Flyout open={openPanel === 'shapes'} align="center">
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">{t('selectShape', 'Pilih Bentuk')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-2">{t('selectShape', 'Pilih Bentuk')}</div>
             <div className="grid grid-cols-4 gap-1.5 mb-3">
               {ALL_SHAPES.map(s => (
                 <motion.button
@@ -281,18 +281,18 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
                   title={t(s.tKey, s.label)}
                   onClick={() => { setActiveTool(s.tool); close(); }}
                   className={`w-9 h-9 flex items-center justify-center rounded-xl transition-colors ${
-                    activeTool === s.tool ? 'bg-trido text-white' : 'hover:bg-slate-100 text-slate-600'
+                    activeTool === s.tool ? 'bg-trido text-white' : 'hover:bg-ink/5 text-ink/75'
                   }`}
                 >
                   <s.icon size={15} />
                 </motion.button>
               ))}
             </div>
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5">{t('fillStyle', 'Gaya Isian')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-1.5">{t('fillStyle', 'Gaya Isian')}</div>
             <button
               onClick={() => setShapeFilled(!isShapeFilled)}
               className={`w-full flex items-center justify-center gap-2 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                isShapeFilled ? 'bg-trido text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                isShapeFilled ? 'bg-trido text-white' : 'bg-ink/5 text-ink/75 hover:bg-ink/10'
               }`}
             >
               <PaintBucket size={12} />
@@ -317,27 +317,27 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             <ChevronRight size={7} className="absolute right-0.5 bottom-0.5 opacity-50" />
           </Btn>
           <Flyout open={openPanel === 'text'} align="center">
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">{t('fontStyle', 'Gaya Huruf')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-2">{t('fontStyle', 'Gaya Huruf')}</div>
             {FONTS.map(f => (
               <button
                 key={f.value}
                 onClick={() => setFontFamily(f.value)}
                 style={{ fontFamily: f.value }}
                 className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold mb-0.5 transition-colors ${
-                  fontFamily === f.value ? 'bg-trido text-white font-bold' : 'hover:bg-slate-100 text-slate-700'
+                  fontFamily === f.value ? 'bg-trido text-white font-bold' : 'hover:bg-ink/5 text-ink/85'
                 }`}
               >
                 {f.label}
               </button>
             ))}
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mt-3 mb-1.5">{t('textSize', 'Ukuran Teks')}</div>
+            <div className="text-xs font-bold text-ink/60 mt-3 mb-1.5">{t('textSize', 'Ukuran Teks')}</div>
             <div className="flex gap-1 flex-wrap">
               {[14, 20, 28, 40, 56].map(s => (
                 <button
                   key={s}
                   onClick={() => setFontSize(s)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
-                    fontSize === s ? 'bg-trido text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  className={`px-2 py-0.5 rounded-md text-xs font-bold transition-colors ${
+                    fontSize === s ? 'bg-trido text-white' : 'bg-ink/5 text-ink/75 hover:bg-ink/10'
                   }`}
                 >
                   {s}
@@ -356,13 +356,13 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         <div className="relative">
           <Btn icon={MoreHorizontal} active={openPanel === 'apps'} title={t('toolsAndApps', 'Alat & Aplikasi')} onClick={() => toggle('apps')} />
           <Flyout open={openPanel === 'apps'} align="bottom">
-            <div className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">{t('classToolsAndWidgets', 'Alat Kelas & Widget')}</div>
+            <div className="text-xs font-bold text-ink/60 mb-2">{t('classToolsAndWidgets', 'Alat Kelas & Widget')}</div>
             <div className="grid grid-cols-2 gap-1.5">
               {APPS.map(app => (
                 <button
                   key={app.key}
                   onClick={() => { appActions[app.key](); close(); }}
-                  className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-trido/5 text-slate-600 hover:text-trido transition-colors text-[10px] font-bold touch-manipulation"
+                  className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-trido/5 text-ink/75 hover:text-trido transition-colors text-xs font-bold touch-manipulation"
                 >
                   <app.icon size={16} />
                   {t(app.tKey, app.label)}

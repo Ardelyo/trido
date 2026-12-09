@@ -110,7 +110,7 @@ export async function runAgentPrompt(prompt: string): Promise<boolean> {
       text: wrote ? `${reason}\n\nSebagian perubahan mungkin sudah ada di papan. Periksa papan, atau ucapkan "batalkan".` : reason,
       agentRun: { status: 'error', steps, provider },
     });
-    useStore.getState().setAgentMessage(reason);
+    if (!useStore.getState().isAiDrawerOpen) useStore.getState().setAgentMessage(reason);
     return true;
   } finally {
     useStore.getState().setAgentTurnId(null);

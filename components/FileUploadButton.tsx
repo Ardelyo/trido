@@ -62,7 +62,7 @@ export const FileUploadButton: React.FC<FileUploadButtonProps> = ({
         type="button" 
         onClick={() => fileInputRef.current?.click()} 
         disabled={disabled || isProcessing}
-        className={`${className || "text-slate-400 hover:text-trido/50 transition-colors p-2 rounded-xl hover:bg-trido/5"} ${(disabled || isProcessing) ? 'opacity-40 pointer-events-none' : ''}`} 
+        className={`${className || "text-ink/60 hover:text-trido/50 transition-colors p-2 rounded-xl hover:bg-trido/5"} ${(disabled || isProcessing) ? 'opacity-40 pointer-events-none' : ''}`} 
         title={title}
       >
         {isProcessing ? <Loader2 size={18} className="animate-spin text-trido" /> : icon}

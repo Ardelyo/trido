@@ -109,7 +109,7 @@ export const ToolOverlay: React.FC = () => {
         icon={Network}
         defaultPosition={{ x: 200, y: 200 }}
         width={420}
-        height={320}
+        height={460}
       >
         <PeriodicTableTool />
       </FloatingToolContainer>
