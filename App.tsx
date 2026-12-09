@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { SidebarItem } from './components/SidebarItem';
 import { AiStatusBadge } from './components/AiStatusBadge';
+import { Button, IconButton } from './components/ui/Button';
 import { ChatMessageItem } from './components/ChatMessageItem';
 import { Logo } from './components/landing/shared';
 import { useShallow } from 'zustand/react/shallow';
@@ -294,84 +295,49 @@ const App: React.FC = () => {
             initial={{ y: -20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            className="h-16 lg:h-20 bg-white/80 backdrop-blur-xl border-b border-ink/10 flex items-center justify-between px-3 sm:px-4 lg:px-6 shrink-0 z-20 relative gap-2 sm:gap-4 select-none shadow-xs"
+            className="h-16 lg:h-20 bg-white border-b border-ink/10 flex items-center justify-between px-3 sm:px-4 lg:px-6 shrink-0 z-20 relative gap-2 sm:gap-4 select-none"
           >
-            {/* Left Section: Menu & Brand */}
+            {/* Left: menu and brand */}
             <div className="flex items-center gap-2 lg:gap-3 shrink-0 z-10">
-              <motion.button 
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setIsSidebarOpen(!isSidebarOpen)} 
-                className="w-11 h-11 rounded-full bg-white/80 hover:bg-white text-slate-700 hover:text-trido border border-slate-200/80 shadow-xs flex items-center justify-center transition-all cursor-pointer"
-              >
-                <Menu size={20} />
-              </motion.button>
-              {/* Logo & Product Name: EXACT LANDING PAGE LOGO */}
-              <div 
+              <IconButton
+                label={t('menu', 'Menu')}
+                variant="secondary"
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                icon={<Menu size={20} />}
+              />
+              <div
                 onClick={isWeb ? navigateToLanding : undefined}
-                className={`flex items-center gap-2 bg-white/90 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-xs border border-slate-200/80 ${isWeb ? 'cursor-pointer hover:bg-white transition-all' : ''}`}
+                className={`flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-full border border-ink/10 ${isWeb ? 'cursor-pointer hover:bg-ink/5 transition-colors' : ''}`}
                 title={isWeb ? (language === 'id' ? 'Kembali ke Beranda' : 'Return to Landing Page') : undefined}
               >
                 <Logo />
-                <span className="hidden xl:inline ml-1 font-semibold text-[13px] pl-2.5 border-l border-slate-300 text-slate-600">Digital <span className="font-medium text-slate-400">Classroom</span></span>
+                <span className="hidden xl:inline ml-1 font-semibold text-sm pl-2.5 border-l border-ink/15 text-ink/70">Digital <span className="font-medium text-ink/50">Classroom</span></span>
               </div>
             </div>
 
-            {/* Center Section: Mode Indicator (In-flow flex child, NEVER overlaps with buttons) */}
-            <div className="hidden md:flex flex-1 items-center justify-center px-2 min-w-0 pointer-events-auto">
-              <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => setIsSettingsOpen(true)} />
+            {/* Centre (lg and up; below that the bottom bar says it): which AI answers. Hidden while the Asisten drawer is open, which says it itself. */}
+            <div className="hidden lg:flex flex-1 items-center justify-center px-2 min-w-0">
+              {!isAiDrawerOpen && <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => setIsSettingsOpen(true)} />}
             </div>
 
-            {/* Right Section: Actions */}
+            {/* Right: one filled action (Asisten), two quiet ones, and you */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 z-10">
-              {/* Asisten Button */}
-              <motion.button
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={toggleAiDrawer}
-                className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 text-sm font-bold rounded-full transition-all shadow-xs cursor-pointer ${
-                  isAiDrawerOpen 
-                    ? 'bg-trido text-white shadow-trido/30 ring-4 ring-trido/15' 
-                    : 'text-trido bg-white hover:bg-slate-50 border border-trido/25'
-                }`}
-              >
-                <Sparkles size={16} /> <span className="hidden sm:inline">{t('assistant', 'Asisten')}</span>
-              </motion.button>
+              <Button variant="primary" pressed={isAiDrawerOpen} onClick={toggleAiDrawer} icon={<Sparkles size={16} />}>
+                <span className="hidden sm:inline">{t('assistant', 'Asisten')}</span>
+              </Button>
 
-              <motion.button 
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setIsShareOpen(true)} 
-                className="hidden sm:flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs cursor-pointer"
-              >
-                <Share2 size={16} /> <span className="hidden lg:inline">{t('share', 'Bagikan')}</span>
-              </motion.button>
+              <Button variant="ghost" onClick={() => setIsShareOpen(true)} icon={<Share2 size={16} />} className="hidden sm:inline-flex">
+                {t('share', 'Bagikan')}
+              </Button>
 
               <SaveMenu onExportClick={() => setIsExportOpen(true)} />
 
-              {/* Panduan Penggunaan / Help Center Button */}
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setIsGuideOpen(true)}
-                className="hidden sm:flex w-11 h-11 rounded-full bg-white/80 hover:bg-white border border-slate-200/80 items-center justify-center text-slate-600 hover:text-trido shadow-xs transition-all cursor-pointer"
-                title="Panduan Cara Penggunaan Trido (Bantuan)"
-              >
-                <HelpCircle size={18} />
-              </motion.button>
-
-              {/* User Avatar */}
-              <motion.button 
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-11 h-11 rounded-full overflow-hidden border-2 border-white shadow-xs shrink-0 cursor-pointer" 
-                title={t('userMenu', 'Menu Pengguna')} 
+              <IconButton
+                label={t('userMenu', 'Menu Pengguna')}
+                variant="secondary"
                 onClick={() => { setEditNameValue(userName); setIsEditingName(true); }}
-              >
-                <div className="w-full h-full bg-trido flex items-center justify-center text-white font-black text-sm">
-                  {userName.charAt(0).toUpperCase()}
-                </div>
-              </motion.button>
+                icon={<span className="font-semibold text-trido text-base">{userName.charAt(0).toUpperCase()}</span>}
+              />
             </div>
           </motion.header>
 
@@ -653,11 +619,11 @@ const App: React.FC = () => {
                         </span>
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-extrabold text-ink text-[15px]">{t('assistant', 'Asisten')}</span>
+                            <span className="font-semibold text-ink text-base">{t('assistant', 'Asisten')}</span>
                             <div className={`w-2 h-2 rounded-full ${statusConfig.dot}`} title={statusConfig.detail} />
                           </div>
-                          <div className="text-[11px] text-slate-500 font-semibold tracking-tight">
-                            <span className={`inline-flex items-center gap-1 ${statusConfig.ready ? 'text-trido' : 'text-amber-700'}`}>
+                          <div className="text-xs text-ink/60 font-medium">
+                            <span className={`inline-flex items-center gap-1 ${statusConfig.ready ? 'text-trido' : 'text-amber-800'}`}>
                               {statusConfig.mode === 'agent' && <Network size={11} />}
                               {statusConfig.text}
                             </span>
@@ -665,48 +631,27 @@ const App: React.FC = () => {
                         </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button
-                        type="button"
+                      <IconButton
+                        label={t('clearChatHistory', 'Bersihkan percakapan')}
                         onClick={() => {
                           useStore.getState().clearMessages();
                           toast.info(t('clearChatToast', 'Riwayat percakapan dibersihkan.'));
                         }}
-                        title={t('clearChatHistory', 'Bersihkan percakapan')}
-                        className="text-slate-400 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 p-2.5 rounded-2xl transition-colors active:scale-95 cursor-pointer"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                      <button onClick={toggleAiDrawer} className="text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 p-2.5 rounded-2xl transition-colors active:scale-95 cursor-pointer">
-                        <X size={18} strokeWidth={2.5} />
-                      </button>
+                        icon={<Trash2 size={18} />}
+                      />
+                      <IconButton label={t('close', 'Tutup')} onClick={toggleAiDrawer} icon={<X size={20} />} />
                     </div>
                   </div>
 
                   {/* Chat Content */}
                   <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4 custom-scrollbar scroll-smooth">
-                    {/* Reminder Pill for Demo Cloud / Trido Local Models & Personal API Key */}
-                    <div className="p-3 rounded-2xl bg-paper/50 border border-ink/10 text-[11.5px] leading-relaxed text-ink flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-black text-trido flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-full bg-sun text-ink text-[9.5px] font-black uppercase">AI</span>
-                          {language === 'id' ? 'Model Lokal Trido & Kunci API' : 'Trido Local Models & API Key'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsSettingsOpen(true)}
-                          className="text-[10.5px] font-extrabold text-trido underline cursor-pointer"
-                        >
-                          {t('settings', 'Pengaturan')} →
-                        </button>
+                    {/* Only when no AI is answering, and in plain words: the reason and one way out. */}
+                    {!statusConfig.ready && (
+                      <div role="status" className="p-4 rounded-surface bg-paper border border-ink/10 text-sm leading-relaxed text-ink flex flex-col gap-3">
+                        <p>{statusConfig.detail}</p>
+                        <Button onClick={() => setIsSettingsOpen(true)} className="self-start">{language === 'id' ? 'Atur AI' : 'Set up AI'}</Button>
                       </div>
-                      <p className="text-slate-600 font-medium">
-                        {language === 'id' ? (
-                          <>Server Cloud Demo (<code className="font-mono text-[10.5px]">gemma4good</code>) tidak gratis selamanya. Anda dapat mengunduh <strong>Model Lokal Trido (<code className="font-mono text-[10.5px]">trido-model:latest</code> / <code className="font-mono text-[10.5px]">trido-gemma:2b</code>)</strong> via Ollama atau memakai <strong>API Key Google AI Studio</strong> pribadi di Pengaturan.</>
-                        ) : (
-                          <>The Cloud Demo server (<code className="font-mono text-[10.5px]">gemma4good</code>) will not be free forever. You can download <strong>Trido Local Models (<code className="font-mono text-[10.5px]">trido-model:latest</code> / <code className="font-mono text-[10.5px]">trido-gemma:2b</code>)</strong> via Ollama or use your own <strong>Google AI Studio API Key</strong> in Settings.</>
-                        )}
-                      </p>
-                    </div>
+                    )}
                     {messages.length === 0 && (
                       <div className="h-full flex flex-col items-center justify-center text-center opacity-50 px-4">
                         <div className="w-16 h-16 rounded-sheet bg-slate-100 flex items-center justify-center mb-4">

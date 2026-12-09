@@ -16,3 +16,6 @@ Single source of truth: theme tokens in `index.css` and motion tokens in `design
 - **Motion**: only presets from `design/motion.ts` (`spring.snappy|smooth|bouncy`, `tween.*`, `variants.*`); `MotionConfig reducedMotion="user"` is global.
 - **Naming**: product is **Trido** (never "Trido++"); descriptor "AI Smartboard Classroom".
 - **Defaults the AI draws with** (arrows, placeholders, mindmap root) use `#1550aa`.
+- **Buttons**: use `components/ui/Button` (`Button`, `IconButton`), never a hand-built `<button>`. One `primary` (filled) per view; the rest are `secondary` or `ghost`. The header's only filled button is Asisten.
+- **Touch target**: `--hit` is 44 px (Siapkan) and 56 px (Kelas, `data-density="kelas"` on the root). Buttons are never shorter; there is no small size.
+- **Ratchet**: `npm run design:audit` counts hex colours, `slate-*`, text under 12 px, raw buttons and "AI template" marks. `tests/designAudit.test.ts` fails if any count rises; after fixing some, run `npm run design:audit:write` to lower the ceiling.

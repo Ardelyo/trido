@@ -28,7 +28,9 @@
     "agentic:check": "node tools/agentify-website/scripts/build_network.mjs public/trido_classroom.hocon --manifest public/agent-manifest.json --check",
     "agentic:test": "node --test tests/agentic/network.check.mjs",
     "eval": "vitest run tests/eval",
-    "eval:live": "vitest run tests/eval/live.eval.test.ts"
+    "eval:live": "vitest run tests/eval/live.eval.test.ts",
+    "design:audit": "node scripts/design-audit.mjs --files",
+    "design:audit:write": "node scripts/design-audit.mjs --write"
   },
   "build": {
     "appId": "ai.trido.classroom",

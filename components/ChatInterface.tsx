@@ -925,7 +925,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                         <Sparkles size={20} />}
                     </div>
                     <div className="flex flex-col min-w-0">
-                       <span className="text-[13.5px] font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] sm:max-w-none">
+                       <span className="text-[13.5px] font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
                          {progress.active && !isThinking ? `${t('applyingChanges', 'Menerapkan perubahan')}${progress.total > 1 ? ` ${progress.done + 1}/${progress.total}` : ''}` :
                           isThinking ? `${t('processingWithModel', 'Memproses dengan AI...')}${aiView.modelLabel ? ` (${aiView.modelLabel})` : ''}` :
                           isTranscribing ? t('transcribingVoice', 'Menerjemahkan...') :
@@ -933,7 +933,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                           voiceNotice ? '⚠️ Perhatian' :
                           aiView.text}
                        </span>
-                       <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] sm:max-w-none">
+                       <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
                          {progress.active && !isThinking ? (
                             <span className="text-trido font-semibold">{currentActionLabel || 'Menyusun papan…'}</span>
                          ) : isListening || isThinking ? (
@@ -950,7 +950,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                          ) : (
                             <span className={`flex items-center gap-1.5 font-medium ${aiView.ready ? 'text-slate-500' : 'text-amber-700'}`}>
                               <span className={`w-2 h-2 rounded-full shrink-0 ${aiView.dot}`} />
-                              <span className="truncate">{aiView.detail}</span>
+                              <span className="truncate" title={aiView.detail}>{aiView.detail}</span>
                             </span>
                          )}
                        </span>
