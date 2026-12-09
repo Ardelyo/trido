@@ -5,7 +5,7 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import { toast } from '../utils/toast';
 import { triggerPrintComponent, exportDocumentAsHtml, exportDocumentAsMarkdown, exportComponentAsPNG } from '../utils/smartExport';
-import { Copy, Printer, Globe, FileText, Check, Image as ImageIcon } from 'lucide-react';
+import { Copy, Printer, Globe, FileText, Check, Image as ImageIcon, AlertTriangle } from 'lucide-react';
 
 interface DocumentBlockProps {
   config?: {
@@ -14,10 +14,22 @@ interface DocumentBlockProps {
     content?: string;
     /** Sources the agents cited, numbered like the [n] marks in the text. */
     sources?: Array<{ title: string; url?: string; site?: string }>;
+    /** Lesson cards: which moment of the lesson this is, and how long it takes. */
+    phase?: 'memahami' | 'mengaplikasi' | 'merefleksi';
+    phaseLabel?: string;
+    minutes?: number;
+    /** A factual card with no source: shown with a "belum diverifikasi" mark. */
+    unverified?: boolean;
   };
   /** note = a board card read from across the room (bigger type); document = a full page. */
   variant?: 'note' | 'document';
 }
+
+const PHASE_CHIP: Record<string, string> = {
+  memahami: 'bg-trido text-white',
+  mengaplikasi: 'bg-sun text-ink',
+  merefleksi: 'bg-ink text-white',
+};
 
 export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config, variant = 'document' }) => {
   const isNote = variant === 'note';
@@ -84,6 +96,20 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config, variant = 
       {/* Content Area */}
       <div className={`flex-1 overflow-y-auto custom-scrollbar ${isNote ? 'px-7 py-6' : 'px-6 md:px-10 py-6'} bg-white print:overflow-visible print:px-0 print:py-0`}>
         <div className="max-w-3xl mx-auto prose prose-slate prose-base leading-relaxed antialiased print:max-w-none">
+          {(safeConfig.phaseLabel || safeConfig.unverified) && (
+            <div className="not-prose flex flex-wrap items-center gap-2 mb-4">
+              {safeConfig.phaseLabel && (
+                <span className={`rounded-full px-3.5 py-1 text-base font-bold ${PHASE_CHIP[safeConfig.phase || ''] || 'bg-trido text-white'}`}>
+                  {safeConfig.phaseLabel}{safeConfig.minutes ? ` · ${safeConfig.minutes} menit` : ''}
+                </span>
+              )}
+              {safeConfig.unverified && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-base font-semibold text-amber-900">
+                  <AlertTriangle size={16} aria-hidden="true" /> Belum diverifikasi · periksa dulu
+                </span>
+              )}
+            </div>
+          )}
           <ReactMarkdown
             remarkPlugins={[remarkMath, remarkGfm]}
             rehypePlugins={[rehypeKatex]}

@@ -37,6 +37,8 @@ export interface AgentConfig {
   router: string;
   /** Web sources (Wikipedia) for grounding: ask each time, always allowed, or off. */
   webSearch: 'ask' | 'always' | 'off';
+  /** Show the teacher a preview of a generated lesson before it goes on the board. */
+  lessonPreview: 'ask' | 'always';
 }
 
 interface AgentConfigState extends AgentConfig {
@@ -44,7 +46,7 @@ interface AgentConfigState extends AgentConfig {
 }
 
 const STORAGE_KEY = 'trido_agent_config';
-const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask' };
+const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask' };
 
 function load(): AgentConfig {
   try {
@@ -61,8 +63,8 @@ export const useAgentConfig = create<AgentConfigState>((set, get) => ({
   ...load(),
   setConfig: (patch) => {
     set(patch);
-    const { enabled, provider, apiKey, model, router, webSearch } = get();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, provider, apiKey, model, router, webSearch })); } catch { /* private mode */ }
+    const { enabled, provider, apiKey, model, router, webSearch, lessonPreview } = get();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, provider, apiKey, model, router, webSearch, lessonPreview })); } catch { /* private mode */ }
   },
 }));
 

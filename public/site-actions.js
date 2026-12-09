@@ -11,6 +11,10 @@ import { searchWeb } from "./knowledge/web.js";
 
 // Where a card should go, in the words a teacher uses. The board maps them to its 3x3 grid.
 const WHERE = { left: "CENTER_LEFT", right: "CENTER_RIGHT", top: "TOP_CENTER", bottom: "BOTTOM_CENTER", center: "CENTER" };
+const SOURCES = {
+  type: "array", maxItems: 8, description: "Sources you used (from search results).",
+  items: { type: "object", additionalProperties: false, required: ["title"], properties: { title: { type: "string", maxLength: 160 }, url: { type: "string", maxLength: 400 }, site: { type: "string", maxLength: 120 } } },
+};
 const POSITION = { type: "string", enum: Object.keys(WHERE) };
 const TEXT = (max, description) => ({ type: "string", minLength: 1, maxLength: max, description });
 
@@ -33,8 +37,8 @@ function board(method, args) {
 
 /**
  * Drop schema keys that cost model-call characters but add little: string maxLength and the
- * nested additionalProperties:false. The board clamps long text itself. The top-level
- * additionalProperties stays, so a misspelled argument is still refused.
+ * additionalProperties:false. The board clamps long text and checks every field it uses, and
+ * a misspelled required argument is still refused.
  *
  * :param node: A JSON Schema fragment.
  * :param top: True for the schema's root.
@@ -46,7 +50,7 @@ function slim(node, top = true) {
   const out = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === "maxLength") continue;
-    if (key === "additionalProperties" && !top) continue;
+    if (key === "additionalProperties") continue;
     out[key] = key === "properties" || key === "items" || key === "inputSchema" ? slimChildren(value) : slim(value, false);
   }
   return out;
@@ -74,6 +78,7 @@ class SiteActions {
     actions.register(slimAction(SiteActions.searchKnowledgeAction()));
     actions.register(slimAction(SiteActions.searchWebAction()));
     actions.register(slimAction(SiteActions.addNote()));
+    actions.register(slimAction(SiteActions.addLesson()));
     actions.register(slimAction(SiteActions.addImage()));
     actions.register(slimAction(SiteActions.addDiagram()));
     actions.register(slimAction(SiteActions.addQuiz()));
@@ -89,7 +94,7 @@ class SiteActions {
   static getBoardState() {
     return {
       name: "get_board_state",
-      description: "Read the board: page, items (id, type, title, summary), text, lesson, language, undo, today, version. Call before editing an item, in each turn that needs it.",
+      description: "Read the board: page, items (id, type, title, summary), text, lesson, undo, today, version. Call before editing an item.",
       effect: "read",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       execute: () => board("getState"),
@@ -99,7 +104,7 @@ class SiteActions {
   static searchKnowledgeAction() {
     return {
       name: "search_knowledge",
-      description: "Search Trido's teaching knowledge (Kurikulum Merdeka, Pembelajaran Mendalam, strategies, assessment/Bloom, inclusion, subject tips, Trido's limits). Returns entries with sources. Call before curriculum or teaching advice.",
+      description: "Trido's teaching knowledge: curriculum, Pembelajaran Mendalam, strategies, assessment, inclusion, subject tips, Trido's limits. Returns entries with sources. Call before teaching advice.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -123,7 +128,7 @@ class SiteActions {
   static searchWebAction() {
     return {
       name: "search_web",
-      description: "Search Wikipedia (Indonesian, then English) for subject facts: science, history, geography, people, places. Returns numbered results: title, summary, url, image. Call before putting such facts on the board; cite as [n]. The teacher may decline.",
+      description: "Search Wikipedia (id, then en) for subject facts. Returns numbered results with title, summary, url, image; cite as [n]. Call before putting facts on the board. The teacher may decline.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -161,14 +166,49 @@ class SiteActions {
           title: TEXT(120, "Title."),
           markdown: TEXT(12000, "Markdown content."),
           style: { type: "string", enum: ["note", "document"], description: "document = full page." },
-          sources: {
-            type: "array", maxItems: 8, description: "Sources you used (from search results).",
-            items: { type: "object", additionalProperties: false, required: ["title"], properties: { title: { type: "string", maxLength: 160 }, url: { type: "string", maxLength: 400 }, site: { type: "string", maxLength: 120 } } },
-          },
+          facts: { type: "boolean", description: "false if it states no facts." },
+          sources: SOURCES,
           position: POSITION,
         },
       },
       execute: (args) => board("addNote", args),
+    };
+  }
+
+  static addLesson() {
+    return {
+      name: "add_lesson",
+      description: "A whole lesson as cards: Memahami, Mengaplikasi, Merefleksi, quiz. The teacher previews it. Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "phases"],
+        properties: {
+          title: { type: "string", maxLength: 120 },
+          grade: { type: "string", maxLength: 40 },
+          minutes: { type: "integer", description: "Total; the phases add up to it." },
+          phases: {
+            type: "array", description: "Exactly 3, one each.",
+            items: {
+              type: "object", required: ["phase", "title", "minutes", "markdown"],
+              properties: {
+                phase: { type: "string", enum: ["memahami", "mengaplikasi", "merefleksi"] },
+                title: { type: "string", maxLength: 100 },
+                minutes: { type: "integer" },
+                markdown: { type: "string", maxLength: 6000, description: "Board style; cite facts [n]." },
+                facts: { type: "boolean", description: "false if no facts." },
+              },
+            },
+          },
+          quiz: {
+            type: "array", description: "Multiple choice, 3-6 options.",
+            items: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, correctIndex: { type: "integer" } } },
+          },
+          sources: SOURCES,
+        },
+      },
+      execute: (args) => board("addLesson", args),
     };
   }
 
@@ -196,7 +236,7 @@ class SiteActions {
   static addQuiz() {
     return {
       name: "add_quiz",
-      description: "Quiz students answer on the board. multiple_choice: questions (options, 0-based correctIndex). true_false: statement, isTrue. essay: prompt. matching: pairs. flashcards: cards. Only when the teacher asks; check facts.",
+      description: "Quiz on the board: multiple_choice (questions, 0-based correctIndex), true_false, essay, matching, flashcards. Only when asked.",
       effect: "write",
       inputSchema: {
         type: "object",
@@ -237,7 +277,7 @@ class SiteActions {
   static addClassroomTool() {
     return {
       name: "add_classroom_tool",
-      description: "Add a classroom tool: timer (seconds), stopwatch, spin_wheel (items), scoreboard (teams), attendance (students), todo_list (tasks), math_graph (graph: linear ax+b, quadratic ax²+bx+c, sine), calculator, periodic_table, unit_converter. Only when asked, with names the teacher gave.",
+      description: "Classroom tool: timer (seconds), stopwatch, spin_wheel (items), scoreboard (teams), attendance (students), todo_list (tasks), math_graph (linear, quadratic, sine), calculator, periodic_table, unit_converter. Only when asked, with the names given.",
       effect: "write",
       inputSchema: {
         type: "object",
@@ -377,7 +417,7 @@ class SiteActions {
   static startNewBoard() {
     return {
       name: "start_new_board",
-      description: "Start a new empty board; a saved board stays in Riwayat, an unsaved one is cleared. In the same turn, first call website_get_board_state and pass its version. The browser asks the teacher to confirm. Only when asked.",
+      description: "New empty board (a saved one stays in Riwayat; an unsaved one is cleared). First call website_get_board_state this turn and pass its version. The teacher confirms. Only when asked.",
       effect: "irreversible",
       inputSchema: {
         type: "object",

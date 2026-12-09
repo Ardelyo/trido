@@ -1,4 +1,5 @@
-import { checkNoteText, checkQuestions } from './boardValidation';
+import { checkLesson, checkNoteText, checkQuestions, isUnverified } from './boardValidation';
+import { layoutRows, placeBlock } from './lessonLayout';
 import { useStore } from '../store';
 import type { AgentAction, DomElementState } from '../types';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
@@ -51,7 +52,7 @@ let version = 0;
 /** Called by App once the fabric canvas exists. */
 export function installAgenticBoard(ref: { current: any }): void {
   canvasRef = ref;
-  for (const name of ['addNote', 'addDiagram', 'addImage', 'addQuiz', 'addClassroomTool'] as const) {
+  for (const name of ['addNote', 'addLesson', 'addDiagram', 'addImage', 'addQuiz', 'addClassroomTool'] as const) {
     const original = (TridoBoard as any)[name].bind(TridoBoard);
     (TridoBoard as any)[name] = (args: unknown) => writeOnce(name, args, () => original(args));
   }
@@ -322,14 +323,92 @@ export const TridoBoard = {
     };
   },
 
-  async addNote(args: { title: string; markdown: string; style?: string; position?: string; sources?: unknown }): Promise<Receipt> {
+  async addNote(args: { title: string; markdown: string; style?: string; position?: string; sources?: unknown; facts?: boolean }): Promise<Receipt> {
     const title = String(args.title || '').trim();
     const markdown = String(args.markdown || '').trim();
     if (!markdown) return { ok: false, reason: 'The note has no text.', field: 'markdown' };
     const sources = cleanSources(args.sources);
     const text = checkNoteText(markdown, sources.length);
     if (text.ok === false) return { ok: false, reason: text.reason, field: text.field };
-    return placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown, ...(sources.length ? { sources } : {}) }, args.position);
+    const unverified = isUnverified(markdown, sources.length, args.facts !== false);
+    const receipt = await placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown, ...(sources.length ? { sources } : {}), ...(unverified ? { unverified: true } : {}) }, args.position);
+    return unverified && receipt.ok ? { ...receipt, unverified: true, hint: 'The card is marked "belum diverifikasi" because it has no source. Search first and pass sources next time, or tell the teacher to check it.' } : receipt;
+  },
+
+  /**
+   * Put a whole lesson on the board: one card each for Memahami, Mengaplikasi and Merefleksi,
+   * plus an optional quiz, laid out in reading order. The teacher previews it first (unless
+   * they chose to skip the preview), and one undo takes the whole lesson back.
+   */
+  async addLesson(args: { title: string; grade?: string; minutes?: number; phases: unknown; quiz?: unknown; sources?: unknown }): Promise<Receipt> {
+    const sources = cleanSources(args.sources);
+    const checked = checkLesson(args, sources.length);
+    if (checked.ok === false) return { ok: false, reason: checked.reason, field: checked.field };
+    const lesson = checked.value;
+    const busy = boardReady();
+    if (busy) return { ok: false, reason: busy };
+
+    const flagged = lesson.phases.filter((p) => isUnverified(p.markdown, p.cited ? 1 : 0, p.facts));
+    if (useAgentConfig.getState().lessonPreview !== 'always') {
+      const answer = await askAgentChoice({
+        title: 'Pasang pelajaran ini di papan?',
+        message: `${lesson.title}${lesson.grade ? ` · ${lesson.grade}` : ''} · ${lesson.minutes} menit. Semua kartu bisa diedit atau dibatalkan sekali ketuk setelah dipasang.`,
+        details: [
+          ...lesson.phases.map((p): [string, string] => [`${p.label} · ${p.minutes} mnt`, p.title.slice(0, 48)]),
+          ...(lesson.quiz.length ? [['Kuis', `${lesson.quiz.length} soal`] as [string, string]] : []),
+          ['Sumber', sources.length ? `${sources.length}` : 'tidak ada'],
+          ...(flagged.length ? [['Belum diverifikasi', `${flagged.length} kartu`] as [string, string]] : []),
+        ],
+        confirmLabel: 'Pasang di papan',
+        alwaysLabel: 'Selalu langsung pasang',
+        cancelLabel: 'Jangan',
+        variant: 'primary',
+      });
+      if (answer === 'always') useAgentConfig.getState().setConfig({ lessonPreview: 'always' });
+      if (answer === 'cancel') return { ok: false, cancelled: true, reason: 'The teacher chose not to place this lesson. Do not retry unless they ask again; ask what to change.' };
+    }
+
+    const stillBusy = boardReady();
+    if (stillBusy) return { ok: false, reason: stillBusy };
+    const cards: Array<{ type: string; config: Record<string, any> }> = lesson.phases.map((p) => ({
+      type: 'MARKDOWN_NOTE',
+      config: {
+        title: p.title,
+        markdown: p.markdown,
+        phase: p.phase,
+        phaseLabel: p.label,
+        minutes: p.minutes,
+        ...(p.cited && sources.length ? { sources } : {}),
+        ...(isUnverified(p.markdown, p.cited ? 1 : 0, p.facts) ? { unverified: true } : {}),
+      },
+    }));
+    if (lesson.quiz.length) cards.push({ type: 'QUIZ_APP', config: { title: `Kuis: ${lesson.title}`.slice(0, 80), questions: lesson.quiz } });
+
+    const origin0 = gridPos('CENTER');
+    const payloads = cards.map((c) => buildComponentPayload(c.type, c.config, origin0));
+    const block = layoutRows(payloads.map((p) => ({ w: p.width, h: p.height })), 3);
+    const existing = Object.values(useStore.getState().domElements).map((el) => ({
+      x: el.x - (el.width * (el.scaleX || 1)) / 2, y: el.y - (el.height * (el.scaleY || 1)) / 2,
+      w: el.width * (el.scaleX || 1), h: el.height * (el.scaleY || 1),
+    }));
+    const start = placeBlock({ w: block.width, h: block.height }, existing, visibleRect());
+    payloads.forEach((p, i) => {
+      p.x = Math.round(start.x + block.corners[i].x + p.width / 2);
+      p.y = Math.round(start.y + block.corners[i].y + p.height / 2);
+    });
+
+    const before = domIds();
+    await run(payloads.map((payload) => ({ type: 'RENDER_HTML' as const, payload })));
+    const added = [...domIds()].filter((id) => !before.has(id));
+    if (!added.length) return { ok: false, reason: 'The board did not add the lesson. Nothing changed.' };
+    return {
+      ok: true,
+      added: added.map(itemReceipt),
+      ...(added.length < payloads.length ? { partial: true, note: `Only ${added.length} of ${payloads.length} cards were added. Tell the teacher to check the board.` } : {}),
+      ...(flagged.length ? { unverified: flagged.map((p) => p.label), hint: 'These cards are marked "belum diverifikasi" because they have no source. Tell the teacher to check them.' } : {}),
+      version,
+      undo: 'One "Batalkan" removes the whole lesson.',
+    };
   },
 
   /** Show a Wikimedia image found by website_search_web, with its caption and source. */

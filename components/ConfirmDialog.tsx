@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, HelpCircle } from 'lucide-react';
 import { useTranslation } from '../utils/translations';
 import { spring, tween } from '../design/motion';
 
@@ -59,7 +59,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                 confirmVariant === 'danger' ? 'bg-rose-50' : 'bg-trido/5'
               }`}>
-                <AlertTriangle size={20} className={confirmVariant === 'danger' ? 'text-rose-500' : 'text-trido/50'} />
+                {confirmVariant === 'danger'
+                  ? <AlertTriangle size={20} className="text-rose-500" />
+                  : <HelpCircle size={20} className="text-trido" />}
               </div>
               <div>
                 <h3 className="font-display font-black text-ink text-[16px] leading-tight mb-1.5">{title}</h3>
