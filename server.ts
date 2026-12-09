@@ -30,6 +30,7 @@ import {
   withinSizeLimit
 } from "./server/roomAuth";
 import { SlidingWindowLimiter, createRateLimiter, stopAllRateLimiters } from "./server/rateLimit";
+import { clientIp, gatewayStatus, handleAgentChat, sendGatewayResult } from "./server/agentGateway";
 
 const logger = createLogger('server');
 
@@ -364,6 +365,24 @@ async function startServer() {
     next();
   });
   app.use("/api/ai", aiRouter);
+
+  // Default AI for the agent network (OpenAI-compatible; limits in server/agentGateway.ts).
+  app.get("/api/agent/v1/status", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(gatewayStatus());
+  });
+  app.post("/api/agent/v1/chat/completions", express.json({ limit: "400kb" }), async (req, res) => {
+    const controller = new AbortController();
+    res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+    const result = await handleAgentChat({
+      ip: clientIp(req),
+      origin: req.headers.origin,
+      host: req.headers.host,
+      body: req.body,
+      signal: controller.signal,
+    });
+    await sendGatewayResult(res, result);
+  });
 
   // APP_DIST_PATH is set by Electron before requiring this bundle.
   // Falls back to process.cwd()/dist for normal tsx production runs.

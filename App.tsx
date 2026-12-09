@@ -41,7 +41,7 @@ import { ProcessingStatusHud } from './components/ProcessingStatusHud';
 import { spring } from './design/motion';
 import { installAgenticBoard } from './services/agenticBoard';
 import { AgentConfirmHost } from './components/AgentConfirmHost';
-import { useAgentConfig, resolveAgentSetup } from './services/agentConfig';
+import { useAgentConfig, resolveAgentSetup, useDefaultAi, probeDefaultAi } from './services/agentConfig';
 
 const App: React.FC = () => {
   const { t } = useTranslation();
@@ -58,7 +58,16 @@ const App: React.FC = () => {
   // Agent mode: the teacher's own key runs Trido's agent network (Settings > Agen Kelas).
   const agentCfg = useAgentConfig();
   const geminiKeyForAgents = useStore((st) => st.geminiApiKey);
-  const agentSetup = useMemo(() => resolveAgentSetup(agentCfg), [agentCfg, geminiKeyForAgents]);
+  const defaultAiAvailable = useDefaultAi((st) => st.available);
+  const agentSetup = useMemo(() => resolveAgentSetup(agentCfg), [agentCfg, geminiKeyForAgents, defaultAiAvailable]);
+  // Ask the server whether its default AI is on; ask again when the teacher returns to the tab
+  // (the server may have been starting, or the setting changed).
+  useEffect(() => {
+    void probeDefaultAi();
+    const again = () => { if (useDefaultAi.getState().available !== true) void probeDefaultAi(true); };
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, []);
 
   // Expose the board to the open agentic web runtime (public/site-actions.js).
   useEffect(() => { installAgenticBoard(canvasRef); }, []);

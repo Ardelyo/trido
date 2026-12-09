@@ -75,7 +75,7 @@ function toolOutcome(ev: any): AgentStep['status'] {
 
 /** Load (or reuse) a runtime engine for this key, router and model. */
 async function getEngine(setup: ResolvedAgentSetup): Promise<Engine> {
-  const signature = `${setup.router}|${setup.model}|${setup.key.slice(-6)}`;
+  const signature = `${setup.router}|${setup.model}|${setup.isDefault ? 'default' : setup.key.slice(-6)}`;
   if (enginePromise && engineSignature === signature) return enginePromise;
   engineSignature = signature;
   enginePromise = (async () => {
@@ -174,6 +174,11 @@ export async function resetAgentConversation(): Promise<void> {
 /** Plain-language reason for a runtime or provider failure. */
 export function explainAgentError(err: unknown): string {
   const msg = String((err as any)?.message || err || '');
+  // Trido's own AI answers in plain Indonesian (rate or daily limit, origin, unavailable): show that as is.
+  if (/AI (bawaan )?Trido|Jatah AI|Terlalu cepat|Penyedia AI Trido/i.test(msg)) {
+    const sentence = msg.match(/(AI bawaan Trido|Jatah AI|Terlalu cepat|Penyedia AI Trido)[^]*?[.!]/i);
+    return sentence ? sentence[0].trim() : msg.slice(0, 200);
+  }
   if (/401|unauthori[sz]ed|invalid.*key|API key not valid|PERMISSION_DENIED/i.test(msg)) return 'Kunci AI ditolak penyedia. Periksa kunci di Pengaturan → Agen Kelas.';
   if (/429|quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(msg)) return 'Kuota penyedia AI habis atau terlalu banyak permintaan. Coba lagi sebentar lagi, atau ganti penyedia di Pengaturan.';
   if (/Failed to fetch|NetworkError|CORS|Load failed/i.test(msg)) return 'Penyedia AI tidak bisa dihubungi dari browser (jaringan atau CORS). Periksa koneksi, atau pilih penyedia lain di Pengaturan.';
@@ -192,7 +197,7 @@ export function explainAgentError(err: unknown): string {
  */
 export async function runAgentTurn(prompt: string, onUpdate: (u: AgentTurnUpdate) => void): Promise<AgentTurnResult> {
   const setup = resolveAgentSetup();
-  if (!setup) throw new AgentUnavailableError('Belum ada kunci AI untuk Agen Kelas.');
+  if (!setup) throw new AgentUnavailableError('Agen Kelas belum punya AI untuk dipakai (belum ada kunci, dan AI Trido tidak tersedia).');
   let engine: Engine;
   try {
     engine = await getEngine(setup);

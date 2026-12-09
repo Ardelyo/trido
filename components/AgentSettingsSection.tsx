@@ -25,7 +25,7 @@ export const AgentSettingsSection: React.FC = () => {
   const status = !cfg.enabled
     ? { tone: 'bg-slate-100 text-slate-500', text: 'Nonaktif: Asisten memakai AI server' }
     : setup
-      ? { tone: 'bg-emerald-50 text-emerald-700', text: `Siap · ${setup.providerName}` }
+      ? { tone: 'bg-emerald-50 text-emerald-700', text: setup.isDefault ? 'Siap · AI Trido (tanpa kunci)' : `Siap · ${setup.providerName}` }
       : { tone: 'bg-sun/25 text-ink', text: 'Butuh kunci AI' };
 
   const runTest = async () => {
@@ -41,7 +41,7 @@ export const AgentSettingsSection: React.FC = () => {
         <span className="w-9 h-9 rounded-xl bg-trido text-white flex items-center justify-center shrink-0"><Network size={18} /></span>
         <div className="flex-1 min-w-0">
           <h3 className="font-display font-extrabold text-ink text-sm tracking-tight">Agen Kelas · Open Agentic Web</h3>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">Tim agen Trido berjalan di browser Anda, memakai kunci AI Anda sendiri. Kunci hanya dikirim ke penyedia yang Anda pilih, tidak ke server Trido.</p>
+          <p className="text-xs text-slate-500 font-medium mt-0.5">Tim agen Trido berjalan di browser Anda. Tanpa kunci, AI Trido yang menjawab (ada batas harian). Dengan kunci Anda sendiri, kunci itu hanya dikirim ke penyedia yang Anda pilih, tidak ke server Trido.</p>
         </div>
         <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${status.tone}`}>{status.text}</span>
       </div>
@@ -62,7 +62,7 @@ export const AgentSettingsSection: React.FC = () => {
         <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer">
           <span>
             <span className="block text-[13px] font-bold text-ink">Pakai Agen Kelas di Asisten</span>
-            <span className="block text-[11.5px] text-slate-500 font-medium">Kalau mati, atau belum ada kunci, Asisten memakai AI server Trido.</span>
+            <span className="block text-[11.5px] text-slate-500 font-medium">Kalau mati, Asisten memakai AI server Trido seperti biasa.</span>
           </span>
           <input type="checkbox" className="w-5 h-5 accent-[#1550aa]" checked={cfg.enabled} onChange={(e) => cfg.setConfig({ enabled: e.target.checked })} />
         </label>
@@ -88,7 +88,7 @@ export const AgentSettingsSection: React.FC = () => {
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest">Kunci API {preset.name}</span>
+            <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest">Kunci API {preset.name} <span className="normal-case tracking-normal font-semibold text-slate-400">(opsional)</span></span>
             {preset.keyUrl && (
               <a href={preset.keyUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-trido inline-flex items-center gap-1 hover:underline">
                 Buat kunci <ExternalLink size={11} />
@@ -116,7 +116,7 @@ export const AgentSettingsSection: React.FC = () => {
               )}
             </div>
           </div>
-          <p className="text-[11px] text-slate-400 font-medium leading-relaxed">Tersimpan otomatis di browser ini saja. Tombol tempat sampah menghapusnya. Pakai kunci dengan batas belanja rendah.</p>
+          <p className="text-[11px] text-slate-400 font-medium leading-relaxed">Kosongkan untuk memakai AI Trido (gratis, ada batas harian). Kunci Anda tersimpan di browser ini saja dan bisa dihapus dengan tombol tempat sampah. Pakai kunci dengan batas belanja rendah.</p>
         </div>
 
         <details className="group rounded-xl border border-slate-200 px-3.5 py-2.5">
