@@ -12,10 +12,15 @@ interface DocumentBlockProps {
     title?: string;
     markdown?: string;
     content?: string;
+    /** Sources the agents cited, numbered like the [n] marks in the text. */
+    sources?: Array<{ title: string; url?: string; site?: string }>;
   };
+  /** note = a board card read from across the room (bigger type); document = a full page. */
+  variant?: 'note' | 'document';
 }
 
-export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config }) => {
+export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config, variant = 'document' }) => {
+  const isNote = variant === 'note';
   const containerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -24,8 +29,10 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config }) => {
   const processedMarkdown = useMemo(() => {
     const raw = safeConfig.markdown || safeConfig.content || '';
     if (!raw) return '';
-    return raw.replace(/\\n/g, '\n');
+    // [n] citation marks become links to the numbered sources (rendered as chips below).
+    return raw.replace(/\\n/g, '\n').replace(/\[(\d{1,2})\](?!\()/g, '[$1](#src-$1)');
   }, [safeConfig.markdown, safeConfig.content]);
+  const sources = Array.isArray(safeConfig.sources) ? safeConfig.sources : [];
 
   const title = safeConfig.title || 'Ringkasan Materi';
 
@@ -75,17 +82,36 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config }) => {
       </div>
 
       {/* Content Area */}
-      <div className="flex-1 overflow-y-auto px-6 md:px-10 py-6 custom-scrollbar bg-white print:overflow-visible print:px-0 print:py-0">
+      <div className={`flex-1 overflow-y-auto custom-scrollbar ${isNote ? 'px-7 py-6' : 'px-6 md:px-10 py-6'} bg-white print:overflow-visible print:px-0 print:py-0`}>
         <div className="max-w-3xl mx-auto prose prose-slate prose-base leading-relaxed antialiased print:max-w-none">
           <ReactMarkdown
             remarkPlugins={[remarkMath, remarkGfm]}
             rehypePlugins={[rehypeKatex]}
             components={{
               h1: ({node, ...props}) => <h1 className="text-3xl font-black tracking-tight text-ink mb-6 border-b-2 border-trido/10 pb-3 font-sans print:border-b print:border-slate-300" {...props} />,
-              h2: ({node, ...props}) => <h2 className="text-xl font-bold tracking-tight text-ink mt-8 mb-3 font-sans flex items-center gap-2" {...props} />,
-              h3: ({node, ...props}) => <h3 className="text-lg font-bold text-slate-700 mt-6 mb-2 font-sans" {...props} />,
-              p: ({node, ...props}) => <p className="mb-4 text-slate-600 leading-7 font-serif" {...props} />,
-              li: ({node, ...props}) => <li className="mb-1.5 text-slate-600 last:mb-0 font-serif" {...props} />,
+              h2: ({node, ...props}) => <h2 className={`${isNote ? 'text-[22px]' : 'text-xl'} font-black tracking-tight text-ink mt-7 first:mt-0 mb-3 font-sans flex items-center gap-2.5 before:content-[''] before:w-1.5 before:h-[1.1em] before:rounded-full before:bg-trido before:shrink-0`} {...props} />,
+              h3: ({node, ...props}) => <h3 className="text-lg font-bold text-trido-deep mt-5 mb-2 font-sans" {...props} />,
+              p: ({node, ...props}) => <p className={`mb-3.5 text-slate-700 font-sans ${isNote ? 'text-[19px] leading-[1.6]' : 'text-[16px] leading-7'}`} {...props} />,
+              ul: ({node, ...props}) => <ul className="mb-4 pl-0 list-none space-y-2 [&>li]:relative [&>li]:pl-6 [&>li]:before:content-[''] [&>li]:before:absolute [&>li]:before:left-1 [&>li]:before:top-[0.6em] [&>li]:before:w-2 [&>li]:before:h-2 [&>li]:before:rounded-full [&>li]:before:bg-trido" {...props} />,
+              ol: ({node, ...props}) => <ol className="mb-4 pl-6 list-decimal marker:text-trido marker:font-black space-y-2" {...props} />,
+              li: ({node, ...props}) => <li className={`text-slate-700 font-sans ${isNote ? 'text-[19px] leading-snug' : 'text-[16px] leading-7'}`} {...props} />,
+              strong: ({node, ...props}) => <strong className="font-extrabold text-ink bg-[linear-gradient(transparent_62%,rgba(255,204,0,0.45)_62%)] px-0.5" {...props} />,
+              blockquote: ({node, ...props}) => (
+                <div className="not-prose my-5 rounded-2xl bg-sun/15 border border-sun/50 px-5 py-4">
+                  <div className="text-[10.5px] font-black uppercase tracking-widest text-ink/60 mb-1">Ide kunci</div>
+                  <div className={`font-sans font-bold text-ink [&_p]:m-0 [&_p]:text-ink [&_p]:font-bold ${isNote ? 'text-[20px] leading-snug [&_p]:text-[20px]' : 'text-[17px] leading-relaxed'}`}>{props.children}</div>
+                </div>
+              ),
+              a: ({node, href, children, ...props}: any) => {
+                const cite = typeof href === 'string' ? /^#src-(\d+)$/.exec(href) : null;
+                if (cite) {
+                  const src = sources[Number(cite[1]) - 1];
+                  return src?.url
+                    ? <a href={src.url} target="_blank" rel="noopener noreferrer" title={src.title} className="no-underline align-super ml-0.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-trido text-white text-[11px] font-black">{cite[1]}</a>
+                    : <span className="align-super ml-0.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-trido/15 text-trido text-[11px] font-black">{cite[1]}</span>;
+                }
+                return <a href={href} target="_blank" rel="noopener noreferrer" className="text-trido font-semibold underline" {...props}>{children}</a>;
+              },
               table: ({node, ...props}) => (
                 <div className="my-6 overflow-hidden rounded-xl border border-slate-200 shadow-sm print:shadow-none">
                   <table className="w-full text-sm text-left font-sans" {...props} />
@@ -110,6 +136,24 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config }) => {
           >
             {processedMarkdown || '*Menunggu konten...*'}
           </ReactMarkdown>
+          {sources.length > 0 && (
+            <div className="not-prose mt-6 pt-4 border-t border-slate-100">
+              <div className="text-[10.5px] font-black uppercase tracking-widest text-slate-400 mb-2">Sumber</div>
+              <ol className="space-y-1.5 list-none p-0 m-0">
+                {sources.map((src, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[13px] leading-snug p-0 m-0 before:hidden">
+                    <span className="w-5 h-5 rounded-full bg-trido text-white text-[10.5px] font-black flex items-center justify-center shrink-0">{i + 1}</span>
+                    <span className="min-w-0">
+                      {src.url
+                        ? <a href={src.url} target="_blank" rel="noopener noreferrer" className="font-bold text-ink hover:text-trido underline decoration-slate-300">{src.title}</a>
+                        : <span className="font-bold text-ink">{src.title}</span>}
+                      {src.site && <span className="text-slate-400"> · {src.site}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
         </div>
       </div>
     </div>

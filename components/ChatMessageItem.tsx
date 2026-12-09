@@ -10,6 +10,7 @@ import { submitLogFeedback } from '../services/aiService';
 import { useStore } from '../store';
 import { useTranslation } from '../utils/translations';
 import gsap from 'gsap';
+import { AgentActivity, SourceList } from './AgentActivity';
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -65,16 +66,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   // Real-time typewriter streaming state
   const [displayedLength, setDisplayedLength] = useState<number>(() => {
     // If not the latest message or not from model, display immediately
-    return !isModel || !isLatest ? message.text.length : 0;
+    return !isModel || !isLatest || message.agentRun ? message.text.length : 0;
   });
   const [isStreaming, setIsStreaming] = useState<boolean>(() => {
-    return isModel && isLatest && message.text.length > 0;
+    return isModel && isLatest && !message.agentRun && message.text.length > 0;
   });
   const fullText = message.text || '';
   const animFrameRef = useRef<number | null>(null);
 
+  const isAgentReply = !!message.agentRun;
   useEffect(() => {
-    if (!isModel || !isLatest) {
+    if (!isModel || !isLatest || isAgentReply) {
       setDisplayedLength(fullText.length);
       setIsStreaming(false);
       return;
@@ -101,7 +103,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [fullText, isModel, isLatest]);
+  }, [fullText, isModel, isLatest, isAgentReply]);
 
   const displayedText = useMemo(() => {
     if (!isModel) return fullText;
@@ -337,6 +339,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       </div>
 
       <div className="bg-white text-ink border border-slate-200/80 shadow-[0_4px_24px_rgba(0,0,0,0.04)] rounded-sheet rounded-tl-sm p-4 lg:p-5 max-w-[95%] w-full overflow-hidden transition-all select-text">
+        {message.agentRun && <AgentActivity run={message.agentRun} />}
+        {message.agentRun?.status === 'running' && !fullText ? null : (
         <div className="chat-markdown prose prose-slate max-w-none text-[14.5px] leading-relaxed">
           <ReactMarkdown
             remarkPlugins={[remarkMath, remarkGfm]}
@@ -418,21 +422,32 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   </div>
                 );
               },
-              a: ({ node, ...props }) => (
-                <a className="text-trido hover:text-trido-deep underline font-semibold" target="_blank" rel="noopener noreferrer" {...props} />
-              ),
+              a: ({ node, href, children, ...props }: any) => {
+                const cite = typeof href === 'string' ? /^#cite-(\d+)$/.exec(href) : null;
+                if (cite) {
+                  const src = message.sources?.[Number(cite[1]) - 1];
+                  const chip = 'no-underline align-super ml-0.5 inline-flex items-center justify-center min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-[10px] font-black';
+                  return src?.url
+                    ? <a href={src.url} target="_blank" rel="noopener noreferrer" title={src.title} onClick={(e) => e.stopPropagation()} className={`${chip} bg-trido text-white`}>{cite[1]}</a>
+                    : <span title={src?.title} className={`${chip} bg-trido/15 text-trido`}>{cite[1]}</span>;
+                }
+                return <a href={href} className="text-trido hover:text-trido-deep underline font-semibold" target="_blank" rel="noopener noreferrer" {...props}>{children}</a>;
+              },
               strong: ({ node, ...props }) => (
                 <strong className="font-bold text-ink" {...props} />
               )
             }}
           >
-            {displayedText || (isStreaming ? '▋' : '*Pesan kosong*')}
+            {(message.sources?.length ? displayedText.replace(/\[(\d{1,2})\](?!\()/g, '[$1](#cite-$1)') : displayedText) || (isStreaming ? '▋' : '*Pesan kosong*')}
           </ReactMarkdown>
-          {isStreaming && (
+          {(isStreaming || (message.agentRun?.status === 'running' && fullText)) && (
             <span className="inline-block w-2 h-4 ml-0.5 bg-trido rounded-xs animate-pulse align-middle" />
           )}
         </div>
+        )}
       </div>
+
+      {message.sources && message.sources.length > 0 && <SourceList sources={message.sources} />}
 
       {message.edits && message.edits.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2 max-w-[95%]" aria-label="Perubahan pada papan">

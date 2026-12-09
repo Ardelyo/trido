@@ -14,6 +14,7 @@ import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
 import { SupportedLanguage } from '../types';
 import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService';
 import { useAiStatus } from '../hooks/useAiStatus';
+import { AgentSettingsSection } from './AgentSettingsSection';
 
 interface SettingsViewProps {
   onClose: () => void;
@@ -359,6 +360,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
           {/* ════════ TAB 1: KECERDASAN AI ════════ */}
           {activeTab === 'ai' && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+              <AgentSettingsSection />
               {/* Panduan Cepat Pemula & Pengingat Penting Model Trido / API Key */}
               <div className="bg-white rounded-sheet border-2 border-trido/20 p-5 shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

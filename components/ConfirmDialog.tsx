@@ -13,6 +13,11 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   confirmVariant?: 'danger' | 'primary';
+  /** Optional label/value rows shown under the message. */
+  details?: Array<[string, string]>;
+  /** Optional third button (for example "always allow"). */
+  alwaysLabel?: string;
+  onAlways?: () => void;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -21,6 +26,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   confirmLabel,
   cancelLabel,
   confirmVariant = 'danger',
+  details,
+  alwaysLabel,
+  onAlways,
 }) => {
   const { t } = useTranslation();
   const resolvedConfirm = confirmLabel || t('confirm', 'Konfirmasi');
@@ -45,7 +53,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 10 }}
             transition={spring.snappy}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[151] bg-white rounded-sheet p-6 shadow-2xl shadow-black/10 w-[340px] max-w-[calc(100vw-2rem)] border border-slate-100"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[151] bg-white rounded-sheet p-6 shadow-2xl shadow-black/10 w-[380px] max-w-[calc(100vw-2rem)] border border-slate-100"
           >
             <div className="flex items-start gap-4 mb-6">
               <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -55,16 +63,34 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               </div>
               <div>
                 <h3 className="font-display font-black text-ink text-[16px] leading-tight mb-1.5">{title}</h3>
-                <p className="text-[13.5px] text-slate-500 font-medium leading-relaxed">{message}</p>
+                <p className="text-[13.5px] text-slate-500 font-medium leading-relaxed whitespace-pre-line">{message}</p>
+                {details && details.length > 0 && (
+                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-xl bg-paper border border-slate-100 px-3 py-2.5 text-[12.5px]">
+                    {details.map(([label, value]) => (
+                      <React.Fragment key={label}>
+                        <dt className="text-slate-500 font-semibold">{label}</dt>
+                        <dd className="text-ink font-bold text-right">{value}</dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                )}
               </div>
             </div>
-            <div className="flex gap-2.5 justify-end">
+            <div className="flex flex-wrap gap-2.5 justify-end">
               <button
                 onClick={onCancel}
                 className="px-5 py-2.5 rounded-xl text-[13.5px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors active:scale-95"
               >
                 {resolvedCancel}
               </button>
+              {alwaysLabel && onAlways && (
+                <button
+                  onClick={onAlways}
+                  className="px-5 py-2.5 rounded-xl text-[13.5px] font-bold text-trido bg-trido/5 hover:bg-trido/10 transition-colors active:scale-95"
+                >
+                  {alwaysLabel}
+                </button>
+              )}
               <button
                 onClick={onConfirm}
                 className={`px-5 py-2.5 rounded-xl text-[13.5px] font-bold text-white transition-all active:scale-95 shadow-md ${

@@ -74,6 +74,46 @@ ollama pull gemma4:e2b
 
 ---
 
+## 3a. Open Agentic Web (Agen Kelas)
+
+Trido is an [open agentic website](https://github.com/cognizant-ai-labs/agentic-web). Its classroom agent network is published as data and runs **in the teacher's browser, on the teacher's own AI key**. There is one assistant: when a key is set in **Pengaturan → Kecerdasan AI → Agen Kelas**, every request typed or spoken in **Asisten** runs through the agent network; without a key (or with an image/document attached) Trido's server AI answers as before.
+
+**How a request runs**
+
+1. The challenge's reference runtime (`public/runtime/`, unchanged) loads `agent-manifest.json` and `trido_classroom.network.json` and runs the agents in the browser ([`services/agentRuntime.ts`](services/agentRuntime.ts)). Its own chat widget is not mounted: Trido's chat is the interface.
+2. The front agent `trido_assistant` works the board and delegates to `lesson_designer` (Kurikulum Merdeka lesson flows), `assessment_designer` (Bloom-levelled quizzes) and `inclusion_coach` (differentiation, accessibility).
+3. Every board operation is a `website_*` site action ([`public/site-actions.js`](public/site-actions.js)) that drives the same action queue as Trido's voice commands ([`services/agenticBoard.ts`](services/agenticBoard.ts)): the agent cursor animates, cards are placed where they fit, and **one request is one undo** (*Batalkan*).
+4. The chat shows the work live: which specialist is working and each board action, then the answer with numbered, clickable sources.
+
+**Grounding**
+
+- `search_knowledge`: Trido's teaching knowledge base ([`public/knowledge/kb.json`](public/knowledge/kb.json), 46 entries with sources: Kurikulum Merdeka, Pembelajaran Mendalam, KKTP, assessment and Bloom, strategies, inclusion, subject tips).
+- `search_web`: Wikipedia (Indonesian, then English) through its public API ([`public/knowledge/web.js`](public/knowledge/web.js)); only the search words are sent. The teacher is asked first (*Tanya dulu*), can allow it always, or turn it off: the spec's third-party consent rule.
+- Facts are cited as `[n]`; notes on the board carry a *Sumber* list; pictures come from Wikimedia with a caption and source link.
+
+| Public file | What it is |
+|---|---|
+| [`/agent-manifest.json`](public/agent-manifest.json) | Site manifest: network, router, peer policy, actions |
+| [`/trido_classroom.network.json`](public/trido_classroom.network.json) | Resolved network, built from [`trido_classroom.hocon`](public/trido_classroom.hocon) |
+| `/runtime/` | The browser runtime from the challenge's agentify-website skill (unchanged) |
+| [`/site-actions.js`](public/site-actions.js) | The 14 board operations the agents may call |
+| [`/bridge/`](public/bridge/) | What other agent sites may call: the knowledge search, for every site |
+| `/.well-known/nsdeploy*.json`, `/agent-mcp.json` | Discovery files (generated) |
+
+**Network URL:** `https://trido.vercel.app/trido_classroom`
+
+**Board actions:** `get_board_state`, `search_knowledge`, `search_web` (read); `add_note`, `add_diagram`, `add_image`, `add_quiz`, `add_classroom_tool`, `edit_board_item`, `update_classroom`, `manage_pages`, `read_aloud`, `undo_last_ai_change` (write, shown live in the chat and undoable); `start_new_board` (irreversible, always confirmed in Trido's dialog with what would be lost).
+
+**Bring your own key:** Google Gemini (a Gemini key already in Trido's settings is reused), Mozilla Otari, OpenRouter, Groq, OpenAI, or any OpenAI-compatible provider that allows browser requests. The key is stored only in this browser, sent only to the chosen provider, and can be deleted from the settings.
+
+**Declines honestly:** report-card grades, Dapodik or other school systems, messaging students or parents, websites other than Wikipedia search.
+
+```bash
+npm run agentic:build   # rebuild the network JSON + discovery files after editing the .hocon or manifest
+npm run agentic:check   # same checks, no writes
+npm run agentic:test    # runtime checks with a scripted model and a Wikipedia fixture (no LLM or network calls)
+```
+
 ## 4. System Architecture
 
 ```text

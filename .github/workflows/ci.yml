@@ -40,6 +40,9 @@ jobs:
       - name: Run automated test suite (Vitest)
         run: npx vitest run
 
+      - name: Open agentic web checks
+        run: npm run agentic:check && npm run agentic:test
+
       - name: Build production frontend & PWA bundle
         run: npm run build
 

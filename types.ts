@@ -167,6 +167,8 @@ export interface AiTransaction {
   actionCount: number;
   notes: string[];
   failures: string[];
+  /** Agent turn this change belongs to: every board action of one agent turn undoes together. */
+  turnId?: string;
   snapshot: { canvas: any; dom: Record<string, DomElementState> };
 }
 
@@ -195,6 +197,35 @@ export interface ChatMessage {
   provider?: string;
   /** Board changes this reply caused (shown as chips). */
   edits?: string[];
+  /** Open agentic web run behind this reply: what each agent and board action did. */
+  agentRun?: AgentRun;
+  /** Sources the agents read for this reply (knowledge base, Wikipedia). */
+  sources?: SourceRef[];
+}
+
+/** One visible step of an agent turn (a specialist agent working, or a board action). */
+export interface AgentStep {
+  id: string;
+  kind: 'agent' | 'tool';
+  agent?: string;
+  label: string;
+  detail?: string;
+  status: 'running' | 'done' | 'error' | 'cancelled' | 'refused';
+}
+
+export interface AgentRun {
+  status: 'running' | 'done' | 'error';
+  steps: AgentStep[];
+  provider?: string;
+  model?: string;
+}
+
+export interface SourceRef {
+  title: string;
+  /** Link for web sources; knowledge-base sources carry a citation in `site` instead. */
+  url?: string;
+  /** Where it came from, e.g. "id.wikipedia.org" or "Basis pengetahuan Trido". */
+  site: string;
 }
 
 export interface RoomState {

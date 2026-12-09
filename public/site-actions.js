@@ -1,0 +1,355 @@
+// Registers Trido's board operations with the open agentic web runtime.
+// agent-manifest.json loads this module through "actions.module". Only the names in
+// "actions.agentTools" become model tools, called website_<name>.
+//
+// Every action wraps a method of window.TridoBoard (services/agenticBoard.ts in the app),
+// which runs the same action queue as Trido's own voice commands and buttons, so the board's
+// rules live in one place. Methods refuse bad input with {ok: false, reason, field} before
+// changing anything; a throw is reported to the agent as "unknown".
+import { searchKnowledge, TOPICS } from "./knowledge/search.js";
+import { searchWeb } from "./knowledge/web.js";
+
+const GRID = ["TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "CENTER_LEFT", "CENTER", "CENTER_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT"];
+const POSITION = { type: "string", enum: GRID };
+const TEXT = (max, description) => ({ type: "string", minLength: 1, maxLength: max, description });
+
+/**
+ * Call one board method, or refuse when the board is not open in this tab.
+ *
+ * :param method: The TridoBoard method name.
+ * :param args: The validated arguments.
+ * :return: The method's receipt.
+ */
+function board(method, args) {
+  const api = globalThis.TridoBoard;
+  if (!api) {
+    return { ok: false, reason: "The board is not open in this tab. Ask the teacher to open the board (Papan Tulis) first." };
+  }
+  return api[method](args || {});
+}
+
+class SiteActions {
+  static registerActions(actions) {
+    actions.register(SiteActions.getBoardState());
+    actions.register(SiteActions.searchKnowledgeAction());
+    actions.register(SiteActions.searchWebAction());
+    actions.register(SiteActions.addNote());
+    actions.register(SiteActions.addImage());
+    actions.register(SiteActions.addDiagram());
+    actions.register(SiteActions.addQuiz());
+    actions.register(SiteActions.addClassroomTool());
+    actions.register(SiteActions.editBoardItem());
+    actions.register(SiteActions.updateClassroom());
+    actions.register(SiteActions.managePages());
+    actions.register(SiteActions.readAloud());
+    actions.register(SiteActions.undoLastAiChange());
+    actions.register(SiteActions.startNewBoard());
+  }
+
+  static getBoardState() {
+    return {
+      name: "get_board_state",
+      description: "Read the board: page, items (id, type, title, summary), text, lesson, language, undo, today, version. Call before editing an item, in each turn that needs it.",
+      effect: "read",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      execute: () => board("getState"),
+    };
+  }
+
+  static searchKnowledgeAction() {
+    return {
+      name: "search_knowledge",
+      description: "Search Trido's teaching knowledge (Kurikulum Merdeka, Pembelajaran Mendalam, strategies, assessment/Bloom, inclusion, subject tips, Trido's limits). Returns entries with sources. Call before curriculum or teaching advice.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["query"],
+        properties: {
+          query: TEXT(200, "Plain keywords."),
+          topic: { type: "string", enum: TOPICS },
+          limit: { type: "integer", minimum: 1, maximum: 6 },
+        },
+      },
+      execute: async (args) => {
+        const found = await searchKnowledge(args.query, args.topic, args.limit);
+        const entries = Array.isArray(found && found.entries) ? found.entries : [];
+        globalThis.TridoBoard?.reportSources?.(entries.map(e => ({ title: e.title, site: e.source || "Basis pengetahuan Trido" })));
+        return found;
+      },
+    };
+  }
+
+  static searchWebAction() {
+    return {
+      name: "search_web",
+      description: "Search Wikipedia (Indonesian, then English) for subject facts: science, history, geography, people, places. Returns numbered results: title, summary, url, image. Call before putting such facts on the board; cite as [n]. The teacher may decline.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["query"],
+        properties: {
+          query: TEXT(120, "Short keywords."),
+          language: { type: "string", enum: ["id", "en"] },
+        },
+      },
+      execute: async (args) => {
+        const api = globalThis.TridoBoard;
+        if (api && api.requestWebAccess) {
+          const refusal = await api.requestWebAccess({ origin: "id.wikipedia.org / en.wikipedia.org", query: args.query });
+          if (refusal) return { ok: false, reason: refusal };
+        }
+        const found = await searchWeb(args.query, args.language || "id", 4);
+        api?.reportSources?.(found.results.map(r => ({ title: r.title, url: r.url, site: r.site })));
+        if (!found.results.length) return { ok: true, query: args.query, results: [], note: "No page found. Do not invent facts." };
+        return { ok: true, ...found };
+      },
+    };
+  }
+
+  static addNote() {
+    return {
+      name: "add_note",
+      description: "Put a Markdown note or document (headings, lists, tables, $math$) on the board. Only when the teacher asks.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "markdown"],
+        properties: {
+          title: TEXT(120, "Title."),
+          markdown: TEXT(12000, "Markdown content."),
+          style: { type: "string", enum: ["note", "document"], description: "document = full page." },
+          sources: {
+            type: "array", maxItems: 8, description: "Sources you used (from search results).",
+            items: { type: "object", additionalProperties: false, required: ["title"], properties: { title: { type: "string", maxLength: 160 }, url: { type: "string", maxLength: 400 }, site: { type: "string", maxLength: 120 } } },
+          },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addNote", args),
+    };
+  }
+
+  static addDiagram() {
+    return {
+      name: "add_diagram",
+      description: "Draw on the board. mind_map: markdown with '# Root', '## Branch', '- detail' (5-12 nodes). mermaid: flowchart, sequence or timeline. Only when the teacher asks.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["kind", "title"],
+        properties: {
+          kind: { type: "string", enum: ["mind_map", "mermaid"] },
+          title: TEXT(120, "Title."),
+          markdown: { type: "string", maxLength: 6000 },
+          mermaid: { type: "string", maxLength: 6000 },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addDiagram", args),
+    };
+  }
+
+  static addQuiz() {
+    return {
+      name: "add_quiz",
+      description: "Quiz students answer on the board. multiple_choice: questions (options, 0-based correctIndex). true_false: statement, isTrue. essay: prompt. matching: pairs. flashcards: cards. Only when the teacher asks; check facts.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["kind"],
+        properties: {
+          kind: { type: "string", enum: ["multiple_choice", "true_false", "essay", "matching", "flashcards"] },
+          title: { type: "string", maxLength: 120 },
+          questions: {
+            type: "array", minItems: 1, maxItems: 15,
+            items: {
+              type: "object", additionalProperties: false, required: ["question", "options", "correctIndex"],
+              properties: {
+                question: TEXT(500, "Question."),
+                options: { type: "array", minItems: 2, maxItems: 6, items: { type: "string", maxLength: 200 } },
+                correctIndex: { type: "integer", minimum: 0, maximum: 5 },
+              },
+            },
+          },
+          statement: { type: "string", maxLength: 500 },
+          isTrue: { type: "boolean" },
+          prompt: { type: "string", maxLength: 800 },
+          pairs: {
+            type: "array", minItems: 2, maxItems: 10,
+            items: { type: "object", additionalProperties: false, required: ["left", "right"], properties: { left: { type: "string", maxLength: 120 }, right: { type: "string", maxLength: 200 } } },
+          },
+          cards: {
+            type: "array", minItems: 1, maxItems: 9,
+            items: { type: "object", additionalProperties: false, required: ["front", "back"], properties: { front: { type: "string", maxLength: 200 }, back: { type: "string", maxLength: 400 } } },
+          },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addQuiz", args),
+    };
+  }
+
+  static addClassroomTool() {
+    return {
+      name: "add_classroom_tool",
+      description: "Add a classroom tool: timer (seconds), stopwatch, spin_wheel (items), scoreboard (teams), attendance (students), todo_list (tasks), math_graph (graph: linear ax+b, quadratic ax²+bx+c, sine), calculator, periodic_table, unit_converter. Only when asked, with names the teacher gave.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["tool"],
+        properties: {
+          tool: { type: "string", enum: ["timer", "stopwatch", "spin_wheel", "scoreboard", "calculator", "periodic_table", "unit_converter", "math_graph", "todo_list", "attendance"] },
+          title: { type: "string", maxLength: 80 },
+          seconds: { type: "integer", minimum: 5, maximum: 14400 },
+          items: { type: "array", maxItems: 40, items: { type: "string", maxLength: 60 } },
+          teams: { type: "array", maxItems: 12, items: { type: "string", maxLength: 40 } },
+          students: { type: "array", maxItems: 60, items: { type: "string", maxLength: 60 } },
+          tasks: { type: "array", maxItems: 30, items: { type: "string", maxLength: 120 } },
+          graph: {
+            type: "object", additionalProperties: false,
+            properties: { type: { type: "string", enum: ["linear", "quadratic", "sine"] }, a: { type: "number" }, b: { type: "number" }, c: { type: "number" } },
+          },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addClassroomTool", args),
+    };
+  }
+
+  static editBoardItem() {
+    return {
+      name: "edit_board_item",
+      description: "Change one board item by id: update_content (title, markdown or mermaid; mode), move (position), resize (width, height) or delete. Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["itemId", "operation"],
+        properties: {
+          itemId: TEXT(80, "Item id."),
+          operation: { type: "string", enum: ["update_content", "move", "resize", "delete"] },
+          title: { type: "string", maxLength: 120 },
+          markdown: { type: "string", maxLength: 12000 },
+          mermaid: { type: "string", maxLength: 6000 },
+          mode: { type: "string", enum: ["replace", "append"] },
+          position: POSITION,
+          width: { type: "integer", minimum: 200, maximum: 1600 },
+          height: { type: "integer", minimum: 150, maximum: 1200 },
+        },
+      },
+      execute: (args) => board("editItem", args),
+    };
+  }
+
+  static updateClassroom() {
+    return {
+      name: "update_classroom",
+      description: "attendance: mark a student H (hadir), S (sakit), I (izin) or A (alpa), creating the roster if needed. score: add or subtract a team's points. Only when asked, with the names said.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["kind"],
+        properties: {
+          kind: { type: "string", enum: ["attendance", "score"] },
+          studentName: { type: "string", maxLength: 60 },
+          status: { type: "string", enum: ["H", "S", "I", "A"] },
+          note: { type: "string", maxLength: 120 },
+          teamName: { type: "string", maxLength: 40 },
+          points: { type: "integer", minimum: -1000, maximum: 1000 },
+        },
+      },
+      execute: (args) => board("updateClassroom", args),
+    };
+  }
+
+  static managePages() {
+    return {
+      name: "manage_pages",
+      description: "add: new empty page. go_to: show page number 'page' (1-based). Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["operation"],
+        properties: {
+          operation: { type: "string", enum: ["add", "go_to"] },
+          page: { type: "integer", minimum: 1, maximum: 100 },
+        },
+      },
+      execute: (args) => board("managePages", args),
+    };
+  }
+
+  static addImage() {
+    return {
+      name: "add_image",
+      description: "Show a picture from a website_search_web result (its image.url, width, height and page url) with a short caption. Only when it helps the lesson.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["imageUrl", "caption"],
+        properties: {
+          imageUrl: TEXT(600, "image.url"),
+          caption: TEXT(200, "Caption."),
+          sourceUrl: { type: "string", maxLength: 400 },
+          width: { type: "integer" },
+          height: { type: "integer" },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addImage", args),
+    };
+  }
+
+  static readAloud() {
+    return {
+      name: "read_aloud",
+      description: "Read text aloud in the classroom with the browser's voice. Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text"],
+        properties: { text: TEXT(1500, "Plain text."), language: { type: "string", enum: ["id", "en"] } },
+      },
+      execute: (args) => board("readAloud", args),
+    };
+  }
+
+  static undoLastAiChange() {
+    return {
+      name: "undo_last_ai_change",
+      description: "Undo the last AI change on this page (the Batalkan button). Only when asked.",
+      effect: "write",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      execute: () => board("undoLastAiChange"),
+    };
+  }
+
+  static startNewBoard() {
+    return {
+      name: "start_new_board",
+      description: "Start a new empty board; a saved board stays in Riwayat, an unsaved one is cleared. In the same turn, first call website_get_board_state and pass its version. The browser asks the teacher to confirm. Only when asked.",
+      effect: "irreversible",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["expectedVersion"],
+        properties: {
+          expectedVersion: { type: "integer", minimum: 0, description: "version from website_get_board_state this turn." },
+        },
+      },
+      execute: (args) => board("startNewBoard", args),
+    };
+  }
+}
+
+export const registerActions = SiteActions.registerActions;

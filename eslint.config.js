@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 
 // Intentionally lenient: surfaces debt as warnings so CI stays green while we pay it down.
 export default tseslint.config(
-  { ignores: ['dist/**', 'dist-electron/**', 'dist-release/**', 'public/**', 'node_modules/**', 'scripts/**', 'api/**/*.js'] },
+  { ignores: ['dist/**', 'dist-electron/**', 'dist-release/**', 'public/**', 'tools/**', 'node_modules/**', 'scripts/**', 'api/**/*.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

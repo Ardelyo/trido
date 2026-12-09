@@ -89,6 +89,7 @@ const renderContent = (el: DomElementState) => {
       case 'QUIZ_DRAG_MATCH':
         return <QuizDragMatch config={config as any} />;
       case 'MARKDOWN_NOTE':
+        return <DocumentBlock config={config as any} variant="note" />;
       case 'DOCUMENT_PAGE':
         return <DocumentBlock config={config as any} />;
       case 'TIMER':
@@ -145,13 +146,26 @@ const renderContent = (el: DomElementState) => {
         return <QuizApp config={config} />;
       case 'IMAGE_URL':
         return (
-          <div className="w-full h-full flex items-center justify-center bg-slate-50 p-3">
-            <img
-              src={typeof config.url === 'string' ? config.url : undefined}
-              alt="Uploaded"
-              className="max-w-full max-h-full object-contain rounded-lg"
-            />
-          </div>
+          <figure className="w-full h-full flex flex-col bg-white m-0">
+            <div className="flex-1 min-h-0 flex items-center justify-center bg-slate-50 p-3">
+              <img
+                src={typeof config.url === 'string' ? config.url : undefined}
+                alt={typeof config.caption === 'string' ? config.caption : (typeof config.title === 'string' ? config.title : 'Gambar')}
+                className="max-w-full max-h-full object-contain rounded-xl"
+                draggable={false}
+              />
+            </div>
+            {typeof config.caption === 'string' && config.caption && (
+              <figcaption className="px-4 py-3 border-t border-slate-100 flex items-start justify-between gap-3">
+                <span className="text-[16px] font-bold text-ink leading-snug">{config.caption}</span>
+                {typeof config.sourceUrl === 'string' && (
+                  <a href={config.sourceUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11.5px] font-semibold text-slate-400 hover:text-trido underline decoration-slate-300 whitespace-nowrap">
+                    Sumber: Wikimedia
+                  </a>
+                )}
+              </figcaption>
+            )}
+          </figure>
         );
       default:
         return <SanitizedHtml html={el.html} />;

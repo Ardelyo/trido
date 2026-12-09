@@ -1,7 +1,7 @@
 import { AiResultBar } from './components/AiResultBar';
 import { AiSuggestionChips } from './components/AiSuggestionChips';
 import { isElectronEnv, getElectron } from './utils/electron';
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { CanvasManager } from './components/CanvasManager';
 import { ChatInterface } from './components/ChatInterface';
 import { useGeminiBrain } from './hooks/useGeminiBrain';
@@ -39,6 +39,9 @@ import { useTranslation } from './utils/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProcessingStatusHud } from './components/ProcessingStatusHud';
 import { spring } from './design/motion';
+import { installAgenticBoard } from './services/agenticBoard';
+import { AgentConfirmHost } from './components/AgentConfirmHost';
+import { useAgentConfig, resolveAgentSetup } from './services/agentConfig';
 
 const App: React.FC = () => {
   const { t } = useTranslation();
@@ -51,6 +54,14 @@ const App: React.FC = () => {
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameValue, setEditNameValue] = useState('');
+
+  // Agent mode: the teacher's own key runs Trido's agent network (Settings > Agen Kelas).
+  const agentCfg = useAgentConfig();
+  const geminiKeyForAgents = useStore((st) => st.geminiApiKey);
+  const agentSetup = useMemo(() => resolveAgentSetup(agentCfg), [agentCfg, geminiKeyForAgents]);
+
+  // Expose the board to the open agentic web runtime (public/site-actions.js).
+  useEffect(() => { installAgenticBoard(canvasRef); }, []);
 
   // Responsive sidebar detection
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -690,10 +701,12 @@ const App: React.FC = () => {
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-extrabold text-ink text-[15px]">{t('assistant', 'Asisten')}</span>
-                            <div className={`w-2 h-2 rounded-full ${statusConfig.dot}`} title={statusConfig.text} />
+                            <div className={`w-2 h-2 rounded-full ${agentSetup ? 'bg-emerald-500' : statusConfig.dot}`} title={agentSetup ? `Agen Kelas · ${agentSetup.providerName}` : statusConfig.text} />
                           </div>
                           <div className="text-[11px] text-slate-500 font-semibold tracking-tight">
-                            {statusConfig.mode === 'ollama' ? t('modeLuring', 'Mode Offline (Ollama)') : t('modeCloud', 'Mode Cloud')}
+                            {agentSetup
+                              ? <span className="inline-flex items-center gap-1 text-trido"><Network size={11} /> Agen Kelas · {agentSetup.providerName}</span>
+                              : statusConfig.mode === 'ollama' ? t('modeLuring', 'Mode Offline (Ollama)') : t('modeCloud', 'Mode Cloud')}
                           </div>
                         </div>
                     </div>
@@ -762,7 +775,7 @@ const App: React.FC = () => {
                         />
                       </motion.div>
                     ))}
-                    {isThinking && (
+                    {isThinking && messages[messages.length - 1]?.agentRun?.status !== 'running' && (
                       <div className="flex flex-col items-start w-full my-1">
                         <ProcessingStatusHud onCancel={abortTask} />
                       </div>
@@ -949,6 +962,7 @@ const Layout: React.FC = () => {
     <ErrorBoundary>
       <App />
       <ToastContainer />
+      <AgentConfirmHost />
     </ErrorBoundary>
   );
 };

@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "trido_classroom"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

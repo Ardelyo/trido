@@ -1101,23 +1101,40 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
     const tx = txRef.current;
     txRef.current = null;
     // Only offer undo if the board/page is still the one the snapshot was taken on (B12).
+    // An open agentic web turn runs several board actions one after another: they share one
+    // transaction (the earliest snapshot), so "Batalkan" undoes the whole turn.
+    const turnId = useStore.getState().agentTurnId;
     if (tx && tx.count > 0 && tx.snapshot && tx.generation === useStore.getState().boardGeneration) {
-      useStore.getState().setAiTransaction({
-        id: `tx_${Date.now()}`, at: Date.now(), actionCount: tx.count,
-        notes: tx.notes, failures: tx.failures, snapshot: tx.snapshot,
-        sessionId: tx.sessionId, pageIndex: tx.pageIndex, generation: tx.generation,
-      });
+      const prev = useStore.getState().aiTransaction;
+      if (turnId && prev && prev.turnId === turnId && prev.pageIndex === tx.pageIndex && prev.generation === tx.generation) {
+        useStore.getState().setAiTransaction({
+          ...prev, at: Date.now(), actionCount: prev.actionCount + tx.count,
+          notes: [...prev.notes, ...tx.notes], failures: [...prev.failures, ...tx.failures],
+        });
+      } else {
+        useStore.getState().setAiTransaction({
+          id: `tx_${Date.now()}`, at: Date.now(), actionCount: tx.count,
+          notes: tx.notes, failures: tx.failures, snapshot: tx.snapshot,
+          sessionId: tx.sessionId, pageIndex: tx.pageIndex, generation: tx.generation,
+          turnId: turnId || undefined,
+        });
+      }
     }
     if (tx && tx.notes.length > 0) {
       useStore.setState(state => {
         const msgs = [...state.messages];
         for (let i = msgs.length - 1; i >= 0; i--) {
-          if (msgs[i].role === 'model') { msgs[i] = { ...msgs[i], edits: tx.notes }; break; }
+          if (msgs[i].role === 'model') {
+            const edits = turnId ? Array.from(new Set([...(msgs[i].edits || []), ...tx.notes])) : tx.notes;
+            msgs[i] = { ...msgs[i], edits };
+            break;
+          }
         }
         return { messages: msgs };
       });
     }
-    if (tx && tx.failures.length > 0) {
+    // In an agent turn the board's receipt already tells the agent what failed.
+    if (tx && tx.failures.length > 0 && !turnId) {
       useStore.getState().addMessage({
         role: 'model',
         text: `⚠️ Sebagian perubahan tidak bisa diterapkan:\n${tx.failures.map(f => `- ${f}`).join('\n')}\n\nSebutkan nama/ID yang tepat dan saya coba lagi.`,

@@ -1,0 +1,97 @@
+{
+  "brand": "Trido",
+  "networks": [
+    {
+      "name": "trido_classroom",
+      "front_man": "trido_assistant",
+      "hocon": "./trido_classroom.network.json",
+      "description": "A voice-first classroom smartboard: the agents plan lessons from Indonesia's curriculum, check facts against Wikipedia with citations, build notes, mind maps, pictures, quizzes and classroom tools on the teacher's board, and keep the board accessible.",
+      "tags": [
+        "agentified-website",
+        "education",
+        "accessibility",
+        "indonesia",
+        "voice-first"
+      ],
+      "sample_queries": [
+        "Buat peta konsep fotosintesis untuk kelas 7 di papan.",
+        "Buatkan kuis 5 soal pilihan ganda tentang siklus air, campuran level Bloom.",
+        "Rancang alur pelajaran 2 x 40 menit tentang pecahan untuk kelas 4, lalu tulis di papan.",
+        "Ada murid disleksia dan murid tunarungu di kelas saya. Bagaimana saya menyesuaikan pelajaran hari ini?",
+        "Pasang timer 10 menit dan roda acak dengan nama Ani, Budi, Citra, Dewi.",
+        "Jelaskan gunung api untuk kelas 5 di papan, dengan gambar dan sumbernya.",
+        "Bacakan tujuan pembelajaran hari ini untuk murid.",
+        "Masukkan nilai rapor murid saya ke Dapodik."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local board actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "trido_classroom",
+    "front_man": "trido_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1f3a32"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "trido_classroom",
+        "front_man": "trido_assistant",
+        "aliases": [
+          "trido_classroom",
+          "trido_assistant",
+          "trido"
+        ],
+        "url": "trido_classroom"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_board_state",
+      "search_knowledge",
+      "add_note",
+      "add_diagram",
+      "add_quiz",
+      "add_classroom_tool",
+      "edit_board_item",
+      "update_classroom",
+      "manage_pages",
+      "undo_last_ai_change",
+      "start_new_board",
+      "search_web",
+      "add_image",
+      "read_aloud"
+    ]
+  }
+}
