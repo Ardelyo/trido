@@ -184,22 +184,22 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
       <div className="bg-white w-full max-w-7xl h-[92vh] rounded-[2.5rem] shadow-2xl border border-white flex flex-col overflow-hidden relative">
 
         {/* 1. Header */}
-        <div className="h-20 lg:h-22 px-6 lg:px-10 flex items-center justify-between border-b border-slate-100 bg-white/80 backdrop-blur shrink-0">
+        <div className="h-20 lg:h-22 px-6 lg:px-10 flex items-center justify-between border-b border-ink/10 bg-white/80 backdrop-blur shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-trido flex items-center justify-center text-white shadow-lg shadow-trido/50/20">
               <Database size={24} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-xl font-black text-ink tracking-tight">Data & Telemetri AI</h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
+                <h2 className="font-display text-xl font-bold text-ink tracking-tight">Data & Telemetri AI</h2>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> LIVE SYNC
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-trido/5 text-trido-deep border border-trido/12">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-trido/5 text-trido-deep border border-trido/12">
                   GCP: gemma4good-494311
                 </span>
               </div>
-              <p className="text-xs font-semibold text-slate-400 mt-0.5">
+              <p className="text-xs font-semibold text-ink/60 mt-0.5">
                 Monitoring real-time token, biaya, prompt, latensi, dan sinkronisasi Google Sheet
               </p>
             </div>
@@ -210,7 +210,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
             <button
               onClick={() => setAutoRefresh(!autoRefresh)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
-                autoRefresh ? 'bg-trido/5 text-trido-deep border-trido/20' : 'bg-slate-50 text-slate-500 border-slate-200'
+                autoRefresh ? 'bg-trido/5 text-trido-deep border-trido/20' : 'bg-ink/3 text-ink/65 border-ink/15'
               }`}
               title="Perbarui otomatis setiap 10 detik"
             >
@@ -222,7 +222,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
             <button
               onClick={() => loadData(false)}
               disabled={loading}
-              className="p-2.5 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all"
+              className="p-2.5 rounded-xl text-ink/75 bg-ink/5 hover:bg-ink/10 active:scale-95 transition-all"
               title="Muat Ulang"
             >
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
@@ -231,7 +231,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
             {/* Google Sheet Config Button */}
             <button
               onClick={() => setIsConfigOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900 transition-all shadow-sm"
+              className="flex items-center gap-2 px-4 py-2.5 bg-ink text-white rounded-xl text-xs font-bold hover:bg-ink transition-all shadow-sm"
             >
               <FileSpreadsheet size={15} />
               <span>Pengaturan Google Sheet</span>
@@ -240,7 +240,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
             {/* Close Button */}
             <button
               onClick={onClose}
-              className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 hover:text-ink hover:bg-slate-200 flex items-center justify-center transition-colors"
+              className="w-10 h-10 rounded-xl bg-ink/5 text-ink/65 hover:text-ink hover:bg-ink/10 flex items-center justify-center transition-colors"
             >
               <X size={18} />
             </button>
@@ -253,83 +253,83 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
           {/* KPI Summary Cards */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
             {/* Card 1: Total Calls */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-black uppercase tracking-wider">Total Permintaan</span>
+            <div className="bg-white p-4.5 rounded-2xl border border-ink/10 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between text-ink/60">
+                <span className="text-xs font-bold ">Total Permintaan</span>
                 <Sparkles size={16} className="text-trido/50" />
               </div>
               <div className="mt-3">
-                <div className="text-2xl font-black text-ink tracking-tight">{summary.totalRequests.toLocaleString()}</div>
-                <div className="text-[11px] font-bold text-emerald-600 mt-0.5 flex items-center gap-1">
+                <div className="text-2xl font-bold text-ink tracking-tight">{summary.totalRequests.toLocaleString()}</div>
+                <div className="text-xs font-bold text-emerald-600 mt-0.5 flex items-center gap-1">
                   <CheckCircle2 size={12} /> {summary.successRate}% Berhasil
                 </div>
               </div>
             </div>
 
             {/* Card 2: Tokens */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-black uppercase tracking-wider">Total Token</span>
+            <div className="bg-white p-4.5 rounded-2xl border border-ink/10 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between text-ink/60">
+                <span className="text-xs font-bold ">Total Token</span>
                 <Zap size={16} className="text-amber-500" />
               </div>
               <div className="mt-3">
-                <div className="text-2xl font-black text-ink tracking-tight">
+                <div className="text-2xl font-bold text-ink tracking-tight">
                   {summary.totalTokens > 1000 ? `${(summary.totalTokens / 1000).toFixed(1)}k` : summary.totalTokens}
                 </div>
-                <div className="text-[11px] font-semibold text-slate-400 mt-0.5">
+                <div className="text-xs font-semibold text-ink/60 mt-0.5">
                   In: {summary.totalPromptTokens.toLocaleString()} • Out: {summary.totalOutputTokens.toLocaleString()}
                 </div>
               </div>
             </div>
 
             {/* Card 3: Cost */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-black uppercase tracking-wider">Estimasi Biaya</span>
+            <div className="bg-white p-4.5 rounded-2xl border border-ink/10 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between text-ink/60">
+                <span className="text-xs font-bold ">Estimasi Biaya</span>
                 <DollarSign size={16} className="text-emerald-500" />
               </div>
               <div className="mt-3">
-                <div className="text-2xl font-black text-ink tracking-tight">
+                <div className="text-2xl font-bold text-ink tracking-tight">
                   ${summary.totalCostUsd.toFixed(4)}
                 </div>
-                <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
+                <div className="text-xs font-bold text-emerald-700 mt-0.5">
                   ≈ Rp {summary.totalCostIdr.toLocaleString('id-ID')}
                 </div>
               </div>
             </div>
 
             {/* Card 4: Latency */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-black uppercase tracking-wider">Rata-rata Latensi</span>
+            <div className="bg-white p-4.5 rounded-2xl border border-ink/10 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between text-ink/60">
+                <span className="text-xs font-bold ">Rata-rata Latensi</span>
                 <Clock size={16} className="text-trido/50" />
               </div>
               <div className="mt-3">
-                <div className="text-2xl font-black text-ink tracking-tight">
+                <div className="text-2xl font-bold text-ink tracking-tight">
                   {(summary.avgLatencyMs / 1000).toFixed(2)}s
                 </div>
-                <div className="text-[11px] font-semibold text-slate-400 mt-0.5">
+                <div className="text-xs font-semibold text-ink/60 mt-0.5">
                   {summary.avgLatencyMs} ms / request
                 </div>
               </div>
             </div>
 
             {/* Card 5: Google Sheets Sync */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-black uppercase tracking-wider">Google Sheet</span>
+            <div className="bg-white p-4.5 rounded-2xl border border-ink/10 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between text-ink/60">
+                <span className="text-xs font-bold ">Google Sheet</span>
                 <FileSpreadsheet size={16} className="text-emerald-600" />
               </div>
               <div className="mt-3">
-                <div className="text-2xl font-black text-ink tracking-tight">
-                  {summary.syncedToSheetCount} <span className="text-sm font-semibold text-slate-400">baris</span>
+                <div className="text-2xl font-bold text-ink tracking-tight">
+                  {summary.syncedToSheetCount} <span className="text-sm font-semibold text-ink/60">baris</span>
                 </div>
-                <div className="text-[11px] font-bold text-slate-500 mt-0.5 flex items-center justify-between">
+                <div className="text-xs font-bold text-ink/65 mt-0.5 flex items-center justify-between">
                   <span>{summary.pendingSheetCount > 0 ? `${summary.pendingSheetCount} antrean` : 'Semua tersinkron'}</span>
                   <button
                     onClick={handleManualSync}
                     disabled={syncing}
-                    className="text-[10px] text-trido font-bold hover:underline"
+                    className="text-xs text-trido font-bold hover:underline"
                   >
                     {syncing ? 'Sinkron...' : 'Sync Now'}
                   </button>
@@ -339,7 +339,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
           </div>
 
           {/* Google Sheets Status & Cloud Banner */}
-          <div className="bg-slate-900 text-white p-5 rounded-sheet shadow-xl flex flex-col md:flex-row items-center justify-between gap-4 border border-slate-800">
+          <div className="bg-ink text-white p-5 rounded-sheet shadow-xl flex flex-col md:flex-row items-center justify-between gap-4 border border-ink/70">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur flex items-center justify-center text-emerald-400">
                 <FileSpreadsheet size={26} />
@@ -347,11 +347,11 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-display font-extrabold text-base tracking-tight">Integrasi Google Sheets & Google Cloud Live</h3>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                     ACTIVE
                   </span>
                 </div>
-                <p className="text-xs text-slate-300 mt-0.5">
+                <p className="text-xs text-ink/40 mt-0.5">
                   {sheetId ? (
                     <span>Tersambung ke Spreadsheet ID: <code className="bg-white/15 px-1.5 py-0.5 rounded text-amber-300">{sheetId.slice(0, 16)}...</code></span>
                   ) : webhookUrl ? (
@@ -384,27 +384,27 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
           </div>
 
           {/* Toolbar: Search, Filters & Download buttons */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-ink/10 shadow-sm">
             <div className="flex items-center gap-2.5 w-full sm:w-auto">
               <div className="relative flex-1 sm:w-72">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder="Cari prompt, model, atau aksi..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs font-semibold text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-trido/50"
+                  className="w-full bg-ink/3 border border-ink/15 rounded-xl py-2 pl-9 pr-3 text-xs font-semibold text-ink/85 placeholder:text-ink/60 focus:outline-none focus:border-trido/50"
                 />
               </div>
 
               {/* Provider filter */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              <div className="flex items-center gap-1 bg-ink/5 p-1 rounded-xl">
                 {(['all', 'vertex', 'gemini', 'ollama'] as const).map(p => (
                   <button
                     key={p}
                     onClick={() => setSelectedProvider(p)}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase transition-all ${
-                      selectedProvider === p ? 'bg-white text-trido shadow-sm' : 'text-slate-500 hover:text-ink'
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      selectedProvider === p ? 'bg-white text-trido shadow-sm' : 'text-ink/65 hover:text-ink'
                     }`}
                   >
                     {p}
@@ -425,7 +425,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
               <a
                 href={getTelemetryDownloadUrl('json')}
                 download
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold text-xs transition-all border border-slate-200"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ink/5 text-ink/85 hover:bg-ink/10 font-bold text-xs transition-all border border-ink/15"
               >
                 <Download size={14} /> <span>Unduh JSON</span>
               </a>
@@ -433,11 +433,11 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
           </div>
 
           {/* Interactive Logs Table */}
-          <div className="bg-white rounded-sheet border border-slate-100 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-sheet border border-ink/10 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/75 text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                  <tr className="border-b border-ink/10 bg-slate-50/75 text-xs font-bold text-ink/60 ">
                     <th className="py-3.5 px-4">Waktu (WIB)</th>
                     <th className="py-3.5 px-4">Provider / Model</th>
                     <th className="py-3.5 px-4">Prompt User</th>
@@ -450,10 +450,10 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                     <th className="py-3.5 px-4 text-center">UX</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50 text-xs">
+                <tbody className="divide-y divide-ink/5 text-xs">
                   {filteredLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400 font-medium">
+                      <td colSpan={10} className="py-12 text-center text-ink/60 font-medium">
                         {loading ? 'Memuat data telemetri...' : 'Belum ada data telemetri yang sesuai filter.'}
                       </td>
                     </tr>
@@ -464,7 +464,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                         onClick={() => setSelectedLog(log)}
                         className="hover:bg-trido/2 cursor-pointer transition-colors group"
                       >
-                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono text-xs text-ink/65 whitespace-nowrap">
                           {log.timestampLocal?.split(' ')[1] || log.timestamp?.slice(11, 19)}
                         </td>
 
@@ -474,40 +474,40 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                               log.provider === 'vertex' ? 'bg-trido/50' :
                               log.provider === 'gemini' ? 'bg-trido/50' : 'bg-emerald-500'
                             }`} />
-                            <span className="font-bold text-ink uppercase text-[11px]">{log.provider}</span>
+                            <span className="font-bold text-ink text-xs">{log.provider}</span>
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">{log.model}</div>
+                          <div className="text-xs text-ink/60 font-mono mt-0.5">{log.model}</div>
                         </td>
 
-                        <td className="py-3 px-4 max-w-xs truncate font-medium text-slate-700" title={log.prompt}>
+                        <td className="py-3 px-4 max-w-xs truncate font-medium text-ink/85" title={log.prompt}>
                           {log.prompt || '—'}
                         </td>
 
-                        <td className="py-3 px-4 max-w-xs truncate text-[11px] font-semibold text-slate-600" title={log.actionsSummary}>
+                        <td className="py-3 px-4 max-w-xs truncate text-xs font-semibold text-ink/75" title={log.actionsSummary}>
                           {log.actionsSummary || '—'}
                         </td>
 
                         <td className="py-3 px-4 text-center font-mono whitespace-nowrap">
                           <span className="font-bold text-ink">{log.totalTokens}</span>
-                          <span className="text-[10px] text-slate-400 block">({log.promptTokens}/{log.outputTokens})</span>
+                          <span className="text-xs text-ink/60 block">({log.promptTokens}/{log.outputTokens})</span>
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono whitespace-nowrap">
                           <div className="font-bold text-ink">${log.costUsd?.toFixed(4)}</div>
-                          <div className="text-[10px] text-emerald-700">Rp {Math.round(log.costIdr || 0)}</div>
+                          <div className="text-xs text-emerald-700">Rp {Math.round(log.costIdr || 0)}</div>
                         </td>
 
-                        <td className="py-3 px-4 text-right font-mono text-slate-600 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono text-ink/75 whitespace-nowrap">
                           {(log.latencyMs / 1000).toFixed(2)}s
                         </td>
 
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           {log.status === 'success' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               Sukses
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" title={log.errorMessage}>
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200" title={log.errorMessage}>
                               Error
                             </span>
                           )}
@@ -519,11 +519,11 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                               <CheckCircle2 size={15} />
                             </span>
                           ) : log.sheetSyncStatus === 'pending' ? (
-                            <span className="text-amber-500 text-[10px] font-bold">Pending</span>
+                            <span className="text-amber-500 text-xs font-bold">Pending</span>
                           ) : log.sheetSyncStatus === 'failed' ? (
-                            <span className="text-rose-500 text-[10px] font-bold">Gagal</span>
+                            <span className="text-rose-500 text-xs font-bold">Gagal</span>
                           ) : (
-                            <span className="text-slate-300 text-[10px]">Lokal</span>
+                            <span className="text-ink/40 text-xs">Lokal</span>
                           )}
                         </td>
 
@@ -532,7 +532,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                             <button
                               onClick={() => handleFeedback(log.id, 'good')}
                               className={`p-1.5 rounded-lg transition-colors ${
-                                log.userRating === 'good' ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
+                                log.userRating === 'good' ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-ink/60 hover:text-emerald-600 hover:bg-emerald-50'
                               }`}
                               title="Bagus / Puas"
                             >
@@ -541,7 +541,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                             <button
                               onClick={() => handleFeedback(log.id, 'bad')}
                               className={`p-1.5 rounded-lg transition-colors ${
-                                log.userRating === 'bad' ? 'bg-rose-100 text-rose-700 font-bold' : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                                log.userRating === 'bad' ? 'bg-rose-100 text-rose-700 font-bold' : 'text-ink/60 hover:text-rose-600 hover:bg-rose-50'
                               }`}
                               title="Kurang / Perlu Perbaikan"
                             >
@@ -570,14 +570,14 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
             className="fixed inset-0 z-60 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
           >
             <div className="bg-white rounded-sheet max-w-2xl w-full p-6 shadow-2xl border border-white space-y-4 max-h-[85vh] flex flex-col">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center justify-between border-b border-ink/10 pb-3">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-display font-black text-ink text-base">Detail Telemetri Log</h3>
-                  <span className="text-xs font-mono text-slate-400">({selectedLog.id})</span>
+                  <h3 className="font-display font-bold text-ink text-base">Detail Telemetri Log</h3>
+                  <span className="text-xs font-mono text-ink/60">({selectedLog.id})</span>
                 </div>
                 <button
                   onClick={() => setSelectedLog(null)}
-                  className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+                  className="w-8 h-8 rounded-full bg-ink/5 flex items-center justify-center text-ink/65 hover:bg-ink/10"
                 >
                   <X size={16} />
                 </button>
@@ -586,36 +586,36 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
               <div className="flex-1 overflow-y-auto space-y-3.5 pr-2 custom-scrollbar text-xs">
                 {/* Meta badges */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Provider</span>
-                    <span className="font-bold text-ink uppercase">{selectedLog.provider}</span>
+                  <div className="bg-ink/3 p-2.5 rounded-xl border border-ink/10">
+                    <span className="text-xs text-ink/60 font-bold block">Provider</span>
+                    <span className="font-bold text-ink ">{selectedLog.provider}</span>
                   </div>
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Model</span>
+                  <div className="bg-ink/3 p-2.5 rounded-xl border border-ink/10">
+                    <span className="text-xs text-ink/60 font-bold block">Model</span>
                     <span className="font-bold text-ink">{selectedLog.model}</span>
                   </div>
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Total Tokens</span>
+                  <div className="bg-ink/3 p-2.5 rounded-xl border border-ink/10">
+                    <span className="text-xs text-ink/60 font-bold block">Total Tokens</span>
                     <span className="font-bold text-ink">{selectedLog.totalTokens} ({selectedLog.promptTokens} in / {selectedLog.outputTokens} out)</span>
                   </div>
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Biaya</span>
+                  <div className="bg-ink/3 p-2.5 rounded-xl border border-ink/10">
+                    <span className="text-xs text-ink/60 font-bold block">Biaya</span>
                     <span className="font-bold text-emerald-700">${selectedLog.costUsd?.toFixed(4)} (Rp {Math.round(selectedLog.costIdr || 0)})</span>
                   </div>
                 </div>
 
                 {/* Prompt */}
                 <div className="space-y-1">
-                  <span className="font-black text-[11px] text-slate-400 uppercase tracking-wider">Prompt Pengguna</span>
-                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 font-mono text-ink leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto">
+                  <span className="font-bold text-xs text-ink/60 ">Prompt Pengguna</span>
+                  <div className="bg-ink/3 p-3.5 rounded-2xl border border-ink/15 font-mono text-ink leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto">
                     {selectedLog.prompt}
                   </div>
                 </div>
 
                 {/* Response / Actions */}
                 <div className="space-y-1">
-                  <span className="font-black text-[11px] text-slate-400 uppercase tracking-wider">Respon AI & Aksi</span>
-                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 font-mono text-ink leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto">
+                  <span className="font-bold text-xs text-ink/60 ">Respon AI & Aksi</span>
+                  <div className="bg-ink/3 p-3.5 rounded-2xl border border-ink/15 font-mono text-ink leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto">
                     {selectedLog.responseTextSnippet || 'Tidak ada teks respon'}
                   </div>
                 </div>
@@ -629,10 +629,10 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                 )}
               </div>
 
-              <div className="flex justify-end pt-3 border-t border-slate-100">
+              <div className="flex justify-end pt-3 border-t border-ink/10">
                 <button
                   onClick={() => setSelectedLog(null)}
-                  className="px-5 py-2 bg-slate-800 text-white rounded-xl font-bold text-xs hover:bg-slate-900 transition-colors"
+                  className="px-5 py-2 bg-ink text-white rounded-xl font-bold text-xs hover:bg-ink transition-colors"
                 >
                   Tutup
                 </button>
@@ -652,14 +652,14 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
             className="fixed inset-0 z-60 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
           >
             <div className="bg-white rounded-sheet max-w-2xl w-full p-6 shadow-2xl border border-white space-y-4 max-h-[90vh] flex flex-col">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center justify-between border-b border-ink/10 pb-3">
                 <div className="flex items-center gap-2">
                   <FileSpreadsheet size={20} className="text-emerald-600" />
-                  <h3 className="font-display font-black text-ink text-base">Konfigurasi Sinkronisasi Google Sheets</h3>
+                  <h3 className="font-display font-bold text-ink text-base">Konfigurasi Sinkronisasi Google Sheets</h3>
                 </div>
                 <button
                   onClick={() => setIsConfigOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+                  className="w-8 h-8 rounded-full bg-ink/5 flex items-center justify-center text-ink/65 hover:bg-ink/10"
                 >
                   <X size={16} />
                 </button>
@@ -669,14 +669,14 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                 {/* Method 1: Webhook URL (Easiest) */}
                 <div className="bg-emerald-50/60 p-4 rounded-2xl border border-emerald-200/60 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-black text-emerald-900 text-xs">Metode 1: Google Apps Script Webhook (Paling Mudah & Rekomendasi)</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-600 text-white">REKOMENDASI</span>
+                    <span className="font-bold text-emerald-900 text-xs">Metode 1: Google Apps Script Webhook (Paling Mudah & Rekomendasi)</span>
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-600 text-white">REKOMENDASI</span>
                   </div>
-                  <p className="text-[11px] text-emerald-800">
+                  <p className="text-xs text-emerald-800">
                     Bisa digunakan dengan akun Google apa pun (pribadi / sekolah). Cukup buat Google Sheet baru, tempel kode Apps Script di bawah, klik Deploy sebagai Web App, lalu tempel URL-nya di sini!
                   </p>
                   <div>
-                    <label className="text-[10px] font-black text-emerald-800 uppercase tracking-wider block mb-1">Webhook URL</label>
+                    <label className="text-xs font-bold text-emerald-800 block mb-1">Webhook URL</label>
                     <input
                       type="url"
                       value={webhookUrl}
@@ -688,30 +688,30 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                 </div>
 
                 {/* Method 2: Direct GCP Service Account Sheets API */}
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                  <span className="font-black text-ink text-xs block">Metode 2: Google Sheets API via Google Cloud Project (gemma4good-494311)</span>
-                  <p className="text-[11px] text-slate-500">
+                <div className="bg-ink/3 p-4 rounded-2xl border border-ink/15 space-y-2">
+                  <span className="font-bold text-ink text-xs block">Metode 2: Google Sheets API via Google Cloud Project (gemma4good-494311)</span>
+                  <p className="text-xs text-ink/65">
                     Gunakan jika service account GCP Anda sudah diberi izin editor ke Spreadsheet Google.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">Spreadsheet ID</label>
+                      <label className="text-xs font-bold text-ink/65 block mb-1">Spreadsheet ID</label>
                       <input
                         type="text"
                         value={sheetId}
                         onChange={e => setSheetId(e.target.value)}
                         placeholder="Contoh: 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
-                        className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-mono font-medium text-ink focus:outline-none focus:border-trido/50"
+                        className="w-full bg-white border border-ink/15 rounded-xl py-2 px-3 text-xs font-mono font-medium text-ink focus:outline-none focus:border-trido/50"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">Nama Tab / Sheet</label>
+                      <label className="text-xs font-bold text-ink/65 block mb-1">Nama Tab / Sheet</label>
                       <input
                         type="text"
                         value={sheetName}
                         onChange={e => setSheetName(e.target.value)}
                         placeholder="Trido_Telemetry"
-                        className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-semibold text-ink focus:outline-none focus:border-trido/50"
+                        className="w-full bg-white border border-ink/15 rounded-xl py-2 px-3 text-xs font-semibold text-ink focus:outline-none focus:border-trido/50"
                       />
                     </div>
                   </div>
@@ -726,7 +726,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                     onChange={e => setAutoSync(e.target.checked)}
                     className="w-4 h-4 text-trido rounded"
                   />
-                  <label htmlFor="autosync" className="font-bold text-slate-700 cursor-pointer">
+                  <label htmlFor="autosync" className="font-bold text-ink/85 cursor-pointer">
                     Aktifkan sinkronisasi otomatis langsung (Live sync setiap kali AI menjawab)
                   </label>
                 </div>
@@ -734,27 +734,27 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ isOpen, onClose })
                 {/* Code Snippet Box */}
                 <div className="space-y-1.5 pt-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-black text-[11px] text-slate-500 uppercase tracking-wider">
+                    <span className="font-bold text-xs text-ink/65 ">
                       Kode Google Apps Script (Klik untuk Salin)
                     </span>
                     <button
                       onClick={handleCopyScript}
-                      className="flex items-center gap-1 text-[11px] font-bold text-trido hover:text-trido-deep"
+                      className="flex items-center gap-1 text-xs font-bold text-trido hover:text-trido-deep"
                     >
                       {copiedScript ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
                       <span>{copiedScript ? 'Tersalin!' : 'Salin Kode'}</span>
                     </button>
                   </div>
-                  <pre className="bg-slate-900 text-slate-200 p-3.5 rounded-2xl text-[10px] font-mono leading-relaxed overflow-x-auto max-h-44">
+                  <pre className="bg-ink text-slate-200 p-3.5 rounded-2xl text-xs font-mono leading-relaxed overflow-x-auto max-h-44">
                     {appsScriptCode || '// Memuat kode script...'}
                   </pre>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-3 border-t border-ink/10">
                 <button
                   onClick={() => setIsConfigOpen(false)}
-                  className="px-4 py-2 rounded-xl text-slate-500 font-bold hover:bg-slate-100"
+                  className="px-4 py-2 rounded-xl text-ink/65 font-bold hover:bg-ink/5"
                 >
                   Batal
                 </button>

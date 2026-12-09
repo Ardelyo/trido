@@ -81,12 +81,12 @@ export const AssistiveDock: React.FC = () => {
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2 font-sans select-none pointer-events-auto">
       {/* Assistive Mode Indicator Badge */}
-      <div className="flex items-center gap-2 px-3 py-1 bg-amber-500 text-slate-950 rounded-full font-black text-[11px] shadow-lg shadow-amber-500/20">
+      <div className="flex items-center gap-2 px-3 py-1 bg-amber-500 text-ink rounded-full font-bold text-xs shadow-lg shadow-amber-500/20">
         <HeartHandshake size={14} />
         <span>MODE INKLUSIF (PAK DAMAR)</span>
         <button
           onClick={() => toggleAssistiveMode(false)}
-          className="ml-1 text-[10px] bg-slate-950/20 hover:bg-slate-950/40 text-slate-950 px-1.5 py-0.5 rounded-full cursor-pointer"
+          className="ml-1 text-xs bg-slate-950/20 hover:bg-slate-950/40 text-ink px-1.5 py-0.5 rounded-full cursor-pointer"
           title="Tutup Mode Inklusif"
         >
           ✕
@@ -123,8 +123,8 @@ export const AssistiveDock: React.FC = () => {
           onClick={toggleAmbient}
           className={`relative w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer active:scale-90 select-none ${
             isAmbientActive 
-              ? 'bg-sun text-ink ring-4 ring-sun/30 font-black' 
-              : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+              ? 'bg-sun text-ink ring-4 ring-sun/30 font-bold' 
+              : 'bg-ink hover:bg-ink/80 text-ink/40'
           }`}
           title={isAmbientActive ? 'Mode Bebas Genggam Aktif (Klik untuk Matikan)' : 'Aktifkan Mode Bebas Genggam (Bicara Tanpa Sentuh)'}
         >
@@ -135,8 +135,8 @@ export const AssistiveDock: React.FC = () => {
               className="absolute -inset-1 rounded-2xl border-2 border-sun pointer-events-none"
             />
           )}
-          <Mic size={22} className={isAmbientActive ? 'text-ink' : 'text-slate-300'} />
-          <span className="text-[9px] font-black uppercase tracking-tight">{isAmbientActive ? 'Dengar' : 'Suara'}</span>
+          <Mic size={22} className={isAmbientActive ? 'text-ink' : 'text-ink/40'} />
+          <span className="text-xs font-bold tracking-tight">{isAmbientActive ? 'Dengar' : 'Suara'}</span>
         </button>
 
         {/* 1. Quick Attendance */}
@@ -149,7 +149,7 @@ export const AssistiveDock: React.FC = () => {
           title="Presensi Siswa Cepat"
         >
           <Users size={22} />
-          <span className="text-[9px] font-black uppercase">Absen</span>
+          <span className="text-xs font-bold ">Absen</span>
         </button>
 
         {/* 2. Quick Timer 5m */}
@@ -159,27 +159,27 @@ export const AssistiveDock: React.FC = () => {
           title="Mulai Timer 5 Menit"
         >
           <Clock size={22} />
-          <span className="text-[9px] font-black uppercase">5 Mnt</span>
+          <span className="text-xs font-bold ">5 Mnt</span>
         </button>
 
         {/* 3. Random Student Wheel */}
         <button
           onClick={handleLaunchRandomWheel}
-          className="w-14 h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-90 text-slate-950 flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer"
+          className="w-14 h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-90 text-ink flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer"
           title="Roda Acak Siswa"
         >
           <Dices size={22} />
-          <span className="text-[9px] font-black uppercase">Giliran</span>
+          <span className="text-xs font-bold ">Giliran</span>
         </button>
 
         {/* 4. Reset Viewport Camera */}
         <button
           onClick={handleResetCamera}
-          className="w-14 h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-90 text-slate-200 flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer"
+          className="w-14 h-14 rounded-2xl bg-ink hover:bg-ink/80 active:scale-90 text-slate-200 flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer"
           title="Pusatkan Layar"
         >
           <Compass size={22} />
-          <span className="text-[9px] font-black uppercase">Pusat</span>
+          <span className="text-xs font-bold ">Pusat</span>
         </button>
       </div>
     </div>

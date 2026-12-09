@@ -186,21 +186,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
         className="absolute inset-0 z-40 bg-[#f8f7f5] overflow-hidden flex flex-col font-sans"
       >
         {/* Header */}
-        <div className="h-20 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-slate-200 shrink-0">
+        <div className="h-20 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-ink/15 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-trido flex items-center justify-center text-white shadow-2xs">
               <Clock size={20} strokeWidth={2.4} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-lg font-black text-ink tracking-tight">
+                <h2 className="font-display text-lg font-bold text-ink tracking-tight">
                   Riwayat Papan Tulis Lokal
                 </h2>
-                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-ink/5 text-ink/75 border border-ink/15">
                   {sessions.length} Sesi
                 </span>
               </div>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-ink/65 font-medium">
                 Tersimpan di memori laptop (IndexedDB) • Akses tanpa kuota internet
               </p>
             </div>
@@ -209,19 +209,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           <div className="flex items-center gap-3">
             {/* Search Input */}
             <div className="relative hidden sm:block w-64">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" size={15} />
               <input
                 type="text"
                 placeholder="Cari riwayat papan..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-100/80 border border-slate-200 rounded-full py-1.5 pl-9 pr-3 text-xs font-semibold text-ink outline-hidden focus:bg-white focus:border-trido transition-all placeholder:text-slate-400"
+                className="w-full bg-slate-100/80 border border-ink/15 rounded-full py-1.5 pl-9 pr-3 text-xs font-semibold text-ink outline-hidden focus:bg-white focus:border-trido transition-all placeholder:text-ink/60"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink/60 hover:text-ink/75 cursor-pointer"
                 >
                   <X size={12} />
                 </button>
@@ -242,7 +242,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-ink/5 hover:bg-ink/10 text-ink/75 transition-colors cursor-pointer"
               title="Tutup riwayat"
             >
               <X size={18} strokeWidth={2.4} />
@@ -255,13 +255,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           
           {/* Mobile Search */}
           <div className="relative sm:hidden">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" size={15} />
             <input
               type="text"
               placeholder="Cari riwayat papan..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full bg-white border border-slate-300 rounded-full py-2 pl-9 pr-4 text-xs font-semibold text-ink outline-hidden"
+              className="w-full bg-white border border-ink/20 rounded-full py-2 pl-9 pr-4 text-xs font-semibold text-ink outline-hidden"
             />
           </div>
 
@@ -281,11 +281,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                     className={`group flex flex-col bg-white border rounded-2xl overflow-hidden transition-all shadow-2xs hover:shadow-md ${
                       isActiveSession 
                         ? 'border-trido ring-2 ring-trido/15' 
-                        : 'border-slate-200 hover:border-slate-300'
+                        : 'border-ink/15 hover:border-ink/20'
                     }`}
                   >
                     {/* Visual Thumbnail */}
-                    <div className="h-36 bg-slate-100 relative overflow-hidden flex items-center justify-center p-2 border-b border-slate-100">
+                    <div className="h-36 bg-ink/5 relative overflow-hidden flex items-center justify-center p-2 border-b border-ink/10">
                       {hasValidPreview ? (
                         <img
                           src={thumb}
@@ -293,9 +293,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           className="max-w-full max-h-full object-contain rounded transition-transform group-hover:scale-102 duration-300"
                         />
                       ) : (
-                        <div className="text-center space-y-1 text-slate-400 select-none">
+                        <div className="text-center space-y-1 text-ink/60 select-none">
                           <Layers size={28} className="mx-auto opacity-40 text-trido" />
-                          <span className="text-[10px] font-bold block uppercase tracking-wider text-slate-400">
+                          <span className="text-xs font-bold block text-ink/60">
                             Papan Pelajaran
                           </span>
                         </div>
@@ -303,11 +303,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
 
                       {/* Top Badges */}
                       <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                        <span className="bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-700 border border-slate-200 shadow-2xs">
+                        <span className="bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md text-xs font-bold text-ink/85 border border-ink/15 shadow-2xs">
                           {getPageCount(item)} Hlm
                         </span>
                         {isActiveSession && (
-                          <span className="bg-trido text-white px-2 py-0.5 rounded-md text-[9px] font-black tracking-wide uppercase shadow-2xs">
+                          <span className="bg-trido text-white px-2 py-0.5 rounded-md text-xs font-bold tracking-wide shadow-2xs">
                             Aktif
                           </span>
                         )}
@@ -319,7 +319,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           type="button"
                           title="Duplikasi sesi papan"
                           onClick={() => handleDuplicateSession(item)}
-                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-ink/75 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
                           <Copy size={13} />
                         </button>
@@ -327,7 +327,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           type="button"
                           title="Unduh berkas cadangan (.trido)"
                           onClick={() => handleExportProjectFile(item)}
-                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-ink/75 hover:text-trido flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
                           <Download size={13} />
                         </button>
@@ -335,7 +335,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           type="button"
                           title="Hapus sesi"
                           onClick={() => setConfirmDelete(item)}
-                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-slate-600 hover:text-rose-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="w-7 h-7 rounded-lg bg-white/90 hover:bg-white text-ink/75 hover:text-rose-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -361,7 +361,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                             <button
                               type="button"
                               onClick={() => handleSaveRename(item)}
-                              className="px-2 py-1 bg-trido text-white text-[10px] font-bold rounded cursor-pointer"
+                              className="px-2 py-1 bg-trido text-white text-xs font-bold rounded cursor-pointer"
                             >
                               Simpan
                             </button>
@@ -384,7 +384,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                                 setEditingTitleId(item.id);
                                 setNewTitleValue(item.title);
                               }}
-                              className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                              className="text-ink/60 hover:text-ink/75 p-0.5 cursor-pointer"
                               title="Ubah nama papan"
                             >
                               <Edit2 size={12} />
@@ -392,9 +392,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
                           </div>
                         )}
 
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400 font-medium">
+                        <div className="flex items-center gap-2 text-xs text-ink/60 font-medium">
                           <span>{formatDate(item.updatedAt)}</span>
-                          <span className="w-1 h-1 rounded-full bg-slate-300" />
+                          <span className="w-1 h-1 rounded-full bg-ink/20" />
                           <span className="font-mono">{formatSize(item.sizeBytes || 0)}</span>
                         </div>
                       </div>
@@ -424,13 +424,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
           ) : (
             /* Empty State */
             <div className="flex flex-col items-center justify-center h-80 text-center space-y-3">
-              <div className="w-16 h-16 bg-slate-100 rounded-sheet flex items-center justify-center text-slate-400 mx-auto">
+              <div className="w-16 h-16 bg-ink/5 rounded-sheet flex items-center justify-center text-ink/60 mx-auto">
                 <Search size={28} />
               </div>
               <h3 className="font-display text-base font-extrabold text-ink">
                 {searchQuery ? 'Tidak ada sesi yang cocok' : 'Belum ada sesi tersimpan'}
               </h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              <p className="text-xs text-ink/65 max-w-sm mx-auto">
                 {searchQuery 
                   ? 'Coba gunakan kata kunci pencarian yang berbeda.' 
                   : 'Klik tombol Simpan di pojok kanan atas atau gunakan shortcut Ctrl+S untuk mencadangkan materi pelajaran.'}
@@ -440,14 +440,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between shrink-0 text-xs text-slate-500">
+        <div className="px-6 py-3.5 bg-white border-t border-ink/15 flex items-center justify-between shrink-0 text-xs text-ink/65">
           <span className="font-medium">
             Database Lokal: <strong>IndexedDB Browser (Tanpa Batas Kuota)</strong>
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-ink font-bold rounded-full transition-colors cursor-pointer"
+            className="px-4 py-1.5 bg-ink/5 hover:bg-ink/10 text-ink font-bold rounded-full transition-colors cursor-pointer"
           >
             Tutup
           </button>

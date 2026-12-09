@@ -214,7 +214,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     return (
       <div ref={containerRef} className="flex flex-col items-end group w-full will-change-transform">
         <div className="flex items-center gap-1.5 mb-1 mr-1">
-          <span className="text-[11px] font-semibold text-slate-400">{t('you', 'Anda')}</span>
+          <span className="text-xs font-semibold text-ink/60">{t('you', 'Anda')}</span>
           <div className="w-5 h-5 rounded-full bg-trido/10 flex items-center justify-center text-trido">
             <User size={12} />
           </div>
@@ -235,15 +235,15 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <path d="M7 4.5v15l4.2-4.1 2.9 5.1 2.4-1.3-2.9-5H19L7 4.5Z" fill="#fff" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" />
             </svg>
           </div>
-          <span className="text-[11px] font-bold text-ink">{t('assistant', 'Asisten')}</span>
+          <span className="text-xs font-bold text-ink">{t('assistant', 'Asisten')}</span>
           {message.tokens && (
-            <span className="text-[10px] font-mono text-slate-400 flex items-center gap-0.5" title={`Model: ${displayModel}`}>
+            <span className="text-xs font-mono text-ink/60 flex items-center gap-0.5" title={`Model: ${displayModel}`}>
               <Zap size={10} className="text-amber-500" /> {message.tokens} tok
               {message.latencyMs && ` • ${(message.latencyMs / 1000).toFixed(1)}s`}
             </span>
           )}
           {isStreaming && (
-            <span className="text-[10px] text-emerald-600 font-semibold animate-pulse flex items-center gap-1">
+            <span className="text-xs text-emerald-600 font-semibold animate-pulse flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> realtime
             </span>
           )}
@@ -252,7 +252,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         {/* Action icons */}
         <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
           {message.telemetryId && (
-            <div className="flex items-center gap-0.5 mr-1 border-r border-slate-200 pr-1.5">
+            <div className="flex items-center gap-0.5 mr-1 border-r border-ink/15 pr-1.5">
               <button
                 type="button"
                 onClick={async (e) => {
@@ -269,7 +269,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   }
                 }}
                 className={`p-1 rounded-lg transition-colors ${
-                  rated === 'good' ? 'bg-emerald-100 text-emerald-700' : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100'
+                  rated === 'good' ? 'bg-emerald-100 text-emerald-700' : 'text-ink/60 hover:text-emerald-600 hover:bg-ink/5'
                 }`}
                 title="Puas / Bagus (Kirim ke Telemetri)"
               >
@@ -291,7 +291,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   }
                 }}
                 className={`p-1 rounded-lg transition-colors ${
-                  rated === 'bad' ? 'bg-rose-100 text-rose-700' : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'
+                  rated === 'bad' ? 'bg-rose-100 text-rose-700' : 'text-ink/60 hover:text-rose-600 hover:bg-ink/5'
                 }`}
                 title="Kurang / Butuh perbaikan (Kirim ke Telemetri)"
               >
@@ -306,7 +306,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handleSpeakToggle();
             }}
             title={isSpeaking ? "Hentikan Suara" : "Baca Suara (TTS)"}
-            className={`p-1 rounded-lg transition-colors ${isSpeaking ? 'bg-trido/10 text-trido' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'}`}
+            className={`p-1 rounded-lg transition-colors ${isSpeaking ? 'bg-trido/10 text-trido' : 'text-ink/60 hover:text-ink/75 hover:bg-ink/5'}`}
           >
             {isSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
           </button>
@@ -317,7 +317,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handleCopy();
             }}
             title="Salin Markdown"
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-1 rounded-lg text-ink/60 hover:text-ink/75 hover:bg-ink/5 transition-colors"
           >
             {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
           </button>
@@ -330,7 +330,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               handlePinToBoard();
             }}
             title="Tempelkan Respons AI ini langsung ke Papan Tulis (Pin to Canvas)"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-all cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-trido/10 hover:bg-trido text-trido hover:text-white transition-all cursor-pointer"
           >
             <Pin size={11} className="rotate-45" />
             <span className="hidden sm:inline">Tempel ke Papan</span>
@@ -347,48 +347,48 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             rehypePlugins={[rehypeKatex]}
             components={{
               h1: ({ node, ...props }) => (
-                <h1 className="text-lg font-black text-ink mt-2 mb-2 pb-1 border-b border-slate-100" {...props} />
+                <h1 className="text-lg font-bold text-ink mt-2 mb-2 pb-1 border-b border-ink/10" {...props} />
               ),
               h2: ({ node, ...props }) => (
                 <h2 className="text-base font-bold text-ink mt-2 mb-1.5" {...props} />
               ),
               h3: ({ node, ...props }) => (
-                <h3 className="text-[15px] font-bold text-ink mt-1.5 mb-1" {...props} />
+                <h3 className="text-base font-bold text-ink mt-1.5 mb-1" {...props} />
               ),
               p: ({ node, ...props }) => (
-                <p className="mb-2 last:mb-0 leading-relaxed text-slate-700" {...props} />
+                <p className="mb-2 last:mb-0 leading-relaxed text-ink/85" {...props} />
               ),
               ul: ({ node, ...props }) => (
-                <ul className="list-disc list-outside pl-5 my-2 space-y-1 text-slate-700" {...props} />
+                <ul className="list-disc list-outside pl-5 my-2 space-y-1 text-ink/85" {...props} />
               ),
               ol: ({ node, ...props }) => (
-                <ol className="list-decimal list-outside pl-5 my-2 space-y-1 text-slate-700" {...props} />
+                <ol className="list-decimal list-outside pl-5 my-2 space-y-1 text-ink/85" {...props} />
               ),
               li: ({ node, ...props }) => (
                 <li className="leading-relaxed" {...props} />
               ),
               blockquote: ({ node, ...props }) => (
-                <blockquote className="border-l-4 border-trido/50 bg-trido/2 pl-3 py-1 my-2 italic text-slate-600 rounded-r-lg" {...props} />
+                <blockquote className="border-l-4 border-trido/50 bg-trido/2 pl-3 py-1 my-2 italic text-ink/75 rounded-r-lg" {...props} />
               ),
               table: ({ node, ...props }) => (
-                <div className="my-3 overflow-x-auto rounded-xl border border-slate-200 shadow-xs">
+                <div className="my-3 overflow-x-auto rounded-xl border border-ink/15 shadow-xs">
                   <table className="w-full text-xs text-left" {...props} />
                 </div>
               ),
               thead: ({ node, ...props }) => (
-                <thead className="bg-slate-50 text-slate-700 border-b border-slate-200 font-bold" {...props} />
+                <thead className="bg-ink/3 text-ink/85 border-b border-ink/15 font-bold" {...props} />
               ),
               th: ({ node, ...props }) => (
-                <th className="px-3 py-2 uppercase tracking-wider text-[11px]" {...props} />
+                <th className="px-3 py-2 text-xs" {...props} />
               ),
               td: ({ node, ...props }) => (
-                <td className="px-3 py-2 border-b border-slate-100 last:border-0" {...props} />
+                <td className="px-3 py-2 border-b border-ink/10 last:border-0" {...props} />
               ),
               code: ({ node, inline, className, children, ...props }: any) => {
                 const isInline = inline || (!className && !String(children).includes('\n'));
                 if (isInline) {
                   return (
-                    <code className="bg-slate-100 text-trido-deep px-1.5 py-0.5 rounded-md font-mono text-[13px] font-semibold border border-slate-200/60" {...props}>
+                    <code className="bg-ink/5 text-trido-deep px-1.5 py-0.5 rounded-md font-mono text-sm font-semibold border border-slate-200/60" {...props}>
                       {children}
                     </code>
                   );
@@ -396,8 +396,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 const match = /language-(\w+)/.exec(className || '');
                 const lang = match ? match[1] : '';
                 return (
-                  <div className="my-3 rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 shadow-md">
-                    <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-800/80 border-b border-slate-700/60 text-slate-400 text-[11px] font-mono">
+                  <div className="my-3 rounded-2xl overflow-hidden bg-ink border border-ink/70 shadow-md">
+                    <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-800/80 border-b border-slate-700/60 text-ink/60 text-xs font-mono">
                       <div className="flex items-center gap-1.5">
                         <Terminal size={12} className="text-trido/70" />
                         <span>{lang || 'code'}</span>
@@ -409,7 +409,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                           navigator.clipboard.writeText(String(children).replace(/\n$/, ''));
                           toast.success('Kode disalin!');
                         }}
-                        className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer px-1.5 py-0.5 rounded bg-slate-700/60 hover:bg-slate-700 text-[10px]"
+                        className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer px-1.5 py-0.5 rounded bg-slate-700/60 hover:bg-ink/80 text-xs"
                       >
                         <Copy size={11} /> Salin
                       </button>
@@ -426,7 +426,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 const cite = typeof href === 'string' ? /^#cite-(\d+)$/.exec(href) : null;
                 if (cite) {
                   const src = message.sources?.[Number(cite[1]) - 1];
-                  const chip = 'no-underline align-super ml-0.5 inline-flex items-center justify-center min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-[10px] font-black';
+                  const chip = 'no-underline align-super ml-0.5 inline-flex items-center justify-center min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-xs font-bold';
                   return src?.url
                     ? <a href={src.url} target="_blank" rel="noopener noreferrer" title={src.title} onClick={(e) => e.stopPropagation()} className={`${chip} bg-trido text-white`}>{cite[1]}</a>
                     : <span title={src?.title} className={`${chip} bg-trido/15 text-trido`}>{cite[1]}</span>;
@@ -452,7 +452,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       {message.edits && message.edits.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2 max-w-[95%]" aria-label="Perubahan pada papan">
           {message.edits.map((e, i) => (
-            <span key={i} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11.5px] font-semibold">
+            <span key={i} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-xs font-semibold">
               <Pencil size={10} /> {e}
             </span>
           ))}

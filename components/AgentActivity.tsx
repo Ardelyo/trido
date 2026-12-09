@@ -29,7 +29,7 @@ function StatusMark({ status }: { status: AgentStep['status'] }) {
   switch (status) {
     case 'running': return <Loader2 size={13} className="animate-spin text-trido" aria-label="sedang berjalan" />;
     case 'done': return <Check size={13} className="text-emerald-600" aria-label="selesai" />;
-    case 'cancelled': return <Ban size={13} className="text-slate-400" aria-label="dibatalkan guru" />;
+    case 'cancelled': return <Ban size={13} className="text-ink/60" aria-label="dibatalkan guru" />;
     case 'refused': return <X size={13} className="text-amber-600" aria-label="ditolak papan" />;
     default: return <X size={13} className="text-rose-500" aria-label="gagal" />;
   }
@@ -62,40 +62,40 @@ export const AgentActivity: React.FC<{ run: AgentRun }> = ({ run }) => {
           <Network size={13} />
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block text-[12px] font-bold text-ink leading-tight">
+          <span className="block text-xs font-bold text-ink leading-tight">
             {running ? 'Tim agen sedang bekerja' : run.status === 'error' ? 'Tim agen berhenti' : 'Tim agen selesai'}
           </span>
-          <span className="block text-[10.5px] text-slate-500 font-medium truncate">
+          <span className="block text-xs text-ink/65 font-medium truncate">
             {steps.length === 0 && running ? 'Memahami permintaan…' : `${steps.length} langkah${writes ? ` · ${writes} perubahan di papan` : ''}${run.provider ? ` · ${run.provider}` : ''}`}
           </span>
         </span>
         {agents.length > 0 && (
           <span className="flex -space-x-1.5" aria-hidden>
             {agents.map((a) => (
-              <span key={a} className={`w-5 h-5 rounded-full ring-2 ring-white flex items-center justify-center ${AGENT_STYLE[a]?.tint || 'bg-slate-100 text-slate-500'}`}>
+              <span key={a} className={`w-5 h-5 rounded-full ring-2 ring-white flex items-center justify-center ${AGENT_STYLE[a]?.tint || 'bg-ink/5 text-ink/65'}`}>
                 {AGENT_STYLE[a]?.icon}
               </span>
             ))}
           </span>
         )}
         {!running && steps.length > 0 && (
-          <ChevronDown size={14} className={`text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+          <ChevronDown size={14} className={`text-ink/60 transition-transform ${expanded ? 'rotate-180' : ''}`} />
         )}
       </button>
 
       {expanded && steps.length > 0 && (
         <ol className="px-3 pb-2.5 space-y-1" aria-live="polite">
           {steps.map((step) => (
-            <li key={step.id} className={`flex items-center gap-2 text-[12px] ${step.kind === 'agent' ? 'pt-0.5' : 'pl-2'}`}>
+            <li key={step.id} className={`flex items-center gap-2 text-xs ${step.kind === 'agent' ? 'pt-0.5' : 'pl-2'}`}>
               <span className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                step.kind === 'agent' ? (AGENT_STYLE[step.agent || '']?.tint || 'bg-slate-100 text-slate-500') : 'bg-white border border-slate-200 text-slate-500'
+                step.kind === 'agent' ? (AGENT_STYLE[step.agent || '']?.tint || 'bg-ink/5 text-ink/65') : 'bg-white border border-ink/15 text-ink/65'
               }`}>
                 {stepIcon(step)}
               </span>
               <span className="flex-1 min-w-0 truncate">
-                <span className={`${step.kind === 'agent' ? 'font-bold text-ink' : 'font-semibold text-slate-700'}`}>{step.label}</span>
-                {step.detail && <span className="text-slate-400 font-medium"> · {step.detail}</span>}
-                {STATUS_NOTE[step.status] && <span className="text-slate-400 font-medium"> ({STATUS_NOTE[step.status]})</span>}
+                <span className={`${step.kind === 'agent' ? 'font-bold text-ink' : 'font-semibold text-ink/85'}`}>{step.label}</span>
+                {step.detail && <span className="text-ink/60 font-medium"> · {step.detail}</span>}
+                {STATUS_NOTE[step.status] && <span className="text-ink/60 font-medium"> ({STATUS_NOTE[step.status]})</span>}
               </span>
               <StatusMark status={step.status} />
             </li>
@@ -109,18 +109,18 @@ export const AgentActivity: React.FC<{ run: AgentRun }> = ({ run }) => {
 /** Numbered sources the agents read, under a reply. */
 export const SourceList: React.FC<{ sources: SourceRef[] }> = ({ sources }) => (
   <div className="mt-2 w-full max-w-[95%]" aria-label="Sumber">
-    <div className="text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-1 ml-1">Sumber</div>
+    <div className="text-xs font-bold text-ink/60 mb-1 ml-1">Sumber</div>
     <ol className="flex flex-wrap gap-1.5">
       {sources.map((s, i) => {
         const inner = (
           <>
-            <span className="w-4 h-4 rounded-full bg-trido text-white text-[9.5px] font-black flex items-center justify-center shrink-0">{i + 1}</span>
+            <span className="w-4 h-4 rounded-full bg-trido text-white text-[9.5px] font-bold flex items-center justify-center shrink-0">{i + 1}</span>
             <span className="truncate max-w-[180px] font-semibold text-ink">{s.title}</span>
-            <span className="truncate max-w-[120px] text-slate-400">{s.site}</span>
-            {s.url && <ExternalLink size={10} className="text-slate-400 shrink-0" />}
+            <span className="truncate max-w-[120px] text-ink/60">{s.site}</span>
+            {s.url && <ExternalLink size={10} className="text-ink/60 shrink-0" />}
           </>
         );
-        const cls = 'inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11.5px] max-w-full';
+        const cls = 'inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-white border border-ink/15 text-xs max-w-full';
         return (
           <li key={`${s.title}-${i}`} className="max-w-full">
             {s.url ? (

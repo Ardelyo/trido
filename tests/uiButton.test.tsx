@@ -71,6 +71,6 @@ describe('touch target tokens', () => {
   const css = readFileSync('index.css', 'utf8');
   it('are 44 px by default and 56 px in Kelas mode', () => {
     expect(css).toMatch(/:root\s*\{\s*--hit:\s*2\.75rem;\s*\}/);
-    expect(css).toMatch(/\[data-density="kelas"\]\s*\{\s*--hit:\s*3\.5rem;\s*\}/);
+    expect(css).toMatch(/\[data-density="kelas"\]\s*\{\s*--hit:\s*3\.125rem;\s*font-size:\s*112\.5%;\s*\}/);
   });
 });
