@@ -24,9 +24,9 @@ type SettingsTab = 'ai' | 'features' | 'audio' | 'language' | 'data';
 
 const Section: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
   <div className="bg-white rounded-sheet border border-slate-200/70 shadow-xs overflow-hidden">
-    <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+    <div className="px-6 py-4 border-b border-ink/10 bg-slate-50/50">
       <h3 className="font-display font-extrabold text-ink text-sm tracking-tight">{title}</h3>
-      {subtitle && <p className="text-xs text-slate-500 font-medium mt-0.5">{subtitle}</p>}
+      {subtitle && <p className="text-xs text-ink/65 font-medium mt-0.5">{subtitle}</p>}
     </div>
     <div className="p-6 space-y-4">{children}</div>
   </div>
@@ -34,13 +34,13 @@ const Section: React.FC<{ title: string; subtitle?: string; children: React.Reac
 
 const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
   <div className="space-y-1.5">
-    <label className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest">{label}</label>
+    <label className="text-xs font-extrabold text-ink/65 ">{label}</label>
     {children}
-    {hint && <p className="text-[11px] text-slate-400 font-medium leading-relaxed">{hint}</p>}
+    {hint && <p className="text-xs text-ink/60 font-medium leading-relaxed">{hint}</p>}
   </div>
 );
 
-const inputCls = "w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3.5 text-sm font-semibold text-ink placeholder:text-slate-400 focus:outline-none focus:border-trido focus:ring-4 focus:ring-trido/10 transition-all";
+const inputCls = "w-full bg-ink/3 border border-ink/15 rounded-xl py-2.5 px-3.5 text-sm font-semibold text-ink placeholder:text-ink/60 focus:outline-none focus:border-trido focus:ring-4 focus:ring-trido/10 transition-all";
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   const { t } = useTranslation();
@@ -299,8 +299,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
       {/* Header */}
       <div className="h-20 lg:h-22 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-slate-200/80 shrink-0">
         <div>
-          <h2 className="font-display text-xl lg:text-2xl font-black text-ink tracking-tight">{t('settingsTitle', 'Pengaturan')}</h2>
-          <p className="text-xs lg:text-sm font-semibold text-slate-500 mt-0.5">{t('settingsSubtitle', 'Konfigurasi AI cerdas, fitur kelas, dan preferensi smartboard')}</p>
+          <h2 className="font-display text-xl lg:text-2xl font-bold text-ink tracking-tight">{t('settingsTitle', 'Pengaturan')}</h2>
+          <p className="text-xs lg:text-sm font-semibold text-ink/65 mt-0.5">{t('settingsSubtitle', 'Konfigurasi AI cerdas, fitur kelas, dan preferensi smartboard')}</p>
         </div>
         <div className="flex items-center gap-3">
           <motion.button
@@ -322,7 +322,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
           </motion.button>
           <button
             onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center rounded-xl bg-ink/5 text-ink/75 hover:bg-ink/10 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -342,7 +342,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   isActive
                     ? 'bg-trido text-white shadow-sm shadow-trido/20'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-ink'
+                    : 'text-ink/75 hover:bg-ink/5 hover:text-ink'
                 }`}
               >
                 <Icon size={15} />
@@ -365,30 +365,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               <div className="bg-white rounded-sheet border-2 border-trido/20 p-5 shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded-full bg-sun text-ink text-[11px] font-black uppercase tracking-wider">
+                    <span className="px-3 py-1 rounded-full bg-sun text-ink text-xs font-bold ">
                       Penting untuk Pengguna
                     </span>
                     <span className="text-xs font-extrabold text-ink">
                       Unduh Model Lokal Trido atau Gunakan Kunci API Pribadi Anda
                     </span>
                   </div>
-                  <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-trido/10 text-trido">
+                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-trido/10 text-trido">
                     trido-model:latest • trido-gemma:2b
                   </span>
                 </div>
-                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200/90 text-[11.5px] font-semibold text-amber-950 leading-relaxed">
+                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200/90 text-xs font-semibold text-amber-950 leading-relaxed">
                   ⚠️ <strong>Catatan Server Demo (gemma4good):</strong> Akses Cloud Demo bawaan saat ini diaktifkan untuk kemudahan evaluasi & uji coba, namun <strong>tidak akan gratis selamanya</strong>. Untuk penggunaan kelas sehari-hari tanpa batas, silakan pilih salah satu dari 2 opsi mandiri di bawah ini:
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3.5 rounded-2xl bg-paper/40 border border-ink/10">
-                    <div className="font-black text-ink mb-1">1. Unduh Model Lokal Trido (100% Gratis Selamanya)</div>
-                    <p className="text-slate-600 font-medium leading-relaxed">
+                    <div className="font-bold text-ink mb-1">1. Unduh Model Lokal Trido (100% Gratis Selamanya)</div>
+                    <p className="text-ink/75 font-medium leading-relaxed">
                       Pilih <strong>🏠 Ollama Lokal</strong> di bawah, lalu klik <strong>Unduh & Kalibrasi Model Lokal Otomatis (`trido-model:latest` / `trido-gemma:2b`)</strong>. Berjalan 100% offline di laptop Anda tanpa biaya & tanpa internet.
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-trido/5 border border-trido/15">
-                    <div className="font-black text-trido mb-1">2. Gunakan Kunci API Google AI Studio Pribadi</div>
-                    <p className="text-slate-600 font-medium leading-relaxed">
+                    <div className="font-bold text-trido mb-1">2. Gunakan Kunci API Google AI Studio Pribadi</div>
+                    <p className="text-ink/75 font-medium leading-relaxed">
                       Pilih <strong>✨ Gemini Cloud</strong>, buat <strong>Kunci API (`GEMINI_API_KEY`)</strong> gratis milik Anda sendiri di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-trido underline font-bold">aistudio.google.com/apikey</a>, tempel di bawah, lalu klik <strong>Simpan</strong>.
                     </p>
                   </div>
@@ -412,13 +412,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                         className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
                           localAiPref === opt.val
                             ? 'border-trido bg-trido/3 shadow-xs'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            : 'border-ink/15 bg-white hover:border-ink/20'
                         }`}
                       >
                         <div className={`font-bold text-xs ${localAiPref === opt.val ? 'text-trido-deep' : 'text-ink'}`}>
                           {opt.label}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-medium mt-0.5 leading-tight">
+                        <div className="text-xs text-ink/65 font-medium mt-0.5 leading-tight">
                           {opt.desc}
                         </div>
                       </button>
@@ -427,18 +427,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                 </Field>
 
                 {/* Status Indicator */}
-                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between">
+                <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <div className={`w-2.5 h-2.5 rounded-full ${
                       aiStatus === 'online' ? 'bg-emerald-500' : aiStatus === 'checking' ? 'bg-amber-500 animate-pulse' : 'bg-rose-500'
                     }`} />
-                    <span className="text-xs font-bold text-slate-700">
+                    <span className="text-xs font-bold text-ink/85">
                       {aiStatus === 'online' ? 'Layanan AI Terhubung & Siap' : aiStatus === 'checking' ? 'Memeriksa koneksi...' : 'Layanan AI Tidak Terhubung'}
                     </span>
                   </div>
                   <button
                     onClick={handleProbe}
-                    className="text-[11px] font-bold text-trido hover:text-trido-deep hover:underline cursor-pointer"
+                    className="text-xs font-bold text-trido hover:text-trido-deep hover:underline cursor-pointer"
                   >
                     Uji Ulang Koneksi
                   </button>
@@ -446,13 +446,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
                 {/* Ollama Section */}
                 {isOllamaMode && (
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+                  <div className="p-4 bg-ink/3 rounded-2xl border border-slate-200/80 space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="font-extrabold text-xs text-ink flex items-center gap-2">
                         <HardDrive size={15} className="text-emerald-600" />
                         Konfigurasi Model Lokal (Ollama)
                       </div>
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
                         100% Offline
                       </span>
                     </div>
@@ -494,7 +494,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                           <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
                           <span>Model <code>{localOllamaModel}</code> Terpasang & Siap Digunakan Secara Offline</span>
                         </div>
-                        <span className="text-[10px] font-mono font-black bg-white px-2.5 py-0.5 rounded-full border border-emerald-300 text-emerald-700 shadow-2xs">
+                        <span className="text-xs font-mono font-bold bg-white px-2.5 py-0.5 rounded-full border border-emerald-300 text-emerald-700 shadow-2xs">
                           Siap 100%
                         </span>
                       </div>
@@ -509,7 +509,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                               <div className="font-extrabold text-xs text-amber-950">
                                 Model Belum Terpasang di Komputer Ini
                               </div>
-                              <p className="text-[11px] text-amber-800 font-medium leading-relaxed mt-0.5">
+                              <p className="text-xs text-amber-800 font-medium leading-relaxed mt-0.5">
                                 Untuk menggunakan smartboard secara 100% offline tanpa internet, unduh dan kalibrasi model lokal Trido langsung ke Ollama dengan 1 klik.
                               </p>
                             </div>
@@ -541,14 +541,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                             </div>
 
                             {/* Animated Progress Bar */}
-                            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden relative border border-slate-200">
+                            <div className="w-full h-2.5 bg-ink/5 rounded-full overflow-hidden relative border border-ink/15">
                               <div
                                 className="h-full bg-trido rounded-full transition-all duration-300"
                                 style={{ width: `${Math.max(5, pullProgress?.percent || (isPullingModel ? 25 : 0))}%` }}
                               />
                             </div>
 
-                            <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                            <div className="flex items-center justify-between text-xs text-ink/65 font-mono">
                               <span>Model: {localOllamaModel}</span>
                               {pullProgress?.total ? (
                                 <span>
@@ -567,7 +567,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
                 {/* Gemini / Vertex Cloud Section */}
                 {(isGeminiMode || isVertexMode) && (
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+                  <div className="p-4 bg-ink/3 rounded-2xl border border-slate-200/80 space-y-4">
                     <div className="font-extrabold text-xs text-ink flex items-center gap-2">
                       <Sparkles size={15} className="text-trido" />
                       Konfigurasi Cloud Frontier (Google AI)
@@ -586,7 +586,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                           <button
                             type="button"
                             onClick={() => setShowKey(!showKey)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-ink/60 hover:text-ink/75"
                           >
                             {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
                           </button>
@@ -623,10 +623,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                     <Sparkles size={16} />
                   </div>
                   <div>
-                    <h5 className="text-xs font-black text-ink">
+                    <h5 className="text-xs font-bold text-ink">
                       Seluruh Fitur Smartboard Aktif Penuh (Full Production Core)
                     </h5>
-                    <p className="text-[11px] text-trido-deep font-medium leading-tight mt-0.5">
+                    <p className="text-xs text-trido-deep font-medium leading-tight mt-0.5">
                       Trido dirancang dengan kemampuan spasial lengkap: mutasi in-place, formula LaTeX KaTeX, presensi kelas, dan pembuatan materi otomatis tanpa batas.
                     </p>
                   </div>
@@ -634,23 +634,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   {/* 1. Mermaid.js Diagram */}
-                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
+                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-ink flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-trido" />
                         Mermaid Diagram & Mindmap
                       </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
                         Peta konsep dan diagram alur dirender murni dalam format SVG tajam dengan zoom, pan, dan ekspor instan.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLocalExpConfig({ ...localExpConfig, mermaidEnabled: !localExpConfig.mermaidEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-[11px] font-bold border transition flex items-center justify-between cursor-pointer ${
+                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
                         localExpConfig.mermaidEnabled
                           ? 'bg-trido/5 border-trido/30 text-trido-deep'
-                          : 'bg-white border-slate-200 text-slate-400'
+                          : 'bg-white border-ink/15 text-ink/60'
                       }`}
                     >
                       <span>Status Engine</span>
@@ -659,23 +659,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   </div>
 
                   {/* 2. Jev-Mode System 1 Reflex */}
-                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
+                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-ink flex items-center gap-1.5">
                         <Zap size={14} className="text-amber-500" />
                         Jev-Mode (System 1 Reflex & In-Place Mutation)
                       </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
                         Pengambilan keputusan sub-15ms: mengunci pengeditan diagram in-place agar tidak menduplikasi widget saat guru meminta revisi.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLocalExpConfig({ ...localExpConfig, jevModeEnabled: !localExpConfig.jevModeEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-[11px] font-bold border transition flex items-center justify-between cursor-pointer ${
+                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
                         localExpConfig.jevModeEnabled
                           ? 'bg-amber-50 border-amber-300 text-amber-700'
-                          : 'bg-white border-slate-200 text-slate-400'
+                          : 'bg-white border-ink/15 text-ink/60'
                       }`}
                     >
                       <span>Status Jev-Mode</span>
@@ -684,23 +684,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   </div>
 
                   {/* 3. Smooth Inking */}
-                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
+                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-ink flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-trido" />
                         Smooth Inking (Goresan Halus)
                       </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
                         Goresan pena realistis dengan interpolasi kurva halus berujung lancip (tapering) untuk smartboard sentuh.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLocalExpConfig({ ...localExpConfig, smoothInkingEnabled: !localExpConfig.smoothInkingEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-[11px] font-bold border transition flex items-center justify-between cursor-pointer ${
+                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
                         localExpConfig.smoothInkingEnabled
                           ? 'bg-trido/5 border-trido/30 text-trido-deep'
-                          : 'bg-white border-slate-200 text-slate-400'
+                          : 'bg-white border-ink/15 text-ink/60'
                       }`}
                     >
                       <span>Status Inking</span>
@@ -709,23 +709,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   </div>
 
                   {/* 4. Visual Pie Timer */}
-                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
+                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-ink flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-600" />
                         Visual Countdown Timer
                       </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
                         Timer lingkaran visual interaktif untuk manajemen fokus kelas dan pengerjaan tugas siswa.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLocalExpConfig({ ...localExpConfig, visualTimerEnabled: !localExpConfig.visualTimerEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-[11px] font-bold border transition flex items-center justify-between cursor-pointer ${
+                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
                         localExpConfig.visualTimerEnabled
                           ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                          : 'bg-white border-slate-200 text-slate-400'
+                          : 'bg-white border-ink/15 text-ink/60'
                       }`}
                     >
                       <span>Status Timer</span>
@@ -734,23 +734,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   </div>
 
                   {/* 5. Smart Presensi */}
-                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
+                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-ink flex items-center gap-1.5">
                         <Users size={14} className="text-trido" />
                         Presensi & Absensi Kelas
                       </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
                         Widget kehadiran siswa interaktif di kanvas dengan rekapitulasi Hadir, Izin, Sakit, Alpa, dan persentase.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLocalExpConfig({ ...localExpConfig, attendanceEnabled: !localExpConfig.attendanceEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-[11px] font-bold border transition flex items-center justify-between cursor-pointer ${
+                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
                         localExpConfig.attendanceEnabled
                           ? 'bg-trido/5 border-trido/30 text-trido-deep'
-                          : 'bg-white border-slate-200 text-slate-400'
+                          : 'bg-white border-ink/15 text-ink/60'
                       }`}
                     >
                       <span>Status Presensi</span>
@@ -759,23 +759,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   </div>
 
                   {/* 6. Multi-Task Orchestration */}
-                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
+                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-ink flex items-center gap-1.5">
                         <Workflow size={14} className="text-violet-600" />
                         Orkestrasi Alur Multi-Tasking
                       </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
                         Memungkinkan AI mengeksekusi instruksi majemuk (Absensi + Timer + Mindmap + Rumus LaTeX) dalam satu putaran simultan.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLocalExpConfig({ ...localExpConfig, autoTaskAutomation: !localExpConfig.autoTaskAutomation })}
-                      className={`py-1.5 px-3 rounded-xl text-[11px] font-bold border transition flex items-center justify-between cursor-pointer ${
+                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
                         localExpConfig.autoTaskAutomation
                           ? 'bg-violet-50 border-violet-300 text-violet-700'
-                          : 'bg-white border-slate-200 text-slate-400'
+                          : 'bg-white border-ink/15 text-ink/60'
                       }`}
                     >
                       <span>Status Multi-Task</span>
@@ -799,14 +799,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                       className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
                         localTranscribeMode === 'faster_whisper'
                           ? 'border-trido bg-trido/3'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
+                          : 'border-ink/15 bg-white hover:border-ink/20'
                       }`}
                     >
                       <div className="font-bold text-xs text-ink flex items-center gap-1.5">
                         <Mic size={14} className="text-emerald-600" />
                         Faster-Whisper (100% Offline Lokal)
                       </div>
-                      <div className="text-[10px] text-slate-500 font-medium mt-0.5">
+                      <div className="text-xs text-ink/65 font-medium mt-0.5">
                         CTranslate2 INT8, VAD peredam bising, mendukung 99+ bahasa offline
                       </div>
                     </button>
@@ -817,14 +817,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                       className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
                         localTranscribeMode === 'webspeech'
                           ? 'border-trido bg-trido/3'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
+                          : 'border-ink/15 bg-white hover:border-ink/20'
                       }`}
                     >
                       <div className="font-bold text-xs text-ink flex items-center gap-1.5">
                         <Sparkles size={14} className="text-trido" />
                         Web Speech Standard
                       </div>
-                      <div className="text-[10px] text-slate-500 font-medium mt-0.5">
+                      <div className="text-xs text-ink/65 font-medium mt-0.5">
                         Engine perekam audio bawaan browser standar
                       </div>
                     </button>
@@ -836,14 +836,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                 title="♿ Aksesibilitas & Mode Guru Inklusif (Pak Damar Suite)"
                 subtitle="Dermaga tombol sentuh besar untuk guru dan siswa dengan keterbatasan motorik fisik"
               >
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between">
+                <div className="p-4 bg-ink/3 rounded-2xl border border-slate-200/80 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <HeartHandshake size={20} className={isAssistiveMode ? 'text-amber-600' : 'text-slate-400'} />
+                    <HeartHandshake size={20} className={isAssistiveMode ? 'text-amber-600' : 'text-ink/60'} />
                     <div>
                       <div className="font-bold text-xs text-ink">
                         Large-Target Assistive Dock (56px)
                       </div>
-                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                      <div className="text-xs text-ink/65 font-medium mt-0.5">
                         Menampilkan dermaga tombol besar di sudut layar untuk presensi, timer, dan roda acak tanpa gerakan motorik halus.
                       </div>
                     </div>
@@ -854,7 +854,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${
                       isAssistiveMode
                         ? 'bg-amber-100 border-amber-300 text-amber-800'
-                        : 'bg-white border-slate-200 text-slate-500'
+                        : 'bg-white border-ink/15 text-ink/65'
                     }`}
                   >
                     {isAssistiveMode ? 'Aktif ✓' : 'Nonaktif ✕'}
@@ -895,16 +895,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               <Section title={t('appearance', 'Tampilan & Suara')} subtitle="Tema kanvas dan efek audio interaksi">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Field label={t('theme', 'Tema Kanvas')}>
-                    <div className="flex bg-slate-50 p-1.5 rounded-2xl gap-1 border border-slate-200/80">
+                    <div className="flex bg-ink/3 p-1.5 rounded-2xl gap-1 border border-slate-200/80">
                       <button
                         onClick={() => theme === 'dark' && toggleTheme()}
-                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'light' ? 'bg-white shadow-xs text-trido' : 'text-slate-500 hover:text-slate-700'}`}
+                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'light' ? 'bg-white shadow-xs text-trido' : 'text-ink/65 hover:text-ink/85'}`}
                       >
                         <Sun size={15} /> {t('light', 'Terang')}
                       </button>
                       <button
                         onClick={() => theme === 'light' && toggleTheme()}
-                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'dark' ? 'bg-white shadow-xs text-trido' : 'text-slate-500 hover:text-slate-700'}`}
+                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'dark' ? 'bg-white shadow-xs text-trido' : 'text-ink/65 hover:text-ink/85'}`}
                       >
                         <Moon size={15} /> {t('dark', 'Gelap')}
                       </button>
@@ -914,7 +914,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                   <Field label={t('aiSoundEffects', 'Efek Suara Audio')}>
                     <button
                       onClick={() => setSoundEnabled(v => !v)}
-                      className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 font-bold text-xs transition-all w-full cursor-pointer ${soundEnabled ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-500 bg-white'}`}
+                      className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 font-bold text-xs transition-all w-full cursor-pointer ${soundEnabled ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-ink/15 text-ink/65 bg-white'}`}
                     >
                       {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
                       {soundEnabled ? t('soundEnabled', 'Suara Interaksi Aktif') : t('soundDisabled', 'Suara Nonaktif')}
@@ -931,7 +931,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               <Section title="💾 Profil Guru & Identitas Kelas" subtitle="Nama pengguna yang dicantumkan pada sesi papan tulis">
                 <Field label={t('yourName', 'Nama Pengajar / Fasilitator')}>
                   <div className="relative">
-                    <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" />
                     <input
                       type="text"
                       value={localName}
@@ -947,17 +947,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                 title="📊 Telemetri & Analisis Sesi Pembelajaran"
                 subtitle="Ekspor log riwayat aksi, estimasi token, latensi, dan statistik interaksi siswa"
               >
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3">
+                <div className="bg-ink/3 p-4 rounded-2xl border border-slate-200/80 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Database size={16} className="text-trido" />
                       <span className="font-extrabold text-ink text-xs">Live Analytics & Offline Telemetry</span>
                     </div>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-trido/10 text-trido-deep">
+                    <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-trido/10 text-trido-deep">
                       gemma4good-494311
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-xs text-ink/75 leading-relaxed">
                     Aktivitas papan tulis (kuis, pemanggilan alat visual, token, estimasi biaya, dan masukan pengalaman guru) tercatat dan dapat diunduh langsung untuk arsip sekolah.
                   </p>
 
@@ -972,7 +972,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                     <a
                       href={getTelemetryDownloadUrl('json')}
                       download
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors"
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-ink/15 text-ink/85 font-bold text-xs hover:bg-ink/3 transition-colors"
                     >
                       <Download size={13} /> Unduh Data (JSON)
                     </a>
@@ -981,28 +981,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               </Section>
 
               <Section title="⚖️ Hak Cipta & Informasi Resmi Trido">
-                <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-[11px] leading-relaxed text-slate-600 font-medium space-y-1">
-                  <div className="font-black text-ink text-xs">TRIDO 2026</div>
+                <div className="p-4 bg-ink/3 border border-slate-200/80 rounded-2xl text-xs leading-relaxed text-ink/75 font-medium space-y-1">
+                  <div className="font-bold text-ink text-xs">TRIDO 2026</div>
                   <div className="font-bold text-ink">Hak Cipta Terdaftar Kementerian Hukum Republik Indonesia</div>
-                  <div className="text-[10px] text-slate-400">(Ministry of Law, Republic of Indonesia)</div>
-                  <div className="text-[10px] text-slate-500 font-semibold pt-1">Copyright © 2026 TRIDO by Ardellio Satria Anindito. All rights reserved.</div>
+                  <div className="text-xs text-ink/60">(Ministry of Law, Republic of Indonesia)</div>
+                  <div className="text-xs text-ink/65 font-semibold pt-1">Copyright © 2026 TRIDO by Ardellio Satria Anindito. All rights reserved.</div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs font-bold text-slate-500 pt-1">
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/60">
-                    <div className="text-ink font-black text-sm">v1.0.0 Production</div>
-                    <div className="text-[11px] text-slate-400 font-medium">Versi Aplikasi</div>
+                <div className="grid grid-cols-2 gap-2 text-xs font-bold text-ink/65 pt-1">
+                  <div className="bg-ink/3 rounded-xl p-3 border border-slate-200/60">
+                    <div className="text-ink font-bold text-sm">v1.0.0 Production</div>
+                    <div className="text-xs text-ink/60 font-medium">Versi Aplikasi</div>
                   </div>
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/60">
-                    <div className="text-ink font-black text-sm">Trido AI Spatial Core</div>
-                    <div className="text-[11px] text-slate-400 font-medium">Engine Cerdas</div>
+                  <div className="bg-ink/3 rounded-xl p-3 border border-slate-200/60">
+                    <div className="text-ink font-bold text-sm">Trido AI Spatial Core</div>
+                    <div className="text-xs text-ink/60 font-medium">Engine Cerdas</div>
                   </div>
                 </div>
               </Section>
 
               {/* Danger Zone */}
               <div className="bg-rose-50/60 border border-rose-200 border-dashed rounded-sheet p-5 space-y-2">
-                <h3 className="font-display text-[11px] font-black text-rose-600 uppercase tracking-widest">{t('dangerZone', 'Zona Berbahaya')}</h3>
+                <h3 className="font-display text-xs font-bold text-rose-600 ">{t('dangerZone', 'Zona Berbahaya')}</h3>
                 <button
                   onClick={handleClearAllData}
                   className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-white text-rose-600 font-bold text-xs rounded-xl border border-rose-200 hover:bg-rose-600 hover:text-white transition-all cursor-pointer shadow-2xs"

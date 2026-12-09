@@ -53,13 +53,13 @@ export const AiResultBar: React.FC<AiResultBarProps> = ({ className = '' }) => {
           <span className={`grid place-items-center w-6 h-6 rounded-full shrink-0 ${hasFailures ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
             {hasFailures ? <AlertTriangle size={13} /> : <Check size={13} strokeWidth={3} />}
           </span>
-          <span className="text-[12.5px] font-semibold text-slate-700 truncate min-w-0">
-            {headline}{extra > 0 && <span className="text-slate-400 font-medium"> · +{extra} lainnya</span>}
+          <span className="text-sm font-semibold text-ink/85 truncate min-w-0">
+            {headline}{extra > 0 && <span className="text-ink/60 font-medium"> · +{extra} lainnya</span>}
           </span>
           <button
             type="button"
             onClick={() => { revert(); setDismissedId(tx.id); }}
-            className="touch-target flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[12px] font-bold text-trido bg-trido/10 hover:bg-trido hover:text-white transition-colors shrink-0 cursor-pointer"
+            className="touch-target flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold text-trido bg-trido/10 hover:bg-trido hover:text-white transition-colors shrink-0 cursor-pointer"
             title="Batalkan semua perubahan dari permintaan AI ini"
           >
             <Undo2 size={13} /> Batalkan
@@ -68,7 +68,7 @@ export const AiResultBar: React.FC<AiResultBarProps> = ({ className = '' }) => {
             type="button"
             aria-label="Tutup"
             onClick={() => { setDismissedId(tx.id); if (!hasFailures) clear(null); }}
-            className="grid place-items-center w-7 h-7 rounded-full text-slate-400 hover:bg-slate-100 shrink-0 cursor-pointer"
+            className="grid place-items-center w-7 h-7 rounded-full text-ink/60 hover:bg-ink/5 shrink-0 cursor-pointer"
           >
             <X size={14} />
           </button>

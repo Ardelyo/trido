@@ -73,10 +73,10 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
             transition={tween.fade}
-            className="relative w-full max-w-md bg-white rounded-sheet shadow-2xl border border-slate-200 overflow-hidden flex flex-col z-[101]"
+            className="relative w-full max-w-md bg-white rounded-sheet shadow-2xl border border-ink/15 overflow-hidden flex flex-col z-[101]"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 bg-slate-50/80 border-b border-slate-200">
+            <div className="flex items-center justify-between px-6 py-4 bg-slate-50/80 border-b border-ink/15">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-trido flex items-center justify-center text-white shadow-2xs">
                   <Share2 size={18} strokeWidth={2.4} />
@@ -85,7 +85,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                   <h3 className="font-display font-extrabold text-sm text-ink">
                     {t('share', 'Bagikan')} Papan Tulis
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">
+                  <p className="text-xs text-ink/65 font-medium">
                     Sinkronisasi interaktif langsung ke layar siswa
                   </p>
                 </div>
@@ -94,7 +94,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-slate-200/60 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-slate-200/60 text-ink/60 hover:text-ink/85 transition-colors cursor-pointer"
                 title="Tutup"
               >
                 <X size={18} strokeWidth={2.4} />
@@ -102,14 +102,14 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
             </div>
 
             {/* View Mode Toggle: QR Code vs Direct Link */}
-            <div className="flex p-1.5 bg-slate-100 border-b border-slate-200 gap-1 px-4">
+            <div className="flex p-1.5 bg-ink/5 border-b border-ink/15 gap-1 px-4">
               <button
                 type="button"
                 onClick={() => setActiveTab('qr')}
                 className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   activeTab === 'qr'
                     ? 'bg-white text-trido shadow-2xs'
-                    : 'text-slate-600 hover:text-ink'
+                    : 'text-ink/75 hover:text-ink'
                 }`}
               >
                 <QrCode size={14} />
@@ -121,7 +121,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                 className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   activeTab === 'link'
                     ? 'bg-white text-trido shadow-2xs'
-                    : 'text-slate-600 hover:text-ink'
+                    : 'text-ink/75 hover:text-ink'
                 }`}
               >
                 <Globe size={14} />
@@ -134,7 +134,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
               {activeTab === 'qr' ? (
                 /* 1. QR Code Mode (Zero Internet Needed, Instant Scan) */
                 <div className="flex flex-col items-center gap-3">
-                  <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-md">
+                  <div className="p-3 bg-white rounded-2xl border-2 border-ink/15 shadow-md">
                     <QRCodeSVG
                       value={shareUrl}
                       size={170}
@@ -147,7 +147,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                       <Smartphone size={14} className="text-trido" />
                       <span>Arahkan Kamera HP / Tablet Siswa</span>
                     </p>
-                    <p className="text-[11px] text-slate-500 font-medium max-w-xs leading-relaxed">
+                    <p className="text-xs text-ink/65 font-medium max-w-xs leading-relaxed">
                       Siswa otomatis terhubung dan melihat pergerakan papan tulis secara live tanpa perlu login.
                     </p>
                   </div>
@@ -156,8 +156,8 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                 /* 2. Link & PIN Mode */
                 <div className="w-full space-y-4 text-left">
                   {/* Room PIN Code */}
-                  <div className="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 space-y-1.5">
-                    <div className="flex justify-between items-center text-[10px] uppercase font-mono font-bold text-slate-400">
+                  <div className="bg-ink/3 rounded-2xl border border-ink/15 p-3.5 space-y-1.5">
+                    <div className="flex justify-between items-center text-xs font-mono font-bold text-ink/60">
                       <span>Kode Sesi / PIN Ruang</span>
                       <span className="text-emerald-600 flex items-center gap-1 font-sans">
                         <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
@@ -165,13 +165,13 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-2xl font-mono font-black text-trido tracking-widest">
+                      <span className="text-2xl font-mono font-bold text-trido ">
                         {roomId}
                       </span>
                       <button
                         type="button"
                         onClick={handleCopyPin}
-                        className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-300 transition-colors flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1 bg-white hover:bg-ink/5 text-ink/85 text-xs font-bold rounded-lg border border-ink/20 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         {copiedPin ? <CheckCircle2 size={13} className="text-emerald-600" /> : <Copy size={13} />}
                         <span>{copiedPin ? 'Tersalin' : 'Salin PIN'}</span>
@@ -181,11 +181,11 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
 
                   {/* Direct Classroom URL */}
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                    <label className="text-xs font-bold text-ink/75 flex items-center gap-1">
                       <Wifi size={13} className="text-trido" />
                       <span>Tautan WiFi / Jaringan Kelas:</span>
                     </label>
-                    <div className="flex items-center gap-2 p-1.5 bg-slate-50 rounded-xl border border-slate-300">
+                    <div className="flex items-center gap-2 p-1.5 bg-ink/3 rounded-xl border border-ink/20">
                       <input
                         type="text"
                         readOnly
@@ -206,12 +206,12 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomI
               )}
 
               {/* Network Environment Pill */}
-              <div className="w-full pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+              <div className="w-full pt-3 border-t border-ink/10 flex items-center justify-between text-xs text-ink/65 font-medium">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   <span>Jaringan: {networkInfo?.primaryIp || 'Lokal'}</span>
                 </span>
-                <span className="font-mono text-slate-400">Port :3030</span>
+                <span className="font-mono text-ink/60">Port :3030</span>
               </div>
             </div>
           </motion.div>

@@ -72,7 +72,9 @@ export async function runAgentPrompt(prompt: string): Promise<boolean> {
       latencyMs: Math.round(performance.now() - started),
     });
     if (result.wroteToBoard) (window as any).TridoBoard?.fitViewToContent?.();
-    useStore.getState().setAgentMessage(bubbleText(text));
+    // The Asisten drawer already shows the reply; a second copy floating over the board only
+    // gets in the way. Speak it over the board only when the drawer is closed (voice use).
+    if (!useStore.getState().isAiDrawerOpen) useStore.getState().setAgentMessage(bubbleText(text));
     sounds.play(result.wroteToBoard ? 'success' : 'pop');
     return true;
   } catch (err) {

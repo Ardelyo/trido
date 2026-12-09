@@ -445,7 +445,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 12 }}
             transition={tween.fade}
-            className="w-full max-w-5xl bg-[#f8f7f5] rounded-sheet shadow-2xl border border-slate-300 overflow-hidden flex flex-col max-h-[90vh]"
+            className="w-full max-w-5xl bg-[#f8f7f5] rounded-sheet shadow-2xl border border-ink/20 overflow-hidden flex flex-col max-h-[90vh]"
           >
             {/* Header: Pure Minimalist Structure (No Emojis) */}
             <div className="px-6 py-5 bg-white border-b border-slate-200/90 flex flex-wrap items-center justify-between gap-4 shrink-0">
@@ -455,14 +455,14 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-black text-ink tracking-tight">
+                    <h2 className="font-display text-lg font-bold text-ink tracking-tight">
                       {isIndo ? 'Panduan Penggunaan Trido' : 'Trido User Guide'}
                     </h2>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-ink/5 text-ink/75 border border-ink/15">
                       v2.0
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-ink/65 font-medium">
                     {isIndo 
                       ? 'Dokumentasi praktis fitur smartboard, kecerdasan buatan, dan simulasi ajar'
                       : 'Practical documentation for smartboard tools, AI capabilities, and interactive labs'}
@@ -473,19 +473,19 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
               {/* Search Bar */}
               <div className="flex items-center gap-2.5">
                 <div className="relative w-48 sm:w-64">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/60 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={isIndo ? 'Cari panduan, tombol, rumus...' : 'Search guides, keys, tools...'}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-100/80 border border-slate-200 rounded-full text-ink placeholder:text-slate-400 focus:outline-hidden focus:bg-white focus:border-trido transition-all font-medium"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-100/80 border border-ink/15 rounded-full text-ink placeholder:text-ink/60 focus:outline-hidden focus:bg-white focus:border-trido transition-all font-medium"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink/60 hover:text-ink/75 cursor-pointer"
                     >
                       <X size={12} />
                     </button>
@@ -495,7 +495,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                  className="p-2 text-ink/60 hover:text-ink/85 hover:bg-ink/5 rounded-full transition-colors cursor-pointer"
                   title={isIndo ? 'Tutup panduan' : 'Close guide'}
                 >
                   <X size={18} strokeWidth={2.4} />
@@ -515,12 +515,12 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                     className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                       isActive 
                         ? 'bg-trido text-white shadow-xs' 
-                        : 'bg-white text-slate-600 hover:text-ink border border-slate-200/90 hover:bg-slate-50'
+                        : 'bg-white text-ink/75 hover:text-ink border border-slate-200/90 hover:bg-ink/3'
                     }`}
                   >
                     <span>{tab.label}</span>
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                    <span className={`text-xs px-1.5 py-0.2 rounded-full font-mono font-bold ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-ink/5 text-ink/65'
                     }`}>
                       {tab.count}
                     </span>
@@ -533,13 +533,13 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
             <div className="flex-1 overflow-y-auto p-6 custom-scrollbar space-y-4">
               {filteredItems.length === 0 ? (
                 <div className="text-center py-16 space-y-2">
-                  <div className="w-12 h-12 rounded-full bg-slate-200 flex items-center justify-center text-slate-500 mx-auto">
+                  <div className="w-12 h-12 rounded-full bg-ink/10 flex items-center justify-center text-ink/65 mx-auto">
                     <Search size={20} />
                   </div>
                   <h3 className="font-display font-extrabold text-sm text-ink">
                     {isIndo ? 'Tidak ada panduan yang cocok' : 'No matching guides found'}
                   </h3>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  <p className="text-xs text-ink/65 max-w-sm mx-auto">
                     {isIndo 
                       ? 'Coba gunakan kata kunci lain seperti "pena", "mindmap", "timer", atau pilih kategori "Semua Panduan".'
                       : 'Try different search keywords like "pen", "mindmap", "timer", or select "All Guides".'}
@@ -552,20 +552,20 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 p-5 shadow-xs transition-all flex flex-col justify-between space-y-4 text-left"
+                        className="bg-white rounded-2xl border border-slate-200/90 hover:border-ink/20 p-5 shadow-xs transition-all flex flex-col justify-between space-y-4 text-left"
                       >
                         {/* Card Top: Icon Badge + Titles + Metadata Badge */}
                         <div className="space-y-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-trido shrink-0">
+                              <div className="w-10 h-10 rounded-xl bg-ink/5 border border-slate-200/80 flex items-center justify-center text-trido shrink-0">
                                 <Icon size={20} strokeWidth={2} />
                               </div>
                               <div>
-                                <h3 className="font-display font-black text-sm text-ink leading-tight">
+                                <h3 className="font-display font-bold text-sm text-ink leading-tight">
                                   {item.title}
                                 </h3>
-                                <p className="text-[11px] text-slate-500 font-medium leading-normal mt-0.5">
+                                <p className="text-xs text-ink/65 font-medium leading-normal mt-0.5">
                                   {item.subtitle}
                                 </p>
                               </div>
@@ -573,12 +573,12 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
 
                             <div className="flex items-center gap-1.5 shrink-0">
                               {item.shortcut && (
-                                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-mono font-bold text-[10px]">
+                                <span className="px-2 py-0.5 rounded-md bg-ink/5 border border-ink/15 text-ink/85 font-mono font-bold text-xs">
                                   {item.shortcut}
                                 </span>
                               )}
                               {item.badge && (
-                                <span className="px-2 py-0.5 rounded-full bg-trido/5 border border-trido/14 text-trido font-bold text-[10px]">
+                                <span className="px-2 py-0.5 rounded-full bg-trido/5 border border-trido/14 text-trido font-bold text-xs">
                                   {item.badge}
                                 </span>
                               )}
@@ -586,12 +586,12 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                           </div>
 
                           {/* Description */}
-                          <p className="text-xs text-slate-600 leading-relaxed font-normal">
+                          <p className="text-xs text-ink/75 leading-relaxed font-normal">
                             {item.description}
                           </p>
 
                           {/* Detailed Micro-Specs / Instructional Steps */}
-                          <div className="bg-slate-50/70 rounded-xl border border-slate-200/70 p-3 space-y-1.5 text-[11px] text-slate-600">
+                          <div className="bg-slate-50/70 rounded-xl border border-slate-200/70 p-3 space-y-1.5 text-xs text-ink/75">
                             {item.details.map((detail, dIdx) => (
                               <div key={dIdx} className="flex items-start gap-2">
                                 <span className="w-1.5 h-1.5 rounded-full bg-trido shrink-0 mt-1.5" />
@@ -603,14 +603,14 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
 
                         {/* Interactive Prompt Action Bar (if applicable) */}
                         {item.actionPrompt && (
-                          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-mono text-slate-400 truncate max-w-[240px]" title={item.actionPrompt}>
+                          <div className="pt-3 border-t border-ink/10 flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono text-ink/60 truncate max-w-[240px]" title={item.actionPrompt}>
                               "{item.actionPrompt}"
                             </span>
                             <button
                               type="button"
                               onClick={() => handleCopyPrompt(item.actionPrompt!, item.id)}
-                              className="flex items-center gap-1 px-3 py-1 bg-trido hover:bg-ink text-white text-[11px] font-bold rounded-full transition-colors cursor-pointer shrink-0 shadow-2xs"
+                              className="flex items-center gap-1 px-3 py-1 bg-trido hover:bg-ink text-white text-xs font-bold rounded-full transition-colors cursor-pointer shrink-0 shadow-2xs"
                             >
                               {copiedId === item.id ? (
                                 <>
@@ -634,8 +634,8 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
             </div>
 
             {/* Minimalist Footer */}
-            <div className="px-6 py-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <div className="px-6 py-4 bg-white border-t border-ink/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2 text-xs text-ink/65 font-medium">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span>
                   {isIndo 

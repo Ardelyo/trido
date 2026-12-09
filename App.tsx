@@ -24,7 +24,7 @@ import {
   Image as ImageIcon, File, History, Settings, Mic, Monitor, Share, Download, Sparkles,
   CheckCircle2, ChevronDown, ChevronRight, Keyboard, Menu,
   Clock, CheckSquare, PencilRuler, ShieldCheck, HelpCircle, User,
-  MoreHorizontal, Plus, X, Check, Pencil, Send, Trash2, Archive, Database, Network
+  MoreHorizontal, Plus, X, Check, Pencil, Send, Trash2, Archive, Database, Network, Presentation
 } from 'lucide-react';
 import { SidebarItem } from './components/SidebarItem';
 import { AiStatusBadge } from './components/AiStatusBadge';
@@ -39,6 +39,7 @@ import { ToastContainer } from './components/Toast';
 import { useTranslation } from './utils/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProcessingStatusHud } from './components/ProcessingStatusHud';
+import { useDensity } from './services/density';
 import { spring } from './design/motion';
 import { installAgenticBoard } from './services/agenticBoard';
 import { AgentConfirmHost } from './components/AgentConfirmHost';
@@ -76,6 +77,8 @@ const App: React.FC = () => {
 
   // Responsive sidebar detection
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const density = useDensity((s) => s.density);
+  const toggleDensity = useDensity((s) => s.toggleDensity);
   const [isMobileLayout, setIsMobileLayout] = useState(false);
 
   const { roomId, isViewer } = useSocketSync(canvasRef);
@@ -377,7 +380,7 @@ const App: React.FC = () => {
               {isSidebarOpen && (
                 <motion.aside
                   initial={{ width: 0, opacity: 0, x: -20 }}
-                  animate={{ width: 260, opacity: 1, x: 0 }}
+                  animate={{ width: '16.25rem', opacity: 1, x: 0 }}
                   exit={{ width: 0, opacity: 0, x: -20 }}
                   transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute lg:relative left-2 top-0 bottom-2 lg:left-0 lg:bottom-0 max-h-full bg-white/95 backdrop-blur-xl rounded-4xl flex flex-col z-40 lg:z-10 shrink-0 border border-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden"
@@ -449,6 +452,14 @@ const App: React.FC = () => {
                         }}
                       />
 
+                      {/* Kelas mode: bigger text and 56 px touch targets for the board used standing up. */}
+                      <SidebarItem
+                        icon={Presentation}
+                        label="Mode Kelas"
+                        pressed={density === 'kelas'}
+                        onClick={toggleDensity}
+                      />
+
                       {/* Mobile-only shortcuts for header actions hidden on small screens */}
                       <div className="sm:hidden">
                         <SidebarItem
@@ -497,10 +508,10 @@ const App: React.FC = () => {
                           ) : (
                             <div className="flex items-center gap-1.5" onClick={() => { setEditNameValue(userName); setIsEditingName(true); }}>
                               <div className="text-[14px] font-bold text-ink truncate">{userName}</div>
-                              <Pencil size={12} className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                              <Pencil size={12} className="text-ink/60 opacity-0 group-hover:opacity-100 transition-opacity" />
                             </div>
                           )}
-                          <div className="text-[12px] text-slate-500 font-medium">{t('classTeacher', 'Pengajar Kelas')}</div>
+                          <div className="text-[12px] text-ink/65 font-medium">{t('classTeacher', 'Pengajar Kelas')}</div>
                         </div>
                       </div>
                     </div>
@@ -538,7 +549,7 @@ const App: React.FC = () => {
                     } ${
                       currentPageIndex === idx 
                         ? 'bg-trido text-white shadow-sm ring-2 ring-sun' 
-                        : 'text-slate-500 hover:bg-slate-100 hover:text-ink'
+                        : 'text-ink/65 hover:bg-ink/5 hover:text-ink'
                     }`}
                   >
                     {idx + 1}
@@ -548,8 +559,8 @@ const App: React.FC = () => {
                 <button 
                   disabled={isThinking || isActing}
                   onClick={() => addPage()}
-                  className={`w-8 h-8 flex items-center justify-center rounded-full text-slate-500 transition-all cursor-pointer ${
-                    isThinking || isActing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100 hover:text-trido'
+                  className={`w-8 h-8 flex items-center justify-center rounded-full text-ink/65 transition-all cursor-pointer ${
+                    isThinking || isActing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-ink/5 hover:text-trido'
                   }`}
                   title={t('addNewPage', 'Tambah Halaman Baru')}
                 >
@@ -587,7 +598,7 @@ const App: React.FC = () => {
                        <div className="absolute inset-0 border-4 border-trido/20 rounded-full"></div>
                        <div className="absolute inset-0 border-4 border-trido rounded-full border-t-transparent animate-spin"></div>
                      </div>
-                     <div className="text-[13px] font-bold tracking-[0.2em] text-slate-600 uppercase">{t('loadingCanvas', 'Memuat Kanvas...')}</div>
+                     <div className="text-[13px] font-bold tracking-[0.2em] text-ink/75 uppercase">{t('loadingCanvas', 'Memuat Kanvas...')}</div>
                    </motion.div>
                  )}
                </AnimatePresence>
@@ -604,7 +615,7 @@ const App: React.FC = () => {
                   className={`absolute right-4 lg:right-8 top-4 lg:top-8 bottom-4 lg:bottom-8 w-[calc(100%-2rem)] sm:w-95 bg-white/95 backdrop-blur-2xl rounded-4xl border border-white flex flex-col z-50 shadow-[0_20px_60px_rgba(0,0,0,0.12)] overflow-hidden`}
                 >
                   {/* Header */}
-                  <div className="h-16 lg:h-18 border-b border-slate-100 flex items-center justify-between px-5 font-sans bg-white/70">
+                  <div className="h-16 lg:h-18 border-b border-ink/10 flex items-center justify-between px-5 font-sans bg-white/70">
                     <div className="flex items-center gap-3">
                         <span className="grid h-9 w-9 place-items-center rounded-xl bg-trido shrink-0 shadow-xs">
                           <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none">
@@ -654,10 +665,10 @@ const App: React.FC = () => {
                     )}
                     {messages.length === 0 && (
                       <div className="h-full flex flex-col items-center justify-center text-center opacity-50 px-4">
-                        <div className="w-16 h-16 rounded-sheet bg-slate-100 flex items-center justify-center mb-4">
-                           <Sparkles size={28} className="text-slate-400" />
+                        <div className="w-16 h-16 rounded-sheet bg-ink/5 flex items-center justify-center mb-4">
+                           <Sparkles size={28} className="text-ink/60" />
                         </div>
-                        <p className="text-[15px] font-medium text-slate-500">{t('emptyChatPrompt', 'Tanyakan apapun atau unggah gambar untuk memulai percakapan dengan AI.')}</p>
+                        <p className="text-[15px] font-medium text-ink/65">{t('emptyChatPrompt', 'Tanyakan apapun atau unggah gambar untuk memulai percakapan dengan AI.')}</p>
                       </div>
                     )}
                     {messages.map((msg, i) => (
@@ -683,7 +694,7 @@ const App: React.FC = () => {
                   </div>
 
                   {/* Input Bar */}
-                  <div className="p-4 lg:p-5 border-t border-slate-100 bg-white/90 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.03)] z-10 font-sans relative shrink-0">
+                  <div className="p-4 lg:p-5 border-t border-ink/10 bg-white/90 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.03)] z-10 font-sans relative shrink-0">
                     <AttachedDocumentBadge className="mb-2" />
 
                     {/* Live Voice Mode Synchronization Banner inside Studio Drawer */}
@@ -786,11 +797,11 @@ const App: React.FC = () => {
                         useStore.getState().addMessage({ role: 'user', text });
                         await processUserPrompt(text, canvasRef);
                       }}
-                      className="flex items-end gap-2 w-full border-[1.5px] border-slate-200 rounded-sheet p-1.5 bg-slate-50/50 focus-within:bg-white focus-within:ring-4 focus-within:ring-trido/50/10 focus-within:border-trido/70 transition-all shadow-inner"
+                      className="flex items-end gap-2 w-full border-[1.5px] border-ink/15 rounded-sheet p-1.5 bg-slate-50/50 focus-within:bg-white focus-within:ring-4 focus-within:ring-trido/50/10 focus-within:border-trido/70 transition-all shadow-inner"
                     >
                         <div className="flex items-center pb-0.5">
                           <FileUploadButton
-                            className="text-slate-400 hover:text-trido transition-colors p-2.5 rounded-[1.1rem] hover:bg-trido/5 ml-0.5 active:scale-95"
+                            className="text-ink/60 hover:text-trido transition-colors p-2.5 rounded-[1.1rem] hover:bg-trido/5 ml-0.5 active:scale-95"
                             icon={<Plus size={20} />}
                             title={t('uploadFileOrImage', 'Unggah file / dokumen / gambar')}
                             disabled={isThinking}
@@ -804,7 +815,7 @@ const App: React.FC = () => {
                             className={`transition-all p-2.5 rounded-full active:scale-95 cursor-pointer ${
                               isVoiceListening
                                 ? 'bg-red-500 text-white animate-pulse shadow-sm'
-                                : 'text-slate-400 hover:text-trido hover:bg-trido/5'
+                                : 'text-ink/60 hover:text-trido hover:bg-trido/5'
                             } ${isThinking ? 'opacity-40 pointer-events-none' : ''}`}
                             title={isVoiceListening ? 'Hentikan & Kirim Suara' : t('switchToVoice', 'Bicara dengan Suara (Sinkron dengan Smartboard)')}
                           >
@@ -833,13 +844,13 @@ const App: React.FC = () => {
                                     ? 'Tanya tentang PDF ini...' 
                                     : 'Tanya tentang dokumen ini...') 
                                 : t('askSomething', 'Tanya sesuatu atau masukkan instruksi lengkap...'))}
-                          className="flex-1 w-full bg-transparent border-none outline-none text-[14.5px] font-semibold text-ink placeholder-slate-400 px-2 py-2 resize-none max-h-40 min-h-[38px] leading-relaxed disabled:opacity-50 disabled:cursor-not-allowed overflow-y-auto"
+                          className="flex-1 w-full bg-transparent border-none outline-none text-[14.5px] font-semibold text-ink placeholder-ink/60 px-2 py-2 resize-none max-h-40 min-h-[38px] leading-relaxed disabled:opacity-50 disabled:cursor-not-allowed overflow-y-auto"
                         />
                          <div className="pb-0.5">
                            <button
                              type="submit"
                              disabled={isThinking || (!chatInputText.trim() && !attachedDocument && !lastUploadedImage)}
-                             className={`p-3 rounded-[1.2rem] transition-all duration-200 mr-0.5 ${isThinking ? 'bg-slate-100 text-slate-400 scale-95 pointer-events-none opacity-50' : (chatInputText.trim() || attachedDocument || lastUploadedImage ? 'bg-trido text-white shadow-lg shadow-trido/30 active:scale-90 scale-100' : 'bg-slate-100 text-slate-400 scale-95 pointer-events-none')}`}
+                             className={`p-3 rounded-[1.2rem] transition-all duration-200 mr-0.5 ${isThinking ? 'bg-ink/5 text-ink/60 scale-95 pointer-events-none opacity-50' : (chatInputText.trim() || attachedDocument || lastUploadedImage ? 'bg-trido text-white shadow-lg shadow-trido/30 active:scale-90 scale-100' : 'bg-ink/5 text-ink/60 scale-95 pointer-events-none')}`}
                            >
                              <Send size={18} />
                            </button>

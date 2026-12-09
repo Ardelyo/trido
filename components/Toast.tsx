@@ -58,10 +58,10 @@ export const ToastContainer: React.FC = () => {
                 transition={{ duration: t.duration / 1000, ease: 'linear' }}
               />
               <Icon size={18} className={`${colors.icon} shrink-0 mt-0.5`} />
-              <span className="flex-1 text-[13.5px] font-semibold text-ink leading-snug">{t.message}</span>
+              <span className="flex-1 text-sm font-semibold text-ink leading-snug">{t.message}</span>
               <button
                 onClick={() => remove(t.id)}
-                className="text-slate-400 hover:text-slate-600 transition-colors shrink-0 -mt-0.5 -mr-0.5 p-0.5 rounded-md hover:bg-slate-100"
+                className="text-ink/60 hover:text-ink/75 transition-colors shrink-0 -mt-0.5 -mr-0.5 p-0.5 rounded-md hover:bg-ink/5"
               >
                 <X size={14} strokeWidth={2.5} />
               </button>

@@ -110,10 +110,10 @@ export const ProcessingStatusHud: React.FC<ProcessingStatusHudProps> = ({ onCanc
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-[13px] text-ink tracking-tight truncate">
+              <span className="font-extrabold text-sm text-ink tracking-tight truncate">
                 {language === 'en' ? 'Trido AI Processing' : 'Trido Sedang Berpikir'}
               </span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-trido/5 text-trido border border-trido/12 truncate">
+              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-trido/5 text-trido border border-trido/12 truncate">
                 {activeModel}
               </span>
             </div>
@@ -122,7 +122,7 @@ export const ProcessingStatusHud: React.FC<ProcessingStatusHudProps> = ({ onCanc
 
         {/* Live Elapsed Timer & Cancel Button */}
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 text-[11px] font-mono text-slate-500 font-semibold bg-slate-50 px-2 py-1 rounded-full border border-slate-200/70">
+          <div className="flex items-center gap-1 text-xs font-mono text-ink/65 font-semibold bg-ink/3 px-2 py-1 rounded-full border border-slate-200/70">
             <Clock size={12} className="text-trido" />
             <span>{elapsedSecs.toFixed(1)}s</span>
           </div>
@@ -146,7 +146,7 @@ export const ProcessingStatusHud: React.FC<ProcessingStatusHudProps> = ({ onCanc
             <span className="truncate">{attachedDocument.name}</span>
           </div>
         )}
-        <div className="text-xs font-semibold text-slate-700 flex items-center gap-2">
+        <div className="text-xs font-semibold text-ink/85 flex items-center gap-2">
           <span className="w-1.5 h-1.5 rounded-full bg-trido animate-ping" />
           <span>{getPhaseText()}</span>
         </div>
@@ -160,12 +160,12 @@ export const ProcessingStatusHud: React.FC<ProcessingStatusHudProps> = ({ onCanc
           return (
             <div
               key={label}
-              className={`px-2 py-1 rounded-full text-[10px] font-bold text-center transition-colors border ${
+              className={`px-2 py-1 rounded-full text-xs font-bold text-center transition-colors border ${
                 isCurrent
                   ? 'bg-trido text-white border-trido'
                   : isDone
                   ? 'bg-sun text-ink border-sun'
-                  : 'bg-slate-50 text-slate-400 border-slate-200/70'
+                  : 'bg-ink/3 text-ink/60 border-slate-200/70'
               }`}
             >
               {label}
@@ -175,12 +175,12 @@ export const ProcessingStatusHud: React.FC<ProcessingStatusHudProps> = ({ onCanc
       </div>
 
       {/* Rotating Pedagogical Insight */}
-      <div className="text-[11px] text-slate-500 font-medium bg-paper/40 px-3 py-1.5 rounded-2xl border border-ink/5 leading-snug">
+      <div className="text-xs text-ink/65 font-medium bg-paper/40 px-3 py-1.5 rounded-2xl border border-ink/5 leading-snug">
         {activeInsight}
       </div>
 
       {/* Bottom: Solid Indeterminate Progress Line (Strictly Zero Gradient) */}
-      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden relative">
+      <div className="w-full h-1.5 bg-ink/5 rounded-full overflow-hidden relative">
         <motion.div
           initial={{ left: "-35%", width: "35%" }}
           animate={{ left: "100%", width: "45%" }}

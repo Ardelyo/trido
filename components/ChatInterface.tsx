@@ -768,7 +768,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         className={`flex items-center justify-center w-9.5 h-9.5 lg:w-10.5 lg:h-10.5 rounded-xl lg:rounded-[1.1rem] transition-colors ${
           isActive
             ? 'text-white bg-trido shadow-[0_8px_16px_rgba(37,99,235,0.25)] ring-4 ring-trido/10'
-            : 'text-slate-500 hover:text-trido'
+            : 'text-ink/65 hover:text-trido'
         } ${className}`}
       >
         <Icon size={isActive ? 20 : 18} strokeWidth={isActive ? 2.5 : 2} />
@@ -780,7 +780,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     return (
       <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
         <div className="absolute bottom-4 lg:bottom-6 left-1/2 -translate-x-1/2 pointer-events-auto z-40">
-           <div className="bg-slate-900/80 backdrop-blur-md text-white text-[13px] font-medium px-4 py-2.5 rounded-2xl shadow-lg border border-white/10 flex items-center gap-3">
+           <div className="bg-slate-900/80 backdrop-blur-md text-white text-sm font-medium px-4 py-2.5 rounded-2xl shadow-lg border border-white/10 flex items-center gap-3">
              <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
              <span className="tracking-wide">{t('watchingTeacher', 'Anda sedang menonton layar guru')}</span>
            </div>
@@ -803,13 +803,13 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
       {/* Mobile canvas controls (undo/redo/delete/zoom) — desktop uses the bottom-right cards */}
       <div className="@4xl:hidden pointer-events-auto absolute top-3 right-3 z-40 flex items-center gap-0.5 p-1 bg-white/95 backdrop-blur-xl rounded-full border-2 border-trido/15 shadow-lg">
-        <button onClick={() => undoCanvas()} aria-label="Undo" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Undo2 size={18} /></button>
-        <button onClick={() => redoCanvas()} aria-label="Redo" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Redo2 size={18} /></button>
-        <button onClick={handleDeleteSelection} aria-label="Delete" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-rose-50 active:text-rose-600"><Trash2 size={18} /></button>
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
-        <button onClick={() => handleZoom('out')} aria-label="Zoom out" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Minus size={18} /></button>
-        <button onClick={() => handleZoom('in')} aria-label="Zoom in" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Plus size={18} /></button>
-        <button onClick={() => handleZoom('reset')} aria-label="Fit to screen" className="touch-target w-11 h-11 flex items-center justify-center text-slate-600 rounded-full active:bg-slate-100"><Maximize size={18} /></button>
+        <button onClick={() => undoCanvas()} aria-label="Undo" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Undo2 size={18} /></button>
+        <button onClick={() => redoCanvas()} aria-label="Redo" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Redo2 size={18} /></button>
+        <button onClick={handleDeleteSelection} aria-label="Delete" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-rose-50 active:text-rose-600"><Trash2 size={18} /></button>
+        <div className="w-px h-5 bg-ink/10 mx-0.5" />
+        <button onClick={() => handleZoom('out')} aria-label="Zoom out" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Minus size={18} /></button>
+        <button onClick={() => handleZoom('in')} aria-label="Zoom in" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Plus size={18} /></button>
+        <button onClick={() => handleZoom('reset')} aria-label="Fit to screen" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Maximize size={18} /></button>
       </div>
 
       {/* ====== BOTTOM CONTROLS ====== */}
@@ -856,22 +856,22 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 className="pointer-events-auto w-[min(88vw,520px)] bg-white/97 backdrop-blur-xl rounded-sheet shadow-[0_8px_32px_rgba(0,0,0,0.12)] border border-trido/10 p-4"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-semibold text-trido/50 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-trido/50 flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 bg-trido/50 rounded-full animate-pulse" />
                     Transkripsi
                   </span>
                   <button
                     onClick={() => setShowTranscript(false)}
-                    className="text-slate-400 hover:text-slate-600 transition-colors"
+                    className="text-ink/60 hover:text-ink/75 transition-colors"
                     title="Sembunyikan"
                   >
                     <ChevronDown size={16} />
                   </button>
                 </div>
                 <div className="max-h-36 overflow-y-auto">
-                  <p className="text-[13.5px] leading-relaxed text-ink">
+                  <p className="text-sm leading-relaxed text-ink">
                     {input}
-                    {interimInput && <span className="text-slate-400 italic"> {interimInput}</span>}
+                    {interimInput && <span className="text-ink/60 italic"> {interimInput}</span>}
                     {voiceNotice && !input && !interimInput && <span className="text-amber-600">{voiceNotice}</span>}
                   </p>
                 </div>
@@ -887,7 +887,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
                 onClick={() => setShowTranscript(true)}
-                className="pointer-events-auto text-[11px] font-semibold text-trido bg-trido/5 hover:bg-trido/10 border border-trido/20 px-3 py-1 rounded-full transition-colors flex items-center gap-1"
+                className="pointer-events-auto text-xs font-semibold text-trido bg-trido/5 hover:bg-trido/10 border border-trido/20 px-3 py-1 rounded-full transition-colors flex items-center gap-1"
               >
                 <ChevronUp size={12} /> Tampilkan transkripsi
               </motion.button>
@@ -925,7 +925,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                         <Sparkles size={20} />}
                     </div>
                     <div className="flex flex-col min-w-0">
-                       <span className="text-[13.5px] font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
+                       <span className="text-sm font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
                          {progress.active && !isThinking ? `${t('applyingChanges', 'Menerapkan perubahan')}${progress.total > 1 ? ` ${progress.done + 1}/${progress.total}` : ''}` :
                           isThinking ? `${t('processingWithModel', 'Memproses dengan AI...')}${aiView.modelLabel ? ` (${aiView.modelLabel})` : ''}` :
                           isTranscribing ? t('transcribingVoice', 'Menerjemahkan...') :
@@ -933,7 +933,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                           voiceNotice ? '⚠️ Perhatian' :
                           aiView.text}
                        </span>
-                       <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
+                       <span className="text-xs font-medium text-ink/65 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
                          {progress.active && !isThinking ? (
                             <span className="text-trido font-semibold">{currentActionLabel || 'Menyusun papan…'}</span>
                          ) : isListening || isThinking ? (
@@ -948,7 +948,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                          ) : voiceNotice ? (
                             <span className="text-amber-500">{voiceNotice.slice(0, 40)}{voiceNotice.length > 40 ? '…' : ''}</span>
                          ) : (
-                            <span className={`flex items-center gap-1.5 font-medium ${aiView.ready ? 'text-slate-500' : 'text-amber-700'}`}>
+                            <span className={`flex items-center gap-1.5 font-medium ${aiView.ready ? 'text-ink/65' : 'text-amber-700'}`}>
                               <span className={`w-2 h-2 rounded-full shrink-0 ${aiView.dot}`} />
                               <span className="truncate" title={aiView.detail}>{aiView.detail}</span>
                             </span>
@@ -960,7 +960,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                  <div className="flex items-center gap-1 sm:gap-1.5 border-l-2 border-slate-200/60 pl-2 sm:pl-4 shrink-0">
                     <AttachedDocumentBadge compact className="mr-2" />
                     <FileUploadButton
-                      className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-trido hover:bg-trido/5 rounded-[1.2rem] transition-colors active:scale-95"
+                      className="w-11 h-11 flex items-center justify-center text-ink/60 hover:text-trido hover:bg-trido/5 rounded-[1.2rem] transition-colors active:scale-95"
                       icon={<Plus size={22} />}
                       title={t('uploadFileOrImage', 'Unggah file / dokumen / gambar')}
                     />
@@ -1001,14 +1001,14 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
              <button
                onClick={() => undoCanvas()}
                title={language === 'en' ? 'Undo' : 'Batal (Undo)'}
-               className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-slate-50 rounded-xl transition-colors active:scale-90"
+               className="w-9 h-9 flex items-center justify-center text-ink/65 hover:text-trido hover:bg-ink/3 rounded-xl transition-colors active:scale-90"
              >
                <Undo2 size={16} />
              </button>
              <button
                onClick={() => redoCanvas()}
                title={language === 'en' ? 'Redo' : 'Ulangi (Redo)'}
-               className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-trido hover:bg-slate-50 rounded-xl transition-colors active:scale-90"
+               className="w-9 h-9 flex items-center justify-center text-ink/65 hover:text-trido hover:bg-ink/3 rounded-xl transition-colors active:scale-90"
              >
                <Redo2 size={16} />
              </button>
@@ -1016,7 +1016,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
              <button
                onClick={handleDeleteSelection}
                title={language === 'en' ? 'Delete Selected Element' : 'Hapus Elemen Terpilih'}
-               className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors active:scale-90"
+               className="w-9 h-9 flex items-center justify-center text-ink/65 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors active:scale-90"
              >
                <Trash2 size={16} />
              </button>
@@ -1029,17 +1029,17 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
              transition={{ duration: 0.5, delay: 0.1 }}
              className="flex items-center gap-1.5 px-3 py-2 bg-white/95 backdrop-blur-xl rounded-sheet shadow-[0_20px_40px_rgb(0,0,0,0.08)] border border-white/80"
            >
-             <button onClick={() => handleZoom('out')} className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95">
+             <button onClick={() => handleZoom('out')} className="w-10 h-10 flex items-center justify-center text-ink/65 hover:text-ink hover:bg-ink/5 rounded-[1.1rem] transition-colors active:scale-95">
                <Minus size={18} />
              </button>
-             <span className="text-[13.5px] font-extrabold text-slate-700 min-w-14 text-center tracking-tight">
+             <span className="text-sm font-extrabold text-ink/85 min-w-14 text-center tracking-tight">
                 {Math.round(zoom * 100)}%
              </span>
-             <button onClick={() => handleZoom('in')} className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95">
+             <button onClick={() => handleZoom('in')} className="w-10 h-10 flex items-center justify-center text-ink/65 hover:text-ink hover:bg-ink/5 rounded-[1.1rem] transition-colors active:scale-95">
                <Plus size={18} />
              </button>
              <div className="w-0.5 h-5 bg-slate-200/80 mx-1.5 rounded-full" />
-             <button onClick={() => handleZoom('reset')} className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-ink hover:bg-slate-100 rounded-[1.1rem] transition-colors active:scale-95" title={t('fitToScreen', 'Paskan ke Layar')}>
+             <button onClick={() => handleZoom('reset')} className="w-10 h-10 flex items-center justify-center text-ink/65 hover:text-ink hover:bg-ink/5 rounded-[1.1rem] transition-colors active:scale-95" title={t('fitToScreen', 'Paskan ke Layar')}>
                <Maximize size={18} />
              </button>
            </motion.div>

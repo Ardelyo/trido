@@ -56,7 +56,7 @@ export const AiSuggestionChips: React.FC<Props> = ({ language, disabled, onSend,
           type="button"
           disabled={disabled}
           onClick={() => (s.send ? onSend(s.prompt) : onFill(s.prompt))}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-trido/5 text-trido border border-trido/20 text-[12px] font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-trido/5 text-trido border border-trido/20 text-xs font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
         >
           <Sparkles size={11} /> {s.label}
         </button>

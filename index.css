@@ -45,9 +45,11 @@
 }
 
 /* Smallest touch target. 44 px while preparing a lesson; 56 px in Kelas mode, when the board is
-   used standing up and read from across the room. Buttons are never shorter than this. */
+   used standing up and read from across the room. Buttons are never shorter than this.
+   Kelas also scales the root font by 12.5% (every rem size follows), so --hit is 3.125rem:
+   3.125 x 18 px = 56 px. */
 :root { --hit: 2.75rem; }
-[data-density="kelas"] { --hit: 3.5rem; }
+[data-density="kelas"] { --hit: 3.125rem; font-size: 112.5%; }
 
 :root {
   /* LIGHT THEME (Clean, Modern, Uncompressed) */

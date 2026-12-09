@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useStore } from '../store';
-import { ChevronDown, Timer } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../utils/translations';
 import gsap from 'gsap';
 
@@ -66,22 +66,12 @@ export const AgentCursor: React.FC = () => {
       setDisplayMessage(agentMessage);
       const timer = setTimeout(() => {
         useStore.getState().setAgentMessage(null);
-      }, 15000 + agentMessage.length * 50);
+      }, Math.min(12000, 5000 + agentMessage.length * 40));
       return () => clearTimeout(timer);
     } else {
       setDisplayMessage(null);
     }
   }, [agentMessage]);
-
-  let timeStatus = 'Memproses...';
-  let timeColor = 'text-emerald-300';
-  if (thinkTime > 15) {
-    timeStatus = 'Agak lambat...';
-    timeColor = 'text-rose-300';
-  } else if (thinkTime > 7) {
-    timeStatus = 'Normal...';
-    timeColor = 'text-amber-300';
-  }
 
   const isVisible = isThinking || isActing || !!displayMessage;
   
@@ -96,16 +86,15 @@ export const AgentCursor: React.FC = () => {
       {/* SPEECH BUBBLE */}
       {displayMessage && (
         <div className="absolute bottom-8 left-4 z-50 animate-in slide-in-from-bottom-2 fade-in duration-300 pointer-events-auto">
-          <details className="relative rounded-2xl rounded-bl-none bg-white shadow-2xl border border-slate-200 overflow-hidden group min-w-[200px] max-w-[320px]">
-            <summary className="p-3 text-sm font-semibold text-trido cursor-pointer hover:bg-slate-50 list-none flex items-center gap-2 select-none [&::-webkit-details-marker]:hidden relative">
+          <details className="relative rounded-surface rounded-bl-none bg-white shadow-float border border-ink/10 overflow-hidden group min-w-[200px] max-w-[320px]">
+            <summary className="p-3 text-sm font-semibold text-trido cursor-pointer hover:bg-paper list-none flex items-center gap-2 select-none [&::-webkit-details-marker]:hidden relative">
               <span className="relative flex h-2 w-2 mr-1">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-trido opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-trido"></span>
               </span>
-              Trido AI Merespons
+              Jawaban Trido
               <ChevronDown size={16} className="ml-auto group-open:rotate-180 transition-transform" />
             </summary>
-            <div className="px-3 pb-3 pt-1 text-xs font-medium text-ink border-t border-slate-100 max-h-[300px] overflow-y-auto whitespace-pre-wrap">
+            <div className="px-3 pb-3 pt-2 text-sm text-ink border-t border-ink/10 max-h-[300px] overflow-y-auto whitespace-pre-wrap">
               {displayMessage}
             </div>
             {/* Tail */}
@@ -143,7 +132,7 @@ export const AgentCursor: React.FC = () => {
         ref={badgeRef}
         className={`
           absolute left-5 top-5 flex items-center gap-2 whitespace-nowrap rounded-br-xl rounded-bl-xl rounded-tr-xl 
-          bg-trido px-3 py-1.5 text-xs font-bold text-white shadow-xl
+          bg-ink px-3 py-1.5 text-sm font-semibold text-white shadow-float
           transition-all duration-300 origin-top-left
           ${(isThinking || currentAction) ? 'opacity-100 scale-100' : 'opacity-0 scale-75'}
         `}
@@ -154,11 +143,7 @@ export const AgentCursor: React.FC = () => {
               <div className="h-2 w-2 animate-bounce rounded-full bg-white" />
               <span>{currentAction || t('thinking', 'Berpikir...')}</span>
             </div>
-            <div className={`flex items-center gap-1.5 ${timeColor} text-[10px] w-full font-mono bg-black/20 px-1.5 py-0.5 rounded`}>
-              <Timer size={10} />
-              <span>{thinkTime}s</span>
-              <span className="ml-1 opacity-80">{timeStatus}</span>
-            </div>
+            {thinkTime >= 5 && <span className="text-xs font-medium text-white/70 tabular-nums">{thinkTime} detik</span>}
           </div>
         )}
         {!isThinking && currentAction && (
