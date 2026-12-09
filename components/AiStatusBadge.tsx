@@ -1,13 +1,12 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { WifiOff, Cloud, AlertTriangle, Settings } from 'lucide-react';
+import { Button } from './ui/Button';
 
 interface AiStatusBadgeProps {
   status: {
     mode?: 'agent' | 'gemini' | 'ollama' | 'vertex' | 'unavailable';
     text: string;
     detail: string;
-    color: string;
+    ready?: boolean;
     dot: string;
     action?: string | null;
   };
@@ -15,49 +14,30 @@ interface AiStatusBadgeProps {
   onClick?: () => void;
 }
 
+/**
+ * Which AI is answering, in one quiet line. When it is ready this is a ghost button to the
+ * settings. When it is not, the problem is plain text and the way out is one outlined button,
+ * so the header's only filled button stays "Asisten".
+ */
 export const AiStatusBadge: React.FC<AiStatusBadgeProps> = ({ status, onPullModel, onClick }) => {
-  const isOffline = status.mode === 'ollama' || status.text.toLowerCase().includes('offline');
+  const ready = status.ready !== false && status.mode !== 'unavailable';
+  const dot = <span aria-hidden className={`size-2 rounded-full shrink-0 ${status.dot}`} />;
+
+  if (ready) {
+    return (
+      <Button variant="ghost" onClick={onClick} title={`${status.detail} (Pengaturan)`} className="min-w-0 max-w-full">
+        {dot}
+        <span className="truncate font-medium">{status.text}</span>
+      </Button>
+    );
+  }
 
   return (
-    <div
-      onClick={onClick}
-      title={`${status.text}: ${status.detail} (Klik untuk pengaturan)`}
-      className={`flex items-center gap-2.5 ${status.color} backdrop-blur px-3.5 py-1.5 rounded-full border shadow-xs transition-all group relative cursor-pointer hover:shadow-sm hover:scale-[1.01] select-none`}
-    >
-      <div className="flex items-center justify-center shrink-0">
-        {isOffline ? <WifiOff size={16} />
-          : status.mode === 'unavailable' ? <AlertTriangle size={16} />
-          : <Cloud size={16} />}
-      </div>
-
-      <div className="flex items-center gap-1.5">
-        <div className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
-        <span className="font-bold text-xs tracking-tight">{status.text}</span>
-      </div>
-
-      {status.action === 'PULL_MODEL' && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onPullModel();
-          }}
-          className="ml-1 bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-tighter transition-all active:scale-95 cursor-pointer shadow-sm"
-        >
-          Unduh Model
-        </button>
-      )}
-
-      {status.action === 'OPEN_SETTINGS' && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            if (onClick) onClick();
-          }}
-          className="ml-1 bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1 shadow-sm"
-        >
-          <Settings size={14} /> Buka Pengaturan
-        </button>
-      )}
+    <div role="status" title={status.detail} className="flex items-center gap-3 min-w-0 max-w-full text-sm">
+      {dot}
+      <span className="truncate font-medium text-amber-800">{status.text}</span>
+      {status.action === 'PULL_MODEL' && <Button onClick={onPullModel}>Unduh model</Button>}
+      {status.action === 'OPEN_SETTINGS' && <Button onClick={onClick}>Atur AI</Button>}
     </div>
   );
 };

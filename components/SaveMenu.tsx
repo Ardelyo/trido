@@ -9,6 +9,7 @@ import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
 import { downloadFile } from '../utils/smartExport';
 import { tween } from '../design/motion';
+import { Button, IconButton } from './ui/Button';
 
 interface SaveMenuProps {
   onExportClick: () => void;
@@ -113,27 +114,26 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
 
   return (
     <div className="relative font-sans" ref={menuRef}>
-      {/* Top Bar Trigger Button */}
-      <button 
-        type="button"
-        onClick={() => setIsOpen(!isOpen)} 
-        className="hidden sm:flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs active:scale-95 cursor-pointer"
-        title="Simpan sesi papan tulis ke penyimpanan lokal (Ctrl+S)"
+      {/* Top bar trigger: a quiet button, so the header keeps one filled action. */}
+      <Button
+        variant="ghost"
+        pressed={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+        title="Simpan papan ke penyimpanan lokal (Ctrl+S)"
+        className="hidden sm:inline-flex"
+        icon={<Save size={16} className={isSaving ? 'animate-pulse text-trido' : isSavedDone ? 'text-emerald-600' : 'text-trido'} />}
       >
-        <Save size={16} className={isSaving ? "animate-pulse text-trido" : isSavedDone ? "text-emerald-600" : "text-trido"} /> 
         <span className="hidden md:inline">{isSavedDone ? 'Tersimpan' : t('save', 'Simpan')}</span>
-        <ChevronDown size={14} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {/* Mobile view simple trigger button */}
-      <button 
-        type="button"
-        onClick={() => setIsOpen(!isOpen)} 
-        className="flex sm:hidden p-2.5 text-slate-700 hover:text-ink border border-slate-200/80 bg-white/80 hover:bg-white backdrop-blur rounded-full transition-all shadow-xs active:scale-95 cursor-pointer"
-        title="Simpan"
-      >
-        <Save size={18} className="text-trido" />
-      </button>
+        <ChevronDown size={14} className={`text-ink/40 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </Button>
+      {/* Small screens: icon only. */}
+      <IconButton
+        label="Simpan"
+        pressed={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+        className="sm:hidden"
+        icon={<Save size={18} className="text-trido" />}
+      />
 
       <AnimatePresence>
         {isOpen && (

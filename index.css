@@ -44,6 +44,11 @@
   --color-ring: hsl(var(--ring));
 }
 
+/* Smallest touch target. 44 px while preparing a lesson; 56 px in Kelas mode, when the board is
+   used standing up and read from across the room. Buttons are never shorter than this. */
+:root { --hit: 2.75rem; }
+[data-density="kelas"] { --hit: 3.5rem; }
+
 :root {
   /* LIGHT THEME (Clean, Modern, Uncompressed) */
   --background: 210 40% 98%; /* #f8fafc */
