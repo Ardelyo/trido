@@ -29,7 +29,30 @@ export function buildComponentPayload(
   let height = 400;
 
   if (cType === 'DOCUMENT_PAGE' || cType === 'MARKDOWN_NOTE') {
-    width = 600; height = 700;
+    // Size the card to its content: a three-line note should not be a 700px empty sheet.
+    const isDoc = cType === 'DOCUMENT_PAGE';
+    width = isDoc ? 640 : 520;
+    const md = String(configObj.markdown || '');
+    // Notes use 19px type (about 30px a line, 44 characters); documents 16px (28px, 70).
+    const charsPerLine = isDoc ? 70 : 44;
+    const linePx = isDoc ? 28 : 30;
+    let lines = 0;
+    for (const raw of md.split('\n')) {
+      const line = raw.trim();
+      if (!line) { lines += 0.4; continue; }
+      if (/^#{1,3}\s/.test(line)) { lines += 2.4; continue; }
+      if (/^\|?\s*:?-{3,}/.test(line)) continue; // table separator row
+      if (/^\|/.test(line)) { lines += 1.5; continue; }
+      if (/^>/.test(line)) { lines += 2.2 + Math.ceil(line.length / charsPerLine); continue; }
+      lines += Math.max(1, Math.ceil(line.length / charsPerLine));
+    }
+    const sources = Array.isArray(configObj.sources) ? configObj.sources.length : 0;
+    const estimate = 110 + lines * linePx + (sources ? 70 + sources * 28 : 0);
+    height = Math.round(Math.min(isDoc ? 900 : 760, Math.max(isDoc ? 360 : 240, estimate)));
+  } else if (cType === 'IMAGE_URL') {
+    width = 520;
+    const ratio = Number(configObj.height) > 0 && Number(configObj.width) > 0 ? Number(configObj.height) / Number(configObj.width) : 0.66;
+    height = Math.round(Math.min(720, Math.max(260, (width - 24) * Math.min(1.4, ratio) + 96)));
   } else if (cType === 'QUIZ_MULTIPLE_CHOICE') {
     width = 480; height = 520;
     if (Array.isArray(configObj.questions) && configObj.questions.length > 1) {

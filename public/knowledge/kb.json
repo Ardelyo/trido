@@ -7,7 +7,17 @@
       "id": "km-fase",
       "topic": "kurikulum",
       "title": "Fase dalam Kurikulum Merdeka",
-      "tags": ["fase", "kelas", "jenjang", "grade", "phase", "SD", "SMP", "SMA", "capaian pembelajaran"],
+      "tags": [
+        "fase",
+        "kelas",
+        "jenjang",
+        "grade",
+        "phase",
+        "SD",
+        "SMP",
+        "SMA",
+        "capaian pembelajaran"
+      ],
       "body": "Capaian Pembelajaran (CP) disusun per fase, bukan per kelas. Fase Fondasi: PAUD. Fase A: kelas 1-2 SD. Fase B: kelas 3-4 SD. Fase C: kelas 5-6 SD. Fase D: kelas 7-9 SMP. Fase E: kelas 10 SMA/SMK. Fase F: kelas 11-12 SMA/SMK. Guru boleh mengatur urutan dan kecepatan materi di dalam satu fase sesuai kesiapan murid.",
       "source": "Kemendikbudristek, Kurikulum Merdeka (Permendikbudristek No. 12 Tahun 2024 tentang Kurikulum)"
     },
@@ -15,7 +25,15 @@
       "id": "km-cp-tp-atp",
       "topic": "kurikulum",
       "title": "CP, Tujuan Pembelajaran (TP) dan Alur Tujuan Pembelajaran (ATP)",
-      "tags": ["CP", "TP", "ATP", "tujuan pembelajaran", "learning objective", "modul ajar", "perencanaan"],
+      "tags": [
+        "CP",
+        "TP",
+        "ATP",
+        "tujuan pembelajaran",
+        "learning objective",
+        "modul ajar",
+        "perencanaan"
+      ],
       "body": "CP adalah kompetensi yang dicapai di akhir fase. Guru menurunkan CP menjadi Tujuan Pembelajaran (TP) yang konkret dan terukur, lalu menyusunnya menjadi Alur Tujuan Pembelajaran (ATP) berurutan sepanjang fase. TP yang baik memuat kompetensi (kata kerja yang bisa diamati) dan konten (materi), misalnya 'murid dapat menjelaskan proses fotosintesis dengan diagram'. Satu pertemuan biasanya fokus pada satu sampai tiga TP.",
       "source": "Kemendikbudristek, Panduan Pembelajaran dan Asesmen (edisi revisi)"
     },
@@ -23,7 +41,13 @@
       "id": "km-modul-ajar",
       "topic": "kurikulum",
       "title": "Komponen modul ajar",
-      "tags": ["modul ajar", "RPP", "lesson plan", "rencana pelajaran", "perencanaan"],
+      "tags": [
+        "modul ajar",
+        "RPP",
+        "lesson plan",
+        "rencana pelajaran",
+        "perencanaan"
+      ],
       "body": "Modul ajar memuat: identitas (mata pelajaran, fase/kelas, alokasi waktu), tujuan pembelajaran, pemahaman bermakna, pertanyaan pemantik, kegiatan pembelajaran (pendahuluan, inti, penutup), asesmen (diagnostik, formatif, sumatif), serta pengayaan dan remedial. Guru boleh menyederhanakan formatnya; yang penting tujuan, kegiatan dan asesmen saling selaras.",
       "source": "Kemendikbudristek, Panduan Pembelajaran dan Asesmen"
     },
@@ -31,7 +55,14 @@
       "id": "pm-prinsip",
       "topic": "kurikulum",
       "title": "Pembelajaran Mendalam: berkesadaran, bermakna, menggembirakan",
-      "tags": ["pembelajaran mendalam", "deep learning", "mindful", "meaningful", "joyful", "pendekatan"],
+      "tags": [
+        "pembelajaran mendalam",
+        "deep learning",
+        "mindful",
+        "meaningful",
+        "joyful",
+        "pendekatan"
+      ],
       "body": "Pendekatan Pembelajaran Mendalam menekankan tiga prinsip: berkesadaran (murid tahu tujuan belajarnya dan mengatur dirinya), bermakna (materi dikaitkan dengan kehidupan nyata dan bisa diterapkan), dan menggembirakan (suasana positif, menantang, dan membuat murid ingin terlibat). Pengalaman belajarnya bergerak dari memahami, mengaplikasi, sampai merefleksi.",
       "source": "Kemendikdasmen, Naskah Akademik Pembelajaran Mendalam (2025)"
     },
@@ -39,7 +70,13 @@
       "id": "pm-profil-lulusan",
       "topic": "kurikulum",
       "title": "Delapan dimensi profil lulusan",
-      "tags": ["profil lulusan", "dimensi", "karakter", "profil pelajar pancasila", "kompetensi"],
+      "tags": [
+        "profil lulusan",
+        "dimensi",
+        "karakter",
+        "profil pelajar pancasila",
+        "kompetensi"
+      ],
       "body": "Pembelajaran Mendalam menargetkan delapan dimensi profil lulusan: keimanan dan ketakwaan kepada Tuhan YME, kewargaan, penalaran kritis, kreativitas, kolaborasi, kemandirian, kesehatan, dan komunikasi. Sebelumnya Kurikulum Merdeka memakai enam dimensi Profil Pelajar Pancasila: beriman dan bertakwa serta berakhlak mulia, berkebinekaan global, bergotong royong, mandiri, bernalar kritis, dan kreatif.",
       "source": "Kemendikdasmen, Naskah Akademik Pembelajaran Mendalam (2025); Kemendikbudristek, Profil Pelajar Pancasila"
     },
@@ -47,7 +84,15 @@
       "id": "struktur-pertemuan",
       "topic": "pedagogi",
       "title": "Struktur satu pertemuan: pendahuluan, inti, penutup",
-      "tags": ["pendahuluan", "inti", "penutup", "alur kelas", "lesson flow", "apersepsi", "waktu"],
+      "tags": [
+        "pendahuluan",
+        "inti",
+        "penutup",
+        "alur kelas",
+        "lesson flow",
+        "apersepsi",
+        "waktu"
+      ],
       "body": "Pendahuluan (sekitar 10-15% waktu): salam, apersepsi (kaitkan dengan materi lalu atau pengalaman murid), pertanyaan pemantik, dan sampaikan tujuan. Inti (sekitar 70%): eksplorasi, diskusi, latihan terbimbing lalu mandiri, dengan cek pemahaman berkala. Penutup (sekitar 15%): rangkuman bersama, refleksi, exit ticket, dan informasi pertemuan berikut. Untuk 2 x 40 menit: kira-kira 10 menit pendahuluan, 55 menit inti, 15 menit penutup.",
       "source": "Praktik umum perencanaan pembelajaran; Panduan Pembelajaran dan Asesmen"
     },
@@ -55,7 +100,14 @@
       "id": "strategi-tps",
       "topic": "pedagogi",
       "title": "Think-Pair-Share",
-      "tags": ["think pair share", "diskusi", "berpasangan", "kolaborasi", "strategi", "aktif"],
+      "tags": [
+        "think pair share",
+        "diskusi",
+        "berpasangan",
+        "kolaborasi",
+        "strategi",
+        "aktif"
+      ],
       "body": "Guru memberi satu pertanyaan terbuka. Think: murid berpikir sendiri 1-2 menit. Pair: berdiskusi dengan teman sebangku 2-3 menit. Share: beberapa pasangan berbagi ke kelas. Cocok untuk memancing partisipasi murid yang pemalu dan mengecek pemahaman sebelum masuk materi baru. Di Trido: pasang timer untuk tiap tahap dan pakai roda acak untuk memilih pasangan yang berbagi.",
       "source": "Lyman, F. (1981), The Responsive Classroom Discussion"
     },
@@ -63,7 +115,14 @@
       "id": "strategi-jigsaw",
       "topic": "pedagogi",
       "title": "Jigsaw",
-      "tags": ["jigsaw", "kelompok ahli", "kooperatif", "kolaborasi", "strategi", "diskusi kelompok"],
+      "tags": [
+        "jigsaw",
+        "kelompok ahli",
+        "kooperatif",
+        "kolaborasi",
+        "strategi",
+        "diskusi kelompok"
+      ],
       "body": "Materi dibagi menjadi beberapa bagian. Tiap murid di kelompok asal mendapat satu bagian, lalu berkumpul di kelompok ahli dengan murid lain yang mendapat bagian sama untuk mendalaminya. Setelah itu mereka kembali ke kelompok asal dan mengajarkan bagiannya. Cocok untuk materi yang bisa dipecah (misalnya bagian-bagian sel atau tokoh sejarah). Di Trido: buat catatan per bagian dan papan skor kelompok.",
       "source": "Aronson, E. (1978), The Jigsaw Classroom"
     },
@@ -71,7 +130,14 @@
       "id": "strategi-pbl",
       "topic": "pedagogi",
       "title": "Problem-Based Learning (PBL)",
-      "tags": ["PBL", "problem based learning", "pembelajaran berbasis masalah", "masalah nyata", "strategi", "sintaks"],
+      "tags": [
+        "PBL",
+        "problem based learning",
+        "pembelajaran berbasis masalah",
+        "masalah nyata",
+        "strategi",
+        "sintaks"
+      ],
       "body": "Sintaks PBL: 1) orientasi murid pada masalah nyata, 2) mengorganisasi murid untuk belajar, 3) membimbing penyelidikan individu atau kelompok, 4) mengembangkan dan menyajikan hasil, 5) menganalisis dan mengevaluasi proses pemecahan masalah. Masalah yang baik terbuka, relevan dengan lingkungan murid, dan tidak punya satu jawaban tunggal.",
       "source": "Arends, R. (2012), Learning to Teach"
     },
@@ -79,7 +145,13 @@
       "id": "strategi-pjbl",
       "topic": "pedagogi",
       "title": "Project-Based Learning (PjBL)",
-      "tags": ["PjBL", "project based learning", "proyek", "produk", "strategi"],
+      "tags": [
+        "PjBL",
+        "project based learning",
+        "proyek",
+        "produk",
+        "strategi"
+      ],
       "body": "PjBL berpusat pada pertanyaan pendorong dan berakhir dengan produk nyata. Langkahnya: tentukan pertanyaan mendasar, rancang proyek, susun jadwal, pantau kemajuan, uji hasil, dan evaluasi pengalaman. Cocok untuk beberapa pertemuan. Di Trido: daftar tugas untuk tahapan proyek dan timer untuk sesi kerja.",
       "source": "Buck Institute for Education (PBLWorks), Gold Standard PBL"
     },
@@ -87,7 +159,18 @@
       "id": "strategi-inkuiri",
       "topic": "pedagogi",
       "title": "Pembelajaran inkuiri dan 5E",
-      "tags": ["inkuiri", "inquiry", "5E", "engage", "explore", "explain", "elaborate", "evaluate", "sains", "IPA"],
+      "tags": [
+        "inkuiri",
+        "inquiry",
+        "5E",
+        "engage",
+        "explore",
+        "explain",
+        "elaborate",
+        "evaluate",
+        "sains",
+        "IPA"
+      ],
       "body": "Model 5E: Engage (pancing rasa ingin tahu dengan fenomena), Explore (murid menyelidiki atau bereksperimen), Explain (murid menjelaskan temuannya, guru meluruskan konsep), Elaborate (terapkan pada situasi baru), Evaluate (nilai pemahaman). Sangat cocok untuk IPA. Di Trido: simulasi interaktif untuk Explore dan peta konsep untuk Explain.",
       "source": "Bybee, R. et al. (2006), The BSCS 5E Instructional Model"
     },
@@ -95,7 +178,14 @@
       "id": "strategi-exit-ticket",
       "topic": "asesmen",
       "title": "Exit ticket",
-      "tags": ["exit ticket", "tiket keluar", "refleksi", "formatif", "penutup", "cek pemahaman"],
+      "tags": [
+        "exit ticket",
+        "tiket keluar",
+        "refleksi",
+        "formatif",
+        "penutup",
+        "cek pemahaman"
+      ],
       "body": "Di akhir pelajaran murid menjawab 1-3 pertanyaan singkat: satu hal yang dipelajari, satu yang masih membingungkan, dan satu soal cepat tentang inti materi. Guru memakai jawabannya untuk merencanakan pertemuan berikut. Di Trido: kuis singkat 2-3 soal atau satu soal esai pendek.",
       "source": "Praktik asesmen formatif (Wiliam, D. 2011, Embedded Formative Assessment)"
     },
@@ -103,7 +193,14 @@
       "id": "asesmen-jenis",
       "topic": "asesmen",
       "title": "Asesmen diagnostik, formatif, dan sumatif",
-      "tags": ["asesmen", "diagnostik", "formatif", "sumatif", "penilaian", "assessment"],
+      "tags": [
+        "asesmen",
+        "diagnostik",
+        "formatif",
+        "sumatif",
+        "penilaian",
+        "assessment"
+      ],
       "body": "Asesmen diagnostik di awal untuk mengetahui kesiapan dan gaya belajar murid. Asesmen formatif selama proses untuk memberi umpan balik dan menyesuaikan pengajaran; tidak harus diberi nilai. Asesmen sumatif di akhir lingkup materi untuk mengukur ketercapaian tujuan. Kurikulum Merdeka menekankan formatif, dan hasil diagnostik dipakai untuk diferensiasi.",
       "source": "Kemendikbudristek, Panduan Pembelajaran dan Asesmen"
     },
@@ -111,7 +208,16 @@
       "id": "bloom-level",
       "topic": "asesmen",
       "title": "Taksonomi Bloom revisi (C1-C6)",
-      "tags": ["bloom", "taksonomi", "HOTS", "LOTS", "kata kerja operasional", "level kognitif", "C1", "C6"],
+      "tags": [
+        "bloom",
+        "taksonomi",
+        "HOTS",
+        "LOTS",
+        "kata kerja operasional",
+        "level kognitif",
+        "C1",
+        "C6"
+      ],
       "body": "C1 Mengingat (menyebutkan, mendefinisikan), C2 Memahami (menjelaskan, merangkum, memberi contoh), C3 Menerapkan (menghitung, menggunakan, mendemonstrasikan), C4 Menganalisis (membandingkan, menguraikan, menemukan hubungan), C5 Mengevaluasi (menilai, memberi alasan, mengkritik), C6 Mencipta (merancang, menyusun, membuat). C1-C3 sering disebut LOTS, C4-C6 HOTS. Kuis yang seimbang mencampur level, misalnya 40% C1-C2, 30% C3, 30% C4-C6.",
       "source": "Anderson, L. & Krathwohl, D. (2001), A Taxonomy for Learning, Teaching, and Assessing"
     },
@@ -119,7 +225,14 @@
       "id": "soal-pg",
       "topic": "asesmen",
       "title": "Menulis soal pilihan ganda yang baik",
-      "tags": ["pilihan ganda", "multiple choice", "pengecoh", "distractor", "soal", "kuis"],
+      "tags": [
+        "pilihan ganda",
+        "multiple choice",
+        "pengecoh",
+        "distractor",
+        "soal",
+        "kuis"
+      ],
       "body": "Pokok soal jelas dan berdiri sendiri. Satu jawaban benar yang tidak bisa diperdebatkan. Pengecoh masuk akal dan berasal dari miskonsepsi umum murid, bukan jawaban asal. Panjang pilihan setara. Hindari 'semua benar', 'semua salah', dan negasi ganda. Untuk HOTS, pakai stimulus seperti kasus, tabel, atau gambar lalu minta murid menganalisis.",
       "source": "Haladyna, T. et al. (2002), A Review of Multiple-Choice Item-Writing Guidelines"
     },
@@ -127,7 +240,13 @@
       "id": "soal-esai-rubrik",
       "topic": "asesmen",
       "title": "Soal esai dan rubrik sederhana",
-      "tags": ["esai", "uraian", "rubrik", "essay", "penskoran"],
+      "tags": [
+        "esai",
+        "uraian",
+        "rubrik",
+        "essay",
+        "penskoran"
+      ],
       "body": "Soal esai cocok untuk C4-C6. Tulis perintah yang jelas (jelaskan, bandingkan, rancang) dan batas panjang jawaban. Rubrik sederhana punya 3-4 kriteria (misalnya ketepatan konsep, alasan, contoh, bahasa) dan 3-4 level (belum, mulai berkembang, cakap, mahir) dengan deskripsi singkat tiap level.",
       "source": "Brookhart, S. (2013), How to Create and Use Rubrics"
     },
@@ -135,7 +254,16 @@
       "id": "diferensiasi",
       "topic": "inklusi",
       "title": "Pembelajaran berdiferensiasi",
-      "tags": ["diferensiasi", "differentiated instruction", "konten", "proses", "produk", "lingkungan belajar", "kesiapan", "minat"],
+      "tags": [
+        "diferensiasi",
+        "differentiated instruction",
+        "konten",
+        "proses",
+        "produk",
+        "lingkungan belajar",
+        "kesiapan",
+        "minat"
+      ],
       "body": "Guru menyesuaikan pembelajaran dengan kesiapan, minat, dan profil belajar murid lewat empat aspek: konten (apa yang dipelajari, misalnya teks dengan tingkat kesulitan berbeda), proses (cara belajar, misalnya kelompok terbimbing dan kelompok mandiri), produk (cara menunjukkan pemahaman, misalnya poster, lisan, atau tulisan), dan lingkungan belajar (tata ruang dan suasana). Mulai dari satu aspek saja per pertemuan.",
       "source": "Tomlinson, C. A. (2017), How to Differentiate Instruction in Academically Diverse Classrooms; Kemendikbudristek"
     },
@@ -143,7 +271,15 @@
       "id": "udl",
       "topic": "inklusi",
       "title": "Universal Design for Learning (UDL)",
-      "tags": ["UDL", "universal design", "desain universal", "inklusi", "representasi", "keterlibatan", "ekspresi"],
+      "tags": [
+        "UDL",
+        "universal design",
+        "desain universal",
+        "inklusi",
+        "representasi",
+        "keterlibatan",
+        "ekspresi"
+      ],
       "body": "UDL merancang pelajaran agar sejak awal bisa diakses semua murid, lewat tiga prinsip: banyak cara keterlibatan (pilihan, relevansi, umpan balik), banyak cara representasi (teks, gambar, audio, diagram, teks yang dibacakan), dan banyak cara aksi dan ekspresi (menjawab lisan, tulis, gambar, atau alat bantu). Contoh: materi di papan juga dibacakan dan dirangkum dalam peta konsep.",
       "source": "CAST (2024), Universal Design for Learning Guidelines 3.0"
     },
@@ -151,7 +287,14 @@
       "id": "inklusi-tunanetra",
       "topic": "inklusi",
       "title": "Murid dengan hambatan penglihatan",
-      "tags": ["tunanetra", "low vision", "penglihatan", "visual impairment", "aksesibilitas", "kontras"],
+      "tags": [
+        "tunanetra",
+        "low vision",
+        "penglihatan",
+        "visual impairment",
+        "aksesibilitas",
+        "kontras"
+      ],
       "body": "Bacakan semua yang ditulis di papan. Pakai huruf besar, kontras tinggi, dan jangan hanya mengandalkan warna untuk membedakan informasi. Jelaskan diagram dengan kata-kata secara berurutan. Beri materi digital yang bisa dibaca pembaca layar sebelum pelajaran. Dudukkan murid di dekat papan atau sumber suara guru.",
       "source": "Panduan pendidikan inklusif; WCAG 2.2 (W3C) untuk kontras dan alternatif teks"
     },
@@ -159,7 +302,14 @@
       "id": "inklusi-tunarungu",
       "topic": "inklusi",
       "title": "Murid dengan hambatan pendengaran",
-      "tags": ["tunarungu", "hambatan pendengaran", "hearing impairment", "visual", "teks", "bahasa isyarat"],
+      "tags": [
+        "tunarungu",
+        "hambatan pendengaran",
+        "hearing impairment",
+        "visual",
+        "teks",
+        "bahasa isyarat"
+      ],
       "body": "Hadapkan wajah ke kelas saat berbicara dan jangan bicara sambil menulis membelakangi murid. Tulis instruksi penting dan kata kunci di papan. Pakai visual, diagram, dan teks ringkas. Beri waktu ekstra untuk membaca. Ulangi pertanyaan dari murid lain sebelum menjawab. Kenali BISINDO bila murid memakainya.",
       "source": "Panduan pendidikan inklusif"
     },
@@ -167,7 +317,14 @@
       "id": "inklusi-adhd",
       "topic": "inklusi",
       "title": "Murid dengan ADHD atau sulit fokus",
-      "tags": ["ADHD", "fokus", "konsentrasi", "hiperaktif", "perhatian", "attention"],
+      "tags": [
+        "ADHD",
+        "fokus",
+        "konsentrasi",
+        "hiperaktif",
+        "perhatian",
+        "attention"
+      ],
       "body": "Pecah tugas menjadi langkah pendek dengan target jelas. Pakai timer yang terlihat agar waktu terasa nyata. Selingi dengan gerak singkat setiap 10-15 menit. Beri instruksi satu per satu, tertulis dan lisan. Beri peran aktif (misalnya pemutar roda acak atau pencatat skor). Puji usaha secara spesifik dan segera.",
       "source": "Panduan pendidikan inklusif; praktik manajemen kelas"
     },
@@ -175,7 +332,13 @@
       "id": "inklusi-disleksia",
       "topic": "inklusi",
       "title": "Murid dengan disleksia",
-      "tags": ["disleksia", "dyslexia", "membaca", "kesulitan membaca", "teks"],
+      "tags": [
+        "disleksia",
+        "dyslexia",
+        "membaca",
+        "kesulitan membaca",
+        "teks"
+      ],
       "body": "Pakai huruf sans-serif yang cukup besar, spasi baris lega, dan kalimat pendek. Hindari blok teks panjang; pecah dengan poin dan visual. Bacakan instruksi. Izinkan jawaban lisan atau gambar. Beri waktu tambahan untuk membaca dan menulis, dan jangan meminta membaca nyaring tanpa persiapan.",
       "source": "British Dyslexia Association, Dyslexia Style Guide"
     },
@@ -183,7 +346,14 @@
       "id": "inklusi-guru-disabilitas",
       "topic": "inklusi",
       "title": "Guru dengan disabilitas fisik",
-      "tags": ["guru disabilitas", "disabilitas fisik", "motorik", "suara", "hands-free", "aksesibilitas guru"],
+      "tags": [
+        "guru disabilitas",
+        "disabilitas fisik",
+        "motorik",
+        "suara",
+        "hands-free",
+        "aksesibilitas guru"
+      ],
       "body": "Guru dengan hambatan tangan atau kaki bisa mengajar tanpa menulis atau berjalan ke papan: perintah suara untuk membuat peta konsep, timer, kuis, dan berpindah halaman; materi disiapkan sebelum kelas; murid diberi peran pembantu (misalnya pencatat). Trido dirancang bersama Pak Damar, guru Bahasa Indonesia di Bandung dengan disabilitas pada tangan dan kaki.",
       "source": "Trido, studi kasus desain bersama (docs/TEACHER_GUIDE.md)"
     },
@@ -191,7 +361,14 @@
       "id": "manajemen-kelas",
       "topic": "pedagogi",
       "title": "Manajemen kelas yang positif",
-      "tags": ["manajemen kelas", "classroom management", "disiplin", "rutinitas", "aturan kelas", "transisi"],
+      "tags": [
+        "manajemen kelas",
+        "classroom management",
+        "disiplin",
+        "rutinitas",
+        "aturan kelas",
+        "transisi"
+      ],
       "body": "Tetapkan 3-5 aturan kelas yang disusun bersama murid dan dirumuskan positif. Buat rutinitas tetap untuk awal dan akhir pelajaran. Beri tanda transisi yang jelas (timer, hitung mundur). Kenali perilaku baik secara spesifik. Untuk kerja kelompok, beri peran: ketua, pencatat, pengatur waktu, juru bicara.",
       "source": "Marzano, R. (2003), Classroom Management That Works"
     },
@@ -199,7 +376,13 @@
       "id": "pertanyaan-pemantik",
       "topic": "pedagogi",
       "title": "Pertanyaan pemantik",
-      "tags": ["pertanyaan pemantik", "driving question", "apersepsi", "rasa ingin tahu", "pembuka"],
+      "tags": [
+        "pertanyaan pemantik",
+        "driving question",
+        "apersepsi",
+        "rasa ingin tahu",
+        "pembuka"
+      ],
       "body": "Pertanyaan pemantik terbuka, dekat dengan pengalaman murid, dan memancing rasa ingin tahu. Contoh untuk fotosintesis: 'Kalau tumbuhan tidak makan seperti kita, dari mana mereka mendapat energi?' Untuk pecahan: 'Bagaimana cara membagi 3 martabak untuk 4 orang dengan adil?' Hindari pertanyaan yang jawabannya hanya ya atau tidak.",
       "source": "Kemendikbudristek, Panduan Pembelajaran dan Asesmen"
     },
@@ -207,7 +390,16 @@
       "id": "peta-konsep",
       "topic": "pedagogi",
       "title": "Kapan memakai peta konsep, diagram alur, atau tabel",
-      "tags": ["peta konsep", "mind map", "mindmap", "diagram alur", "flowchart", "tabel", "visualisasi", "graphic organizer"],
+      "tags": [
+        "peta konsep",
+        "mind map",
+        "mindmap",
+        "diagram alur",
+        "flowchart",
+        "tabel",
+        "visualisasi",
+        "graphic organizer"
+      ],
       "body": "Peta konsep (mind map) untuk menghubungkan ide di sekitar satu topik utama. Diagram alur (flowchart) untuk proses dan urutan, misalnya siklus air atau langkah eksperimen. Diagram urutan atau garis waktu untuk peristiwa sejarah. Tabel untuk membandingkan, misalnya ciri hewan vertebrata. Satu diagram sebaiknya punya 5-12 simpul agar terbaca dari belakang kelas.",
       "source": "Novak, J. & Cañas, A. (2008), The Theory Underlying Concept Maps"
     },
@@ -215,7 +407,14 @@
       "id": "retrieval-practice",
       "topic": "pedagogi",
       "title": "Latihan mengingat (retrieval practice) dan pengulangan berjarak",
-      "tags": ["retrieval practice", "latihan mengingat", "spaced repetition", "flashcard", "pengulangan", "memori"],
+      "tags": [
+        "retrieval practice",
+        "latihan mengingat",
+        "spaced repetition",
+        "flashcard",
+        "pengulangan",
+        "memori"
+      ],
       "body": "Mengingat kembali materi (lewat kuis tanpa nilai atau flashcard) lebih efektif daripada membaca ulang. Ulangi pada jarak yang makin panjang: hari berikutnya, seminggu kemudian, sebulan kemudian. Mulai pelajaran dengan 3 soal singkat dari pertemuan lalu. Di Trido: kartu flashcard dan kuis singkat.",
       "source": "Roediger, H. & Karpicke, J. (2006), Test-Enhanced Learning; Dunlosky, J. et al. (2013)"
     },
@@ -223,7 +422,15 @@
       "id": "gamifikasi",
       "topic": "pedagogi",
       "title": "Gamifikasi sederhana di kelas",
-      "tags": ["gamifikasi", "game", "permainan", "skor", "kompetisi", "motivasi", "roda acak"],
+      "tags": [
+        "gamifikasi",
+        "game",
+        "permainan",
+        "skor",
+        "kompetisi",
+        "motivasi",
+        "roda acak"
+      ],
       "body": "Pakai papan skor kelompok untuk kuis lisan, roda acak untuk memilih penjawab secara adil, dan timer untuk tantangan cepat. Jaga kompetisi tetap sehat: skor per kelompok, bukan per individu; hargai usaha dan kerja sama, bukan hanya jawaban benar. Akhiri dengan refleksi, bukan hanya pengumuman pemenang.",
       "source": "Praktik umum gamifikasi pembelajaran"
     },
@@ -231,7 +438,15 @@
       "id": "mapel-matematika",
       "topic": "mata pelajaran",
       "title": "Tips mengajar matematika",
-      "tags": ["matematika", "math", "konkret", "piktorial", "abstrak", "CPA", "grafik fungsi"],
+      "tags": [
+        "matematika",
+        "math",
+        "konkret",
+        "piktorial",
+        "abstrak",
+        "CPA",
+        "grafik fungsi"
+      ],
       "body": "Pakai urutan konkret, piktorial, abstrak (CPA): mulai dari benda nyata, lalu gambar atau diagram, baru simbol. Tunjukkan beberapa cara penyelesaian. Minta murid menjelaskan langkahnya, bukan hanya jawabannya. Untuk fungsi linear dan kuadrat, gambar grafiknya dan ubah koefisien agar murid melihat pengaruhnya.",
       "source": "Bruner, J. (1966); pendekatan CPA (Singapore Math)"
     },
@@ -239,7 +454,16 @@
       "id": "mapel-ipa",
       "topic": "mata pelajaran",
       "title": "Tips mengajar IPA",
-      "tags": ["IPA", "sains", "science", "eksperimen", "praktikum", "miskonsepsi", "fotosintesis", "simulasi"],
+      "tags": [
+        "IPA",
+        "sains",
+        "science",
+        "eksperimen",
+        "praktikum",
+        "miskonsepsi",
+        "fotosintesis",
+        "simulasi"
+      ],
       "body": "Mulai dari fenomena, ajak murid membuat prediksi, lalu uji dengan pengamatan, eksperimen, atau simulasi. Gali miskonsepsi umum, misalnya 'tumbuhan mendapat makanan dari tanah' atau 'benda berat jatuh lebih cepat'. Hubungkan konsep dengan lingkungan sekitar dan sertakan keselamatan kerja di laboratorium.",
       "source": "Praktik pendidikan IPA; model 5E"
     },
@@ -247,7 +471,15 @@
       "id": "mapel-bahasa-indonesia",
       "topic": "mata pelajaran",
       "title": "Tips mengajar Bahasa Indonesia",
-      "tags": ["bahasa indonesia", "teks", "membaca", "menulis", "literasi", "struktur teks", "puisi"],
+      "tags": [
+        "bahasa indonesia",
+        "teks",
+        "membaca",
+        "menulis",
+        "literasi",
+        "struktur teks",
+        "puisi"
+      ],
       "body": "Kurikulum Merdeka membagi Bahasa Indonesia ke elemen menyimak, membaca dan memirsa, berbicara dan mempresentasikan, serta menulis. Ajarkan struktur dan ciri kebahasaan suatu teks lewat contoh nyata, lalu minta murid menulis atau mempresentasikan teks serupa. Peta konsep membantu memetakan struktur teks.",
       "source": "Kemendikbudristek, Capaian Pembelajaran Bahasa Indonesia"
     },
@@ -255,7 +487,15 @@
       "id": "mapel-ips",
       "topic": "mata pelajaran",
       "title": "Tips mengajar IPS dan sejarah",
-      "tags": ["IPS", "sejarah", "geografi", "ekonomi", "garis waktu", "timeline", "sumber"],
+      "tags": [
+        "IPS",
+        "sejarah",
+        "geografi",
+        "ekonomi",
+        "garis waktu",
+        "timeline",
+        "sumber"
+      ],
       "body": "Pakai garis waktu dan peta untuk memberi konteks waktu dan tempat. Ajak murid membandingkan sumber dan sudut pandang. Kaitkan dengan isu di daerah murid. Diagram sebab akibat membantu menjelaskan peristiwa sejarah dan kegiatan ekonomi.",
       "source": "Praktik pendidikan IPS"
     },
@@ -263,17 +503,234 @@
       "id": "trido-alat",
       "topic": "trido",
       "title": "Alat yang tersedia di papan Trido",
-      "tags": ["trido", "alat", "fitur", "widget", "timer", "kuis", "peta konsep", "roda acak", "papan skor", "presensi", "kalkulator", "tabel periodik", "grafik"],
-      "body": "Papan Trido punya: catatan dan dokumen markdown (dengan rumus), peta konsep (markmap) dan diagram (mermaid: alur, urutan, garis waktu), kuis pilihan ganda, benar/salah, esai, menjodohkan dan flashcard, timer dan stopwatch, roda acak siswa, papan skor kelompok, presensi, daftar tugas, kalkulator, tabel periodik, konverter satuan, grafik fungsi, dan banyak halaman per papan. Semua bisa dibuat dengan perintah suara atau lewat asisten.",
+      "tags": [
+        "trido",
+        "alat",
+        "fitur",
+        "widget",
+        "timer",
+        "kuis",
+        "peta konsep",
+        "roda acak",
+        "papan skor",
+        "presensi",
+        "kalkulator",
+        "tabel periodik",
+        "grafik",
+        "gambar",
+        "sumber",
+        "wikipedia",
+        "bacakan",
+        "suara"
+      ],
+      "body": "Papan Trido punya: catatan dan dokumen markdown (dengan rumus dan daftar sumber), gambar dari Wikimedia dengan keterangan, peta konsep (markmap) dan diagram (mermaid: alur, urutan, garis waktu), kuis pilihan ganda, benar/salah, esai, menjodohkan dan flashcard, timer dan stopwatch, roda acak siswa, papan skor kelompok, presensi, daftar tugas, kalkulator, tabel periodik, konverter satuan, grafik fungsi, membacakan teks dengan suara browser, dan banyak halaman per papan. Agen bisa mencari fakta di Wikipedia (dengan izin guru) dan mencantumkan sumbernya. Semua bisa dibuat dengan perintah suara atau lewat asisten.",
       "source": "Trido (aplikasi ini)"
     },
     {
       "id": "trido-tidak-bisa",
       "topic": "trido",
       "title": "Yang tidak dilakukan Trido",
-      "tags": ["trido", "batasan", "tidak bisa", "rapor", "nilai", "orang tua", "data sekolah"],
-      "body": "Trido tidak menyimpan nilai rapor, tidak terhubung ke sistem data sekolah (Dapodik), tidak mengirim pesan ke murid atau orang tua, dan tidak menilai jawaban murid secara otomatis untuk rapor. Data papan tersimpan di browser guru.",
+      "tags": [
+        "trido",
+        "batasan",
+        "tidak bisa",
+        "rapor",
+        "nilai",
+        "orang tua",
+        "data sekolah"
+      ],
+      "body": "Trido tidak menyimpan nilai rapor, tidak terhubung ke sistem data sekolah (Dapodik), tidak mengirim pesan ke murid atau orang tua, tidak menilai jawaban murid secara otomatis untuk rapor, tidak membuka situs web selain pencarian Wikipedia, dan tidak memutar video. Data papan tersimpan di browser guru. Kunci AI guru hanya dikirim ke penyedia AI yang dipilih guru.",
       "source": "Trido (aplikasi ini)"
+    },
+    {
+      "id": "asesmen-diagnostik",
+      "topic": "asesmen",
+      "title": "Asesmen diagnostik di awal pembelajaran",
+      "tags": [
+        "diagnostik",
+        "awal",
+        "kesiapan",
+        "pengetahuan awal",
+        "non-kognitif",
+        "pemetaan",
+        "asesmen awal"
+      ],
+      "body": "Asesmen diagnostik dilakukan sebelum materi baru untuk memetakan kesiapan murid. Diagnostik kognitif mengecek pengetahuan prasyarat (misalnya 3-5 soal singkat atau pertanyaan lisan). Diagnostik non-kognitif mengenali minat, gaya belajar dan kondisi sosial-emosional (misalnya angket singkat atau obrolan). Hasilnya dipakai untuk mengelompokkan murid dan menentukan titik mulai, bukan untuk nilai rapor.",
+      "source": "Kemendikbudristek, Panduan Pembelajaran dan Asesmen"
+    },
+    {
+      "id": "kktp",
+      "topic": "asesmen",
+      "title": "Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)",
+      "tags": [
+        "kktp",
+        "kriteria",
+        "ketuntasan",
+        "kkm",
+        "tujuan pembelajaran",
+        "rubrik",
+        "interval"
+      ],
+      "body": "KKTP menggantikan KKM. Guru menetapkan sendiri bukti bahwa tujuan pembelajaran tercapai, dengan salah satu cara: deskripsi kriteria (daftar ciri yang harus tampak), rubrik (tingkat pencapaian, misalnya belum berkembang sampai sangat berkembang), atau interval nilai (misalnya 0-40 perlu bimbingan, 41-65 cukup, 66-85 baik, 86-100 sangat baik). KKTP dibuat per tujuan pembelajaran dan dikomunikasikan ke murid sejak awal.",
+      "source": "Kemendikbudristek, Panduan Pembelajaran dan Asesmen"
+    },
+    {
+      "id": "literasi-numerasi",
+      "topic": "pedagogi",
+      "title": "Literasi membaca dan numerasi di semua mata pelajaran",
+      "tags": [
+        "literasi",
+        "numerasi",
+        "membaca",
+        "asesmen nasional",
+        "akm",
+        "pemahaman bacaan",
+        "data"
+      ],
+      "body": "Asesmen Nasional mengukur literasi membaca (memahami, menggunakan dan merefleksikan teks) dan numerasi (memakai konsep matematika dalam konteks nyata). Keduanya bisa dilatih di semua mata pelajaran: minta murid menemukan informasi di teks, menyimpulkan, dan menilai isi teks; untuk numerasi, pakai tabel, grafik dan perhitungan dari konteks pelajaran. Teks dan data yang autentik lebih baik daripada soal hafalan.",
+      "source": "Kemendikbudristek, Asesmen Nasional (Pusat Asesmen Pendidikan)"
+    },
+    {
+      "id": "kelas-rangkap",
+      "topic": "pedagogi",
+      "title": "Mengajar kelas rangkap atau kelas besar",
+      "tags": [
+        "kelas rangkap",
+        "multigrade",
+        "kelas besar",
+        "sekolah kecil",
+        "kelompok",
+        "tutor sebaya"
+      ],
+      "body": "Di kelas rangkap (dua tingkat dalam satu ruang) atau kelas besar: pakai satu tema yang sama dengan tugas berbeda tingkat kesulitan, bagi kelompok tetap dengan peran jelas, gunakan tutor sebaya (murid yang lebih mahir membantu), dan bergantian memberi instruksi langsung ke satu kelompok sementara kelompok lain mengerjakan tugas mandiri dengan petunjuk tertulis di papan. Timer yang terlihat membantu mengatur pergantian.",
+      "source": "UNESCO (2015), Practical Tips for Teaching Multigrade Classes"
+    },
+    {
+      "id": "mapel-bahasa-inggris",
+      "topic": "mata pelajaran",
+      "title": "Tips mengajar Bahasa Inggris",
+      "tags": [
+        "bahasa inggris",
+        "english",
+        "kosakata",
+        "vocabulary",
+        "speaking",
+        "listening",
+        "efl"
+      ],
+      "body": "Utamakan komunikasi bermakna: kosakata diajarkan dalam konteks dan dengan gambar, lalu dipakai dalam kalimat. Gunakan pola sederhana berulang (chant, dialog pendek), kegiatan berpasangan agar semua murid berbicara, dan flashcard untuk pengulangan berjarak. Mulai dari mendengar dan berbicara, lalu membaca dan menulis. Koreksi kesalahan dengan mengulang bentuk yang benar, bukan memotong murid.",
+      "source": "Cameron, L. (2001), Teaching Languages to Young Learners; Kemendikbudristek, Capaian Pembelajaran Bahasa Inggris"
+    },
+    {
+      "id": "mapel-pjok",
+      "topic": "mata pelajaran",
+      "title": "Tips mengajar PJOK",
+      "tags": [
+        "pjok",
+        "olahraga",
+        "pendidikan jasmani",
+        "kebugaran",
+        "gerak",
+        "keselamatan"
+      ],
+      "body": "Setiap pertemuan PJOK: pemanasan, inti (pengenalan gerak, latihan, permainan), pendinginan. Maksimalkan waktu aktif bergerak; kelompok kecil lebih baik daripada antre panjang. Utamakan keselamatan (cek area dan alat, hidrasi). Modifikasi permainan agar semua murid, termasuk murid dengan disabilitas, bisa ikut (ukuran bola, jarak, aturan). Penilaian fokus pada kemajuan gerak dan sikap, bukan hanya hasil.",
+      "source": "Praktik pendidikan jasmani; Kemendikbudristek, Capaian Pembelajaran PJOK"
+    },
+    {
+      "id": "mapel-informatika",
+      "topic": "mata pelajaran",
+      "title": "Tips mengajar Informatika dan berpikir komputasional",
+      "tags": [
+        "informatika",
+        "berpikir komputasional",
+        "algoritma",
+        "coding",
+        "unplugged",
+        "dekomposisi",
+        "pola"
+      ],
+      "body": "Berpikir komputasional terdiri dari dekomposisi (memecah masalah), pengenalan pola, abstraksi, dan algoritma (langkah berurutan). Bisa diajarkan tanpa komputer (unplugged): menyusun langkah membuat teh, memberi instruksi jalan di grid, mengurutkan kartu. Diagram alur di papan membantu murid melihat urutan dan percabangan. Lanjutkan ke pemrograman blok sebelum teks.",
+      "source": "Wing, J. (2006), Computational Thinking; CS Unplugged (University of Canterbury)"
+    },
+    {
+      "id": "mapel-pancasila",
+      "topic": "mata pelajaran",
+      "title": "Tips mengajar Pendidikan Pancasila",
+      "tags": [
+        "pendidikan pancasila",
+        "ppkn",
+        "pkn",
+        "pancasila",
+        "kewarganegaraan",
+        "diskusi",
+        "nilai"
+      ],
+      "body": "Pendidikan Pancasila (dulu PPKn) lebih bermakna lewat kasus nyata di sekitar murid: aturan kelas, musyawarah memilih ketua kelas, gotong royong di lingkungan. Pakai diskusi, bermain peran, dan studi kasus; minta murid mengaitkan tindakan dengan sila yang relevan. Hindari hanya menghafal; nilai dan sikap dinilai lewat pengamatan dan refleksi.",
+      "source": "Kemendikbudristek, Capaian Pembelajaran Pendidikan Pancasila"
+    },
+    {
+      "id": "mapel-seni",
+      "topic": "mata pelajaran",
+      "title": "Tips mengajar Seni (rupa, musik, tari, teater)",
+      "tags": [
+        "seni",
+        "seni rupa",
+        "musik",
+        "tari",
+        "teater",
+        "kreativitas",
+        "apresiasi"
+      ],
+      "body": "Seimbangkan berkarya dan mengapresiasi. Mulai dari mengamati karya (gambar, lagu, gerak) dan bertanya: apa yang kamu lihat atau dengar, bagaimana rasanya, mengapa. Beri kebebasan memilih cara berekspresi dengan batasan jelas (bahan, waktu). Hargai proses: dokumentasikan langkah, bukan hanya hasil. Kenalkan seni budaya daerah sendiri.",
+      "source": "Kemendikbudristek, Capaian Pembelajaran Seni; praktik pendidikan seni"
+    },
+    {
+      "id": "media-visual",
+      "topic": "pedagogi",
+      "title": "Merancang media visual yang mudah dibaca",
+      "tags": [
+        "media",
+        "visual",
+        "slide",
+        "papan",
+        "keterbacaan",
+        "multimedia",
+        "gambar",
+        "desain"
+      ],
+      "body": "Prinsip multimedia: gambar plus kata lebih efektif daripada kata saja; buang hiasan yang tidak relevan; letakkan teks dekat gambar yang dijelaskan; jangan menumpuk teks panjang di layar sambil berbicara. Untuk papan kelas: huruf besar dan kontras tinggi, satu ide per kartu, poin pendek, sorot istilah kunci, dan beri ruang kosong.",
+      "source": "Mayer, R. (2009), Multimedia Learning"
+    },
+    {
+      "id": "keamanan-digital",
+      "topic": "pedagogi",
+      "title": "Literasi dan keamanan digital untuk murid",
+      "tags": [
+        "literasi digital",
+        "keamanan digital",
+        "hoaks",
+        "privasi",
+        "internet",
+        "sumber",
+        "cek fakta"
+      ],
+      "body": "Ajarkan murid memeriksa informasi: siapa penulisnya, kapan dibuat, apa buktinya, dan apakah sumber lain menyatakan hal yang sama (membaca lateral). Jaga data pribadi (nama lengkap, alamat, foto) dan jangan bagikan kata sandi. Contohkan di kelas dengan mencantumkan sumber setiap fakta yang ditampilkan di papan.",
+      "source": "Wineburg, S. & McGrew, S. (2017), Lateral Reading (Stanford History Education Group); Kominfo, Gerakan Nasional Literasi Digital"
+    },
+    {
+      "id": "umpan-balik",
+      "topic": "asesmen",
+      "title": "Memberi umpan balik yang efektif",
+      "tags": [
+        "umpan balik",
+        "feedback",
+        "formatif",
+        "koreksi",
+        "perbaikan",
+        "komentar"
+      ],
+      "body": "Umpan balik efektif menjawab tiga pertanyaan: ke mana tujuannya, sejauh mana murid sekarang, dan apa langkah berikutnya. Spesifik pada tugas dan prosesnya, bukan pada pribadi murid; diberikan segera; dan memberi kesempatan murid memperbaiki. Pujian umum (pintar, bagus) kurang berguna dibanding komentar tentang strategi yang dipakai.",
+      "source": "Hattie, J. & Timperley, H. (2007), The Power of Feedback"
     }
   ]
 }

@@ -2,6 +2,11 @@ import { useStore } from '../store';
 import type { AgentAction, DomElementState } from '../types';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
 import { buildComponentPayload, attendanceAction, scoreAction } from './componentPayload';
+import { useAgentConfig } from './agentConfig';
+import { askAgentChoice } from './agentConfirm';
+import type { SourceRef } from '../types';
+import { computeFitTransform } from '../utils/canvasView';
+import { getBoardContentBoundingBox } from '../utils/smartExport';
 
 /**
  * Trido's board, as the open agentic web runtime sees it.
@@ -46,6 +51,8 @@ let version = 0;
 export function installAgenticBoard(ref: { current: any }): void {
   canvasRef = ref;
   (window as any).TridoBoard = TridoBoard;
+  // Dev builds only: lets browser checks drive the chat state (not in production bundles).
+  if ((import.meta as any).env?.DEV) (window as any).__tridoStore = useStore;
   // Any board change from the page itself bumps the version, so a stale confirm is refused.
   useStore.subscribe((state, prev) => {
     if (state.domElements !== prev.domElements || state.currentPageIndex !== prev.currentPageIndex
@@ -62,7 +69,8 @@ function canvas(): any {
 function boardReady(): string | null {
   if (!canvas()) return 'The board is still loading. Ask the teacher to open the board and try again.';
   const s = useStore.getState();
-  if (s.isThinking) return 'Trido is busy with another request. Wait until it finishes, then try again.';
+  // During an agent turn isThinking is on for that very turn; only another request blocks.
+  if (s.isThinking && !s.agentTurnId) return 'Trido is busy with another request. Wait until it finishes, then try again.';
   return null;
 }
 
@@ -83,6 +91,73 @@ function gridPos(position?: string): { x: number; y: number } {
   if (p.includes('LEFT')) pt.x = tl.x + w / 6;
   if (p.includes('RIGHT')) pt.x = tl.x + w - w / 6;
   return pt;
+}
+
+
+/** Visible part of the board in world coordinates. */
+function visibleRect(): { x: number; y: number; w: number; h: number } | null {
+  const c = canvas();
+  const fabric = (window as any).fabric;
+  if (!c || !fabric) return null;
+  const invVpt = fabric.util.invertTransform(c.viewportTransform);
+  const tl = fabric.util.transformPoint({ x: 0, y: 0 }, invVpt);
+  const br = fabric.util.transformPoint({ x: c.getWidth(), y: c.getHeight() }, invVpt);
+  return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y };
+}
+
+/**
+ * Centre for a new card of this size: inside the visible board, in the requested area when
+ * it is free, otherwise wherever it overlaps the existing cards least.
+ */
+function placeCard(width: number, height: number, position?: string): { x: number; y: number } {
+  const view = visibleRect();
+  if (!view) return gridPos(position);
+  const m = 28;
+  const clampX = (x: number) => (width + 2 * m >= view.w ? view.x + view.w / 2 : Math.min(view.x + view.w - width / 2 - m, Math.max(view.x + width / 2 + m, x)));
+  const clampY = (y: number) => (height + 2 * m >= view.h ? view.y + view.h / 2 : Math.min(view.y + view.h - height / 2 - m, Math.max(view.y + height / 2 + m, y)));
+  const anchor = (p: string) => {
+    const x = p.includes('LEFT') ? view.x : p.includes('RIGHT') ? view.x + view.w : view.x + view.w / 2;
+    const y = p.includes('TOP') ? view.y : p.includes('BOTTOM') ? view.y + view.h : view.y + view.h / 2;
+    return { x: clampX(x), y: clampY(y) };
+  };
+  const boxes = Object.values(useStore.getState().domElements).map((el) => ({
+    x: el.x - (el.width * (el.scaleX || 1)) / 2, y: el.y - (el.height * (el.scaleY || 1)) / 2,
+    w: el.width * (el.scaleX || 1), h: el.height * (el.scaleY || 1),
+  }));
+  const overlap = (cx: number, cy: number) => boxes.reduce((sum, b) => {
+    const ox = Math.max(0, Math.min(cx + width / 2 + 16, b.x + b.w) - Math.max(cx - width / 2 - 16, b.x));
+    const oy = Math.max(0, Math.min(cy + height / 2 + 16, b.y + b.h) - Math.max(cy - height / 2 - 16, b.y));
+    return sum + ox * oy;
+  }, 0);
+  const requested = position && (GRID_POSITIONS as readonly string[]).includes(position) ? position : 'CENTER';
+  const candidates = [requested, ...GRID_POSITIONS.filter((p) => p !== requested)].map(anchor);
+  // A finer sweep finds gaps between cards that the nine anchors miss.
+  for (let i = 0; i <= 4; i++) for (let j = 0; j <= 3; j++) {
+    candidates.push({ x: clampX(view.x + (view.w * i) / 4), y: clampY(view.y + (view.h * j) / 3) });
+  }
+  let best = candidates[0];
+  let bestScore = overlap(best.x, best.y);
+  for (const c of candidates) {
+    if (bestScore === 0) break;
+    const score = overlap(c.x, c.y);
+    if (score < bestScore) { best = c; bestScore = score; }
+  }
+  if (bestScore > 0 && boxes.length) {
+    // No free spot on screen: put it beside everything (never on top of a card); the view
+    // is fitted to the new content when the agent turn ends (fitViewToContent).
+    const right = Math.max(...boxes.map((b) => b.x + b.w));
+    const top = Math.min(...boxes.map((b) => b.y));
+    return { x: right + 48 + width / 2, y: top + height / 2 };
+  }
+  return best;
+}
+
+/** True when this card lies fully inside the visible part of the board. */
+function isVisible(el: { x: number; y: number; width: number; height: number; scaleX?: number; scaleY?: number }): boolean {
+  const view = visibleRect();
+  if (!view) return true;
+  const w = el.width * (el.scaleX || 1); const h = el.height * (el.scaleY || 1);
+  return el.x - w / 2 >= view.x - 2 && el.y - h / 2 >= view.y - 2 && el.x + w / 2 <= view.x + view.w + 2 && el.y + h / 2 <= view.y + view.h + 2;
 }
 
 /** Wait until the action queue is empty and the processor has finished. */
@@ -149,10 +224,34 @@ async function placeWidget(componentType: string, config: Record<string, any>, p
   if (busy) return { ok: false, reason: busy };
   const before = domIds();
   const payload = buildComponentPayload(componentType, config, gridPos(position));
+  const spot = placeCard(payload.width, payload.height, position);
+  payload.x = Math.round(spot.x);
+  payload.y = Math.round(spot.y);
   await run([{ type: 'RENDER_HTML', payload }]);
   const added = [...domIds()].filter((id) => !before.has(id));
   if (!added.length) return { ok: false, reason: 'The board did not add the item. Nothing changed.' };
   return { ok: true, added: itemReceipt(added[added.length - 1]), version, undo: 'The teacher can undo this with "Batalkan" or by asking you to undo the last change.' };
+}
+
+
+/** Sources the agents read during the current turn (shown under the reply). */
+let turnSources: SourceRef[] = [];
+
+/** Origins the teacher allowed for web sources in this tab ("Izinkan sekali" lasts for the turn). */
+let webAllowedThisTurn = false;
+
+/** Image hosts an agent may show: Wikimedia's own file servers only. */
+const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'];
+
+function cleanSources(list: unknown): Array<{ title: string; url?: string; site: string }> {
+  return (Array.isArray(list) ? list : [])
+    .map((x: any) => ({
+      title: String(x?.title ?? '').trim().slice(0, 160),
+      url: typeof x?.url === 'string' && /^https:\/\//.test(x.url) ? x.url : undefined,
+      site: String(x?.site ?? (typeof x?.url === 'string' ? (() => { try { return new URL(x.url).hostname; } catch { return ''; } })() : '')).trim().slice(0, 120),
+    }))
+    .filter((x) => x.title)
+    .slice(0, 8);
 }
 
 function cleanList(list: unknown, max: number): string[] {
@@ -196,12 +295,94 @@ export const TridoBoard = {
     };
   },
 
-  async addNote(args: { title: string; markdown: string; style?: string; position?: string }): Promise<Receipt> {
+  async addNote(args: { title: string; markdown: string; style?: string; position?: string; sources?: unknown }): Promise<Receipt> {
     const title = String(args.title || '').trim();
     const markdown = String(args.markdown || '').trim();
     if (!markdown) return { ok: false, reason: 'The note has no text.', field: 'markdown' };
-    return placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown }, args.position);
+    const sources = cleanSources(args.sources);
+    return placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown, ...(sources.length ? { sources } : {}) }, args.position);
   },
+
+  /** Show a Wikimedia image found by website_search_web, with its caption and source. */
+  async addImage(args: { imageUrl: string; caption: string; sourceUrl?: string; width?: number; height?: number; position?: string }): Promise<Receipt> {
+    let url: URL;
+    try { url = new URL(String(args.imageUrl || '')); } catch { return { ok: false, reason: 'imageUrl is not a URL. Use an image URL from website_search_web.', field: 'imageUrl' }; }
+    if (url.protocol !== 'https:' || !IMAGE_HOSTS.includes(url.hostname)) {
+      return { ok: false, reason: 'Only Wikimedia images found with website_search_web can be shown.', field: 'imageUrl' };
+    }
+    const caption = String(args.caption || '').trim();
+    if (!caption) return { ok: false, reason: 'Give the image a short caption.', field: 'caption' };
+    const sourceUrl = typeof args.sourceUrl === 'string' && /^https:\/\/[a-z]+\.wikipedia\.org\//.test(args.sourceUrl) ? args.sourceUrl : undefined;
+    return placeWidget('IMAGE_URL', { url: url.href, title: caption.slice(0, 120), caption, sourceUrl, width: args.width, height: args.height }, args.position);
+  },
+
+  /** Read text aloud with the browser's voice (for students who need it, or a teacher who cannot). */
+  readAloud(args: { text: string; language?: string }): Receipt {
+    const text = String(args.text || '').trim();
+    if (!text) return { ok: false, reason: 'Nothing to read.', field: 'text' };
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return { ok: false, reason: 'This browser cannot read aloud.' };
+    const u = new SpeechSynthesisUtterance(text.slice(0, 1500));
+    u.lang = args.language === 'en' ? 'en-US' : 'id-ID';
+    u.rate = 0.95;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    return { ok: true, reading: true, characters: Math.min(text.length, 1500) };
+  },
+
+  /** After an agent turn: if something it placed is off screen, fit the view to the board's content. */
+  fitViewToContent(): boolean {
+    const c = canvas();
+    if (!c) return false;
+    const els = Object.values(useStore.getState().domElements);
+    if (!els.length || els.every((el) => isVisible(el))) return false;
+    const fit = computeFitTransform(getBoardContentBoundingBox(c, useStore.getState().domElements), c.width, c.height);
+    c.setViewportTransform(fit.transform);
+    useStore.getState().setViewport(fit.zoom, [...fit.transform]);
+    return true;
+  },
+
+  /** site-actions.js: start collecting the sources of one turn. */
+  beginTurnSources(): void {
+    turnSources = [];
+    webAllowedThisTurn = false;
+  },
+
+  /** site-actions.js: remember sources a search returned. */
+  reportSources(list: unknown): void {
+    for (const src of cleanSources(list)) {
+      if (!turnSources.some((t) => t.title === src.title && t.site === src.site)) turnSources.push(src);
+    }
+    turnSources = turnSources.slice(0, 10);
+  },
+
+  /** The sources of the turn that just ended. */
+  endTurnSources(): SourceRef[] {
+    const out = turnSources;
+    turnSources = [];
+    return out;
+  },
+
+  /**
+   * Ask before contacting a web source (spec: identify the origin and purpose, get approval,
+   * relax only by an explicit choice). Returns null when allowed, or a refusal reason.
+   */
+  async requestWebAccess(args: { origin: string; query: string }): Promise<string | null> {
+    const cfg = useAgentConfig.getState();
+    if (cfg.webSearch === 'off') return 'The teacher turned web sources off in Settings. Answer from the knowledge base or say you are not sure.';
+    if (cfg.webSearch === 'always' || webAllowedThisTurn) return null;
+    const answer = await askAgentChoice({
+      title: 'Cari sumber di Wikipedia?',
+      message: `Agen ingin mencari "${String(args.query).slice(0, 80)}" di ${args.origin} untuk memeriksa fakta. Yang dikirim hanya kata kunci ini.`,
+      confirmLabel: 'Izinkan',
+      alwaysLabel: 'Selalu izinkan',
+      cancelLabel: 'Jangan',
+      variant: 'primary',
+    });
+    if (answer === 'always') { cfg.setConfig({ webSearch: 'always' }); return null; }
+    if (answer === 'confirm') { webAllowedThisTurn = true; return null; }
+    return 'The teacher declined the web search. Do not search the web again this turn.';
+  },
+
 
   async addDiagram(args: { kind: string; title: string; markdown?: string; mermaid?: string; position?: string }): Promise<Receipt> {
     const title = String(args.title || '').trim() || 'Peta Konsep';

@@ -460,7 +460,7 @@ export default function BoardDemo() {
 
           {/* dock */}
           <div className="absolute bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[26rem] -translate-x-1/2 items-center gap-3 rounded-[1.4rem] bg-white p-2 pr-2.5 shadow-[0_18px_40px_-14px_rgba(15,23,42,.35)]">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-trido">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-trido/5 text-trido">
               <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1 leading-tight">

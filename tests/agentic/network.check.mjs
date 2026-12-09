@@ -17,9 +17,20 @@ const CALL_BUDGET = 16000;
 const PUBLIC = new URL("../../public/", import.meta.url);
 
 // Node's fetch has no file: support; the knowledge search fetches kb.json next to itself.
+// Wikipedia is answered by a fixture: no test touches the internet.
 const realFetch = globalThis.fetch;
+const wikiRequests = [];
 globalThis.fetch = async (url, init) => {
   const href = String(url);
+  if (/^https:\/\/(id|en)\.wikipedia\.org\/w\/api\.php/.test(href)) {
+    wikiRequests.push(href);
+    const lang = href.includes("://id.") ? "id" : "en";
+    const pages = lang === "id"
+      ? [{ pageid: 1, index: 1, title: "Gunung berapi", extract: "Gunung berapi adalah bukaan pada kerak bumi tempat magma keluar.", fullurl: "https://id.wikipedia.org/wiki/Gunung_berapi", thumbnail: { source: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Volcano.jpg/800px-Volcano.jpg", width: 800, height: 600 } },
+         { pageid: 2, index: 2, title: "Magma", extract: "Magma adalah batuan cair di bawah permukaan bumi.", fullurl: "https://id.wikipedia.org/wiki/Magma" }]
+      : [];
+    return new Response(JSON.stringify({ query: { pages } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   if (href.startsWith("file:")) {
     return new Response(await readFile(fileURLToPath(href)), { status: 200, headers: { "content-type": "application/json" } });
   }
@@ -29,7 +40,13 @@ globalThis.fetch = async (url, init) => {
 // A stand-in board: records calls and answers like services/agenticBoard.ts.
 const calls = [];
 let boardVersion = 7;
+let webAnswer = null; // null = allowed; a string = the teacher's refusal
+const reported = [];
 globalThis.TridoBoard = {
+  requestWebAccess: async () => webAnswer,
+  reportSources: (list) => { reported.push(...list); },
+  addImage: (a) => { calls.push(["addImage", a]); return { ok: true, version: ++boardVersion }; },
+  readAloud: (a) => { calls.push(["readAloud", a]); return { ok: true }; },
   getState: () => ({ ready: true, page: { current: 1, total: 1 }, items: [], version: boardVersion }),
   addNote: (a) => { calls.push(["addNote", a]); return { ok: true, added: { id: "web_1", type: "note", title: a.title }, version: ++boardVersion }; },
   addDiagram: (a) => { calls.push(["addDiagram", a]); return { ok: true, version: ++boardVersion }; },
@@ -151,4 +168,58 @@ test("the bridge shares only the knowledge search, with every site", async () =>
   await registerBridge({ register: reg.register.bind(reg, { base: BASE, network: NETWORK }) });
   const entries = reg.catalog({ base: BASE, network: NETWORK });
   assert.deepEqual(entries.map((e) => e.name), ["search_knowledge"]);
+});
+
+test("web search grounds facts in Wikipedia with numbered, citable results and reports its sources", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  webAnswer = null;
+  reported.length = 0;
+  const before = wikiRequests.length;
+  const model = new ScriptedModel([
+    { tool: "website_search_web", arguments: { query: "gunung berapi" } },
+    { text: "Gunung berapi adalah bukaan pada kerak bumi [1]." },
+  ]);
+  const ctx = context(loaded, reg, model, async () => true);
+  await runAgent(ctx, ctx.frontMan, "Apa itu gunung berapi?", null, []);
+  const receipt = model.toolResults(1)[0];
+  assert.equal(receipt.status, "succeeded");
+  assert.equal(receipt.result.results[0].n, 1);
+  assert.equal(receipt.result.results[0].site, "id.wikipedia.org");
+  assert.match(receipt.result.results[0].image.url, /^https:\/\/(upload|thumb)\.wikimedia\.org\//);
+  assert.equal(wikiRequests.length, before + 1, "two Indonesian results need no English search");
+  assert.ok(wikiRequests.at(-1).includes("origin=*"));
+  assert.ok(reported.some((r) => r.url === "https://id.wikipedia.org/wiki/Gunung_berapi"));
+});
+
+test("a declined web search sends nothing to Wikipedia", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  webAnswer = "The teacher declined the web search.";
+  const before = wikiRequests.length;
+  const model = new ScriptedModel([
+    { tool: "website_search_web", arguments: { query: "gunung berapi" } },
+    { text: "Baik, saya jawab tanpa sumber web." },
+  ]);
+  const ctx = context(loaded, reg, model, async () => true);
+  await runAgent(ctx, ctx.frontMan, "Apa itu gunung berapi?", null, []);
+  const receipt = model.toolResults(1)[0];
+  assert.equal(receipt.result.ok, false);
+  assert.equal(wikiRequests.length, before, "no request after a refusal");
+  webAnswer = null;
+});
+
+test("a note carries its sources, and a picture goes through add_image", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  const model = new ScriptedModel([
+    { tool: "website_add_note", arguments: { title: "Gunung api", markdown: "## Apa itu\n- Bukaan kerak bumi [1]", sources: [{ title: "Gunung berapi", url: "https://id.wikipedia.org/wiki/Gunung_berapi", site: "id.wikipedia.org" }] } },
+    { tool: "website_add_image", arguments: { imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Volcano.jpg/800px-Volcano.jpg", caption: "Gunung api", width: 800, height: 600 } },
+    { text: "Catatan dan gambar sudah di papan." },
+  ]);
+  const ctx = context(loaded, reg, model, async () => true);
+  await runAgent(ctx, ctx.frontMan, "Jelaskan gunung api dengan gambar", null, []);
+  const note = calls.filter((c) => c[0] === "addNote").at(-1)[1];
+  assert.equal(note.sources[0].site, "id.wikipedia.org");
+  assert.equal(calls.at(-1)[0], "addImage");
 });

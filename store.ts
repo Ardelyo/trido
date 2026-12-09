@@ -127,6 +127,9 @@ interface AppStore extends AgentState {
   setThinking: (thinking: boolean) => void;
   setActing: (acting: boolean) => void;
   aiTransaction: AiTransaction | null;
+  /** Set while an open agentic web turn runs, so its board actions form one undoable change. */
+  agentTurnId: string | null;
+  setAgentTurnId: (id: string | null) => void;
   setAiTransaction: (tx: AiTransaction | null) => void;
   revertAiTransaction: () => void;
   setRevertAiTransaction: (fn: () => void) => void;
@@ -156,6 +159,8 @@ interface AppStore extends AgentState {
   
   addAction: (action: AgentAction) => void;
   addMessage: (msg: ChatMessage) => void;
+  /** Patch one message in place (live agent activity, streamed text). */
+  updateMessage: (id: string, patch: Partial<ChatMessage>) => void;
   clearMessages: () => void;
   popAction: () => AgentAction | undefined;
   addLog: (log: string) => void;
@@ -765,6 +770,8 @@ export const useStore = create<AppStore>((set, get) => ({
   isActing: false,
   aiTransaction: null,
   setAiTransaction: (tx) => set({ aiTransaction: tx }),
+  agentTurnId: null,
+  setAgentTurnId: (id) => set({ agentTurnId: id }),
   revertAiTransaction: () => {},
   setRevertAiTransaction: (fn) => set({ revertAiTransaction: fn }),
   isClicking: false,
@@ -1124,6 +1131,10 @@ export const useStore = create<AppStore>((set, get) => ({
     messages: capMessages([...state.messages, msg.id ? msg : { ...msg, id: newMessageId() }])
   })),
   
+  updateMessage: (id, patch) => set((state) => ({
+    messages: state.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+  })),
+
   clearMessages: () => set({ messages: [{ id: newMessageId(), role: 'model', text: GREETING_TEXT }] }),
   
   addLog: (log) => set((state) => {

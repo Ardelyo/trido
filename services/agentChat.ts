@@ -1,0 +1,79 @@
+import { useStore } from '../store';
+import { sounds } from '../utils/sounds';
+import { AgentUnavailableError, agentModeReady, explainAgentError, runAgentTurn } from './agentRuntime';
+import { resolveAgentSetup } from './agentConfig';
+
+export { agentModeReady };
+
+function newId(prefix: string): string {
+  const c: any = (globalThis as any).crypto;
+  return c?.randomUUID ? `${prefix}_${c.randomUUID()}` : `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** First sentence of the answer, for the agent cursor's speech bubble. */
+function bubbleText(text: string): string {
+  const plain = text.replace(/[#*_`>[\]]/g, '').replace(/\s+/g, ' ').trim();
+  const first = plain.split(/(?<=[.!?])\s/)[0] || plain;
+  return first.length > 140 ? `${first.slice(0, 139)}…` : first;
+}
+
+/**
+ * Answer one teacher request with the agent network, showing its work live in the chat.
+ *
+ * :param prompt: The teacher's words (already added to the chat by the caller).
+ * :return: True when the agent layer answered; false when it could not start and Trido's
+ *   server AI should answer instead.
+ */
+export async function runAgentPrompt(prompt: string): Promise<boolean> {
+  const store = useStore.getState();
+  const setup = resolveAgentSetup();
+  const provider = setup ? `${setup.providerName}` : undefined;
+  const messageId = newId('msg');
+  const turnId = newId('turn');
+
+  store.addMessage({ id: messageId, role: 'model', text: '', agentRun: { status: 'running', steps: [], provider, model: setup?.model } });
+  store.setAgentTurnId(turnId);
+  sounds.play('thinking');
+  const started = performance.now();
+
+  try {
+    const result = await runAgentTurn(prompt, ({ steps, text }) => {
+      useStore.getState().updateMessage(messageId, { text, agentRun: { status: 'running', steps, provider, model: setup?.model } });
+    });
+    const text = result.text || (result.wroteToBoard ? 'Selesai. Lihat papan.' : 'Maaf, saya belum punya jawaban untuk itu.');
+    useStore.getState().updateMessage(messageId, {
+      text,
+      agentRun: { status: 'done', steps: result.steps, provider: result.providerName, model: result.model },
+      sources: result.sources.length ? result.sources : undefined,
+      provider: result.providerName,
+      model: result.model,
+      latencyMs: Math.round(performance.now() - started),
+    });
+    if (result.wroteToBoard) (window as any).TridoBoard?.fitViewToContent?.();
+    useStore.getState().setAgentMessage(bubbleText(text));
+    sounds.play(result.wroteToBoard ? 'success' : 'pop');
+    return true;
+  } catch (err) {
+    if (err instanceof AgentUnavailableError) {
+      // Nothing ran: say why, then let the server AI answer this request.
+      useStore.getState().updateMessage(messageId, {
+        text: `${err.message} Permintaan ini dijawab oleh AI server Trido.`,
+        agentRun: { status: 'error', steps: [], provider },
+      });
+      return false;
+    }
+    const current = useStore.getState().messages.find((m) => m.id === messageId);
+    const steps = (current?.agentRun?.steps || []).map((s) => (s.status === 'running' ? { ...s, status: 'error' as const } : s));
+    const wrote = steps.some((s) => s.kind === 'tool' && s.status === 'done' && !/^(Membaca|Mencari)/.test(s.label));
+    const reason = explainAgentError(err);
+    useStore.getState().updateMessage(messageId, {
+      text: wrote ? `${reason}\n\nSebagian perubahan mungkin sudah ada di papan. Periksa papan, atau ucapkan "batalkan".` : reason,
+      agentRun: { status: 'error', steps, provider },
+    });
+    useStore.getState().setAgentMessage(reason);
+    return true;
+  } finally {
+    useStore.getState().setAgentTurnId(null);
+    sounds.stop('thinking');
+  }
+}

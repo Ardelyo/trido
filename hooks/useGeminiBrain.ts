@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
 import { buildComponentPayload, attendanceAction, scoreAction } from '../services/componentPayload';
+import { agentModeReady, runAgentPrompt } from '../services/agentChat';
 import { createLogger } from '../utils/logger';
 import { sounds } from '../utils/sounds';
 import { layoutMindmap, expandMindmapNodes, findMatchingMindmapNode, NODE_STYLE_CONFIG, MindmapInputNode, MindmapLayoutNode } from '../utils/mindmapLayout';
@@ -541,6 +542,15 @@ export const useGeminiBrain = () => {
       if (jevResult.lockIntent === 'modification') {
         jevLockedTargetId = jevResult.targetObjectId;
       }
+    }
+
+    // ── OPEN AGENTIC WEB: the teacher's own key runs Trido's agent network in this browser ──
+    // Attachments (images, documents) still go to the server AI, which can read them.
+    if (agentModeReady() && !storeState.attachedDocument && !storeState.lastUploadedImage) {
+      setThinking(true);
+      thinkingStarted = true;
+      const handled = await runAgentPrompt(prompt);
+      if (handled) return;
     }
 
     setThinking(true);

@@ -7,6 +7,7 @@
 // rules live in one place. Methods refuse bad input with {ok: false, reason, field} before
 // changing anything; a throw is reported to the agent as "unknown".
 import { searchKnowledge, TOPICS } from "./knowledge/search.js";
+import { searchWeb } from "./knowledge/web.js";
 
 const GRID = ["TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "CENTER_LEFT", "CENTER", "CENTER_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT"];
 const POSITION = { type: "string", enum: GRID };
@@ -31,13 +32,16 @@ class SiteActions {
   static registerActions(actions) {
     actions.register(SiteActions.getBoardState());
     actions.register(SiteActions.searchKnowledgeAction());
+    actions.register(SiteActions.searchWebAction());
     actions.register(SiteActions.addNote());
+    actions.register(SiteActions.addImage());
     actions.register(SiteActions.addDiagram());
     actions.register(SiteActions.addQuiz());
     actions.register(SiteActions.addClassroomTool());
     actions.register(SiteActions.editBoardItem());
     actions.register(SiteActions.updateClassroom());
     actions.register(SiteActions.managePages());
+    actions.register(SiteActions.readAloud());
     actions.register(SiteActions.undoLastAiChange());
     actions.register(SiteActions.startNewBoard());
   }
@@ -67,7 +71,40 @@ class SiteActions {
           limit: { type: "integer", minimum: 1, maximum: 6 },
         },
       },
-      execute: (args) => searchKnowledge(args.query, args.topic, args.limit),
+      execute: async (args) => {
+        const found = await searchKnowledge(args.query, args.topic, args.limit);
+        const entries = Array.isArray(found && found.entries) ? found.entries : [];
+        globalThis.TridoBoard?.reportSources?.(entries.map(e => ({ title: e.title, site: e.source || "Basis pengetahuan Trido" })));
+        return found;
+      },
+    };
+  }
+
+  static searchWebAction() {
+    return {
+      name: "search_web",
+      description: "Search Wikipedia (Indonesian, then English) for subject facts: science, history, geography, people, places. Returns numbered results: title, summary, url, image. Call before putting such facts on the board; cite as [n]. The teacher may decline.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["query"],
+        properties: {
+          query: TEXT(120, "Short keywords."),
+          language: { type: "string", enum: ["id", "en"] },
+        },
+      },
+      execute: async (args) => {
+        const api = globalThis.TridoBoard;
+        if (api && api.requestWebAccess) {
+          const refusal = await api.requestWebAccess({ origin: "id.wikipedia.org / en.wikipedia.org", query: args.query });
+          if (refusal) return { ok: false, reason: refusal };
+        }
+        const found = await searchWeb(args.query, args.language || "id", 4);
+        api?.reportSources?.(found.results.map(r => ({ title: r.title, url: r.url, site: r.site })));
+        if (!found.results.length) return { ok: true, query: args.query, results: [], note: "No page found. Do not invent facts." };
+        return { ok: true, ...found };
+      },
     };
   }
 
@@ -84,6 +121,10 @@ class SiteActions {
           title: TEXT(120, "Title."),
           markdown: TEXT(12000, "Markdown content."),
           style: { type: "string", enum: ["note", "document"], description: "document = full page." },
+          sources: {
+            type: "array", maxItems: 8, description: "Sources you used (from search results).",
+            items: { type: "object", additionalProperties: false, required: ["title"], properties: { title: { type: "string", maxLength: 160 }, url: { type: "string", maxLength: 400 }, site: { type: "string", maxLength: 120 } } },
+          },
           position: POSITION,
         },
       },
@@ -243,6 +284,43 @@ class SiteActions {
         },
       },
       execute: (args) => board("managePages", args),
+    };
+  }
+
+  static addImage() {
+    return {
+      name: "add_image",
+      description: "Show a picture from a website_search_web result (its image.url, width, height and page url) with a short caption. Only when it helps the lesson.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["imageUrl", "caption"],
+        properties: {
+          imageUrl: TEXT(600, "image.url"),
+          caption: TEXT(200, "Caption."),
+          sourceUrl: { type: "string", maxLength: 400 },
+          width: { type: "integer" },
+          height: { type: "integer" },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addImage", args),
+    };
+  }
+
+  static readAloud() {
+    return {
+      name: "read_aloud",
+      description: "Read text aloud in the classroom with the browser's voice. Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text"],
+        properties: { text: TEXT(1500, "Plain text."), language: { type: "string", enum: ["id", "en"] } },
+      },
+      execute: (args) => board("readAloud", args),
     };
   }
 

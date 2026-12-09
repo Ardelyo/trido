@@ -5,7 +5,7 @@
       "name": "trido_classroom",
       "front_man": "trido_assistant",
       "hocon": "./trido_classroom.network.json",
-      "description": "Trido's classroom agents plan lessons from Indonesia's curriculum and build mind maps, quizzes and classroom tools on your board, on your own AI key.",
+      "description": "A voice-first classroom smartboard: the agents plan lessons from Indonesia's curriculum, check facts against Wikipedia with citations, build notes, mind maps, pictures, quizzes and classroom tools on the teacher's board, and keep the board accessible.",
       "tags": [
         "agentified-website",
         "education",
@@ -19,6 +19,8 @@
         "Rancang alur pelajaran 2 x 40 menit tentang pecahan untuk kelas 4, lalu tulis di papan.",
         "Ada murid disleksia dan murid tunarungu di kelas saya. Bagaimana saya menyesuaikan pelajaran hari ini?",
         "Pasang timer 10 menit dan roda acak dengan nama Ani, Budi, Citra, Dewi.",
+        "Jelaskan gunung api untuk kelas 5 di papan, dengan gambar dan sumbernya.",
+        "Bacakan tujuan pembelajaran hari ini untuk murid.",
         "Masukkan nilai rapor murid saya ke Dapodik."
       ]
     }
@@ -86,7 +88,10 @@
       "update_classroom",
       "manage_pages",
       "undo_last_ai_change",
-      "start_new_board"
+      "start_new_board",
+      "search_web",
+      "add_image",
+      "read_aloud"
     ]
   }
 }
