@@ -382,7 +382,7 @@ export const TridoBoard = {
         ...(isUnverified(p.markdown, p.cited ? 1 : 0, p.facts) ? { unverified: true } : {}),
       },
     }));
-    if (lesson.quiz.length) cards.push({ type: 'QUIZ_APP', config: { title: `Kuis: ${lesson.title}`.slice(0, 80), questions: lesson.quiz } });
+    if (lesson.quiz.length) cards.push({ type: 'QUIZ_APP', config: { title: `Kuis: ${lesson.title}`.slice(0, 80), questions: lesson.quiz.map((q: any) => ({ type: 'multiple_choice' as const, ...q })) } });
 
     const origin0 = gridPos('CENTER');
     const payloads = cards.map((c) => buildComponentPayload(c.type, c.config, origin0));
@@ -517,7 +517,7 @@ export const TridoBoard = {
       if (checked.ok === false) return { ok: false, reason: checked.reason, field: checked.field };
       const qs = checked.value;
       if (qs.length === 1) return placeWidget('QUIZ_MULTIPLE_CHOICE', { title, question: qs[0].question, options: qs[0].options, correctIndex: qs[0].correctIndex }, args.position);
-      return placeWidget('QUIZ_APP', { title, questions: qs }, args.position);
+      return placeWidget('QUIZ_APP', { title, questions: qs.map((q) => ({ type: 'multiple_choice' as const, ...q })) }, args.position);
     }
     if (args.kind === 'true_false') {
       const statement = String(args.statement || '').trim();
