@@ -55,6 +55,8 @@ export default defineConfig(({ mode }) => {
             cleanupOutdatedCaches: true,
             maximumFileSizeToCacheInBytes: 7 * 1024 * 1024,
             globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+            // Agent sites load /bridge/action-bridge.html in a hidden frame: never answer it with the app shell.
+            navigateFallbackDenylist: [/^\/bridge\//, /^\/api\//, /^\/\.well-known\//],
             runtimeCaching: [
               {
                 urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

@@ -23,7 +23,10 @@
     "start": "tsx server.ts",
     "start:dev": "tsx server.ts",
     "lint:types": "tsc --noEmit",
-    "format": "prettier --write \"design/**/*.ts\" \"utils/electron.ts\" \"types/**/*.ts\" \"electron/*.ts\""
+    "format": "prettier --write \"design/**/*.ts\" \"utils/electron.ts\" \"types/**/*.ts\" \"electron/*.ts\"",
+    "agentic:build": "node tools/agentify-website/scripts/build_network.mjs public/trido_classroom.hocon --manifest public/agent-manifest.json",
+    "agentic:check": "node tools/agentify-website/scripts/build_network.mjs public/trido_classroom.hocon --manifest public/agent-manifest.json --check",
+    "agentic:test": "node --test tests/agentic/network.check.mjs"
   },
   "build": {
     "appId": "ai.trido.classroom",

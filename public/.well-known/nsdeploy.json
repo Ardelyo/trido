@@ -1,0 +1,19 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "trido_classroom",
+      "front_man": "trido_assistant",
+      "aliases": [
+        "trido_classroom",
+        "trido_assistant",
+        "trido"
+      ],
+      "url": "trido_classroom"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

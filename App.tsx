@@ -39,6 +39,9 @@ import { useTranslation } from './utils/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProcessingStatusHud } from './components/ProcessingStatusHud';
 import { spring } from './design/motion';
+import { AgentPanel } from './components/AgentPanel';
+import { installAgenticBoard } from './services/agenticBoard';
+import './agentic.css';
 
 const App: React.FC = () => {
   const { t } = useTranslation();
@@ -51,6 +54,10 @@ const App: React.FC = () => {
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameValue, setEditNameValue] = useState('');
+  const [isAgentOpen, setIsAgentOpen] = useState(false);
+
+  // Expose the board to the open agentic web runtime (public/site-actions.js).
+  useEffect(() => { installAgenticBoard(canvasRef); }, []);
 
   // Responsive sidebar detection
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -360,6 +367,23 @@ const App: React.FC = () => {
 
             {/* Right Section: Actions */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 z-10">
+              {/* Agen Kelas (Open Agentic Web) Button */}
+              <motion.button
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setIsAgentOpen((v) => !v)}
+                aria-pressed={isAgentOpen}
+                aria-controls="assistant"
+                title="Agen Kelas: jaringan agen terbuka dengan kunci AI Anda"
+                className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 text-sm font-bold rounded-full transition-all shadow-xs cursor-pointer ${
+                  isAgentOpen
+                    ? 'text-[#12231e] bg-[#f2c94c] ring-4 ring-[#f2c94c]/30'
+                    : 'text-[#f3efe4] bg-[#1f3a32] hover:bg-[#2b4c42]'
+                }`}
+              >
+                <Network size={16} /> <span className="hidden sm:inline">Agen Kelas</span>
+              </motion.button>
+
               {/* Asisten Button */}
               <motion.button
                 whileHover={{ scale: 1.04 }}
@@ -662,6 +686,9 @@ const App: React.FC = () => {
                  )}
                </AnimatePresence>
             </main>
+
+            {/* Open Agentic Web assistant (stays mounted so the chat survives closing it) */}
+            <AgentPanel open={isAgentOpen} onClose={() => setIsAgentOpen(false)} />
 
             {/* AI Assistant Sidebar (Right) */}
             <AnimatePresence>

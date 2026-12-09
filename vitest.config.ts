@@ -8,6 +8,7 @@ export default mergeConfig(
       globals: true,
       environment: 'jsdom',
       setupFiles: ['./tests/setup.ts'],
+      exclude: ['**/node_modules/**', 'tools/**', 'tests/agentic/**', 'dist/**'],
     },
   })
 );

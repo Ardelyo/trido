@@ -353,6 +353,16 @@ async function startServer() {
     res.redirect("https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe");
   });
 
+  // Open agentic web: public agent files are readable by other sites (CORS), and the runtime's
+  // sandbox worker runs under a locked-down CSP. Mirrors the "headers" block in vercel.json.
+  const AGENT_PUBLIC = /^\/(agent-manifest\.json|trido_classroom\.network\.json|links\.json|agent-mcp\.json|\.well-known\/.+|knowledge\/.+)$/;
+  app.use((req, res, next) => {
+    if (AGENT_PUBLIC.test(req.path)) res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.path === '/runtime/sandbox-worker.js') {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'");
+    }
+    next();
+  });
   app.use("/api/ai", aiRouter);
 
   // APP_DIST_PATH is set by Electron before requiring this bundle.
@@ -397,7 +407,7 @@ async function startServer() {
 
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { dotfiles: "allow" }));
     app.get(/^\/(?!api).*/, (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

@@ -1,0 +1,413 @@
+import { useStore } from '../store';
+import type { AgentAction, DomElementState } from '../types';
+import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
+import { buildComponentPayload, attendanceAction, scoreAction } from './componentPayload';
+
+/**
+ * Trido's board, as the open agentic web runtime sees it.
+ *
+ * public/site-actions.js registers the site actions the agents call (website_*). Each one
+ * calls a method here, and every method goes through the same action queue the board's own
+ * AI and voice commands use (useAgentProcessor), so the agent cursor animates, the change is
+ * one undoable AI turn, and the board's rules apply once. Methods refuse bad input by
+ * returning {ok: false, reason} before changing anything, as the runtime expects.
+ */
+
+type Receipt = Record<string, unknown> & { ok: boolean };
+
+export const GRID_POSITIONS = [
+  'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT',
+  'CENTER_LEFT', 'CENTER', 'CENTER_RIGHT',
+  'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT',
+] as const;
+
+/** Widget types an agent may place, by the action that places them. */
+export const QUIZ_TYPES = ['multiple_choice', 'true_false', 'essay', 'matching', 'flashcards'] as const;
+export const TOOL_TYPES = [
+  'timer', 'stopwatch', 'spin_wheel', 'scoreboard', 'calculator', 'periodic_table',
+  'unit_converter', 'math_graph', 'todo_list', 'attendance',
+] as const;
+
+const READABLE_TYPE: Record<string, string> = {
+  MARKDOWN_NOTE: 'note', DOCUMENT_PAGE: 'document', MARKMAP_MINDMAP: 'mind map', MERMAID_DIAGRAM: 'diagram',
+  QUIZ_APP: 'quiz', QUIZ_MULTIPLE_CHOICE: 'quiz', QUIZ_TRUE_FALSE: 'true/false question', QUIZ_ESSAY: 'essay question',
+  QUIZ_DRAG_MATCH: 'matching quiz', FLASHCARD: 'flashcard', TIMER: 'timer', CALCULATOR: 'calculator',
+  ATTENDANCE: 'attendance', PRESENSI: 'attendance', TODOLIST: 'to-do list', SPIN_WHEEL: 'spin wheel',
+  SCOREBOARD: 'scoreboard', MATH_GRAPH: 'math graph', INTERACTIVE_APP: 'interactive app',
+  STEM_SIMULATION: 'simulation', PERIODIC_TABLE: 'periodic table', UNIT_CONVERTER: 'unit converter',
+};
+
+const WAIT_LIMIT_MS = 45_000;
+
+let canvasRef: { current: any } | null = null;
+let version = 0;
+
+/** Called by App once the fabric canvas exists. */
+export function installAgenticBoard(ref: { current: any }): void {
+  canvasRef = ref;
+  (window as any).TridoBoard = TridoBoard;
+  // Any board change from the page itself bumps the version, so a stale confirm is refused.
+  useStore.subscribe((state, prev) => {
+    if (state.domElements !== prev.domElements || state.currentPageIndex !== prev.currentPageIndex
+      || state.boardGeneration !== prev.boardGeneration) {
+      version++;
+    }
+  });
+}
+
+function canvas(): any {
+  return canvasRef?.current || null;
+}
+
+function boardReady(): string | null {
+  if (!canvas()) return 'The board is still loading. Ask the teacher to open the board and try again.';
+  const s = useStore.getState();
+  if (s.isThinking) return 'Trido is busy with another request. Wait until it finishes, then try again.';
+  return null;
+}
+
+/** World coordinates of a 3x3 grid cell of the visible part of the board. */
+function gridPos(position?: string): { x: number; y: number } {
+  const c = canvas();
+  const fabric = (window as any).fabric;
+  if (!c || !fabric) return { x: 960, y: 540 };
+  const invVpt = fabric.util.invertTransform(c.viewportTransform);
+  const tl = fabric.util.transformPoint({ x: 0, y: 0 }, invVpt);
+  const br = fabric.util.transformPoint({ x: c.getWidth(), y: c.getHeight() }, invVpt);
+  const w = br.x - tl.x;
+  const h = br.y - tl.y;
+  const pt = { x: tl.x + w / 2, y: tl.y + h / 2 };
+  const p = position || 'CENTER';
+  if (p.includes('TOP')) pt.y = tl.y + h / 6;
+  if (p.includes('BOTTOM')) pt.y = tl.y + h - h / 6;
+  if (p.includes('LEFT')) pt.x = tl.x + w / 6;
+  if (p.includes('RIGHT')) pt.x = tl.x + w - w / 6;
+  return pt;
+}
+
+/** Wait until the action queue is empty and the processor has finished. */
+function settle(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const check = () => {
+      const s = useStore.getState();
+      if (s.actionQueue.length === 0 && !s.isActing) return resolve();
+      if (Date.now() - started > WAIT_LIMIT_MS) return reject(new Error('The board did not finish in time.'));
+      setTimeout(check, 60);
+    };
+    // Give the processor one tick to pick the queue up.
+    setTimeout(check, 60);
+  });
+}
+
+async function run(actions: Array<{ type: AgentAction['type']; payload: any }>): Promise<void> {
+  const add = useStore.getState().addAction;
+  actions.forEach((a, i) => add({ id: `oaw_${Date.now()}_${i}`, type: a.type, payload: a.payload, status: 'PENDING' }));
+  await settle();
+}
+
+function titleOf(el: DomElementState): string {
+  const c = el.config || {};
+  return String(c.title || c.question || c.statement || c.front || READABLE_TYPE[el.componentType || ''] || el.componentType || 'item');
+}
+
+function summarize(el: DomElementState): string {
+  const c = el.config || {};
+  const t = el.componentType;
+  if (t === 'MARKDOWN_NOTE' || t === 'DOCUMENT_PAGE' || t === 'MARKMAP_MINDMAP') return String(c.markdown || '').slice(0, 280);
+  if (t === 'MERMAID_DIAGRAM') return String(c.code || '').slice(0, 280);
+  if (t === 'QUIZ_APP') return `${Array.isArray(c.questions) ? c.questions.length : 0} questions`;
+  if (t === 'ATTENDANCE' || t === 'PRESENSI') {
+    const list = Array.isArray(c.students) ? c.students : [];
+    return `${list.length} students: ${list.map((s: any) => `${s.name} (${s.status || '-'})`).join(', ')}`.slice(0, 400);
+  }
+  if (t === 'SCOREBOARD') return (Array.isArray(c.teams) ? c.teams : []).map((x: any) => `${x.name}: ${x.score}`).join(', ');
+  if (t === 'SPIN_WHEEL') return (Array.isArray(c.items) ? c.items : []).join(', ').slice(0, 280);
+  if (t === 'TODOLIST') return (Array.isArray(c.tasks) ? c.tasks : []).map((x: any) => `${x.completed ? '[x]' : '[ ]'} ${x.text}`).join('; ').slice(0, 280);
+  if (t === 'TIMER') return `${c.mode || 'TIMER'} ${c.seconds ? `${c.seconds}s` : ''}`.trim();
+  return '';
+}
+
+function today(): { date: string; label: string } {
+  const d = new Date();
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { date, label: d.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) };
+}
+
+function domIds(): Set<string> {
+  return new Set(Object.keys(useStore.getState().domElements));
+}
+
+function itemReceipt(id: string): Record<string, unknown> | null {
+  const el = useStore.getState().domElements[id];
+  if (!el) return null;
+  return { id, type: READABLE_TYPE[el.componentType || ''] || el.componentType, title: titleOf(el) };
+}
+
+async function placeWidget(componentType: string, config: Record<string, any>, position?: string): Promise<Receipt> {
+  const busy = boardReady();
+  if (busy) return { ok: false, reason: busy };
+  const before = domIds();
+  const payload = buildComponentPayload(componentType, config, gridPos(position));
+  await run([{ type: 'RENDER_HTML', payload }]);
+  const added = [...domIds()].filter((id) => !before.has(id));
+  if (!added.length) return { ok: false, reason: 'The board did not add the item. Nothing changed.' };
+  return { ok: true, added: itemReceipt(added[added.length - 1]), version, undo: 'The teacher can undo this with "Batalkan" or by asking you to undo the last change.' };
+}
+
+function cleanList(list: unknown, max: number): string[] {
+  return (Array.isArray(list) ? list : []).map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, max);
+}
+
+export const TridoBoard = {
+  /** Read the board: pages, items on the current page, lesson, language, undo, today. */
+  getState(): Record<string, unknown> {
+    const s = useStore.getState();
+    const items = Object.values(s.domElements).map((el) => ({
+      id: el.id,
+      type: READABLE_TYPE[el.componentType || ''] || el.componentType || 'item',
+      title: titleOf(el),
+      summary: summarize(el),
+    }));
+    const texts: Array<{ id: string; text: string }> = [];
+    try {
+      canvas()?.getObjects().forEach((o: any) => {
+        if (o?.id && typeof o.text === 'string' && o.text.trim() && !o.isDomPlaceholder) {
+          texts.push({ id: o.id, text: o.text.slice(0, 120) });
+        }
+      });
+    } catch { /* canvas not ready */ }
+    return {
+      ready: !!canvas(),
+      busy: s.isThinking || s.isActing,
+      language: s.language,
+      teacherName: s.userName || null,
+      page: { current: s.currentPageIndex + 1, total: s.pages.length },
+      items,
+      textsOnBoard: texts.slice(0, 30),
+      drawingCount: (() => { try { return canvas()?.getObjects().filter((o: any) => !o.isDomPlaceholder).length || 0; } catch { return 0; } })(),
+      lesson: s.lessonPlan ? {
+        subject: s.lessonPlan.subject, topic: s.lessonPlan.topic,
+        gradeLevel: s.lessonPlan.gradeLevel, phase: s.lessonPlan.phase,
+      } : null,
+      canUndoLastAiChange: !!s.aiTransaction,
+      today: today(),
+      version,
+    };
+  },
+
+  async addNote(args: { title: string; markdown: string; style?: string; position?: string }): Promise<Receipt> {
+    const title = String(args.title || '').trim();
+    const markdown = String(args.markdown || '').trim();
+    if (!markdown) return { ok: false, reason: 'The note has no text.', field: 'markdown' };
+    return placeWidget(args.style === 'document' ? 'DOCUMENT_PAGE' : 'MARKDOWN_NOTE', { title: title || 'Catatan', markdown }, args.position);
+  },
+
+  async addDiagram(args: { kind: string; title: string; markdown?: string; mermaid?: string; position?: string }): Promise<Receipt> {
+    const title = String(args.title || '').trim() || 'Peta Konsep';
+    if (args.kind === 'mind_map') {
+      const markdown = String(args.markdown || '').trim();
+      if (!/^#\s/m.test(markdown)) return { ok: false, reason: 'A mind map needs markdown with one "# Root" heading and "## Branch" lines.', field: 'markdown' };
+      return placeWidget('MARKMAP_MINDMAP', { title, markdown }, args.position);
+    }
+    const code = String(args.mermaid || '').trim();
+    if (!code) return { ok: false, reason: 'A diagram needs Mermaid code, such as "flowchart TD" lines.', field: 'mermaid' };
+    return placeWidget('MERMAID_DIAGRAM', { title, code: sanitizeMermaidCode(code, title) }, args.position);
+  },
+
+  async addQuiz(args: { kind: string; title?: string; questions?: any[]; statement?: string; isTrue?: boolean; prompt?: string; pairs?: any[]; cards?: any[]; position?: string }): Promise<Receipt> {
+    const title = String(args.title || '').trim() || 'Kuis';
+    if (args.kind === 'multiple_choice') {
+      const qs = (Array.isArray(args.questions) ? args.questions : []).map((q: any) => ({
+        type: 'multiple_choice',
+        question: String(q?.question || '').trim(),
+        options: cleanList(q?.options, 6),
+        correctIndex: Number(q?.correctIndex),
+      }));
+      const bad = qs.findIndex((q) => !q.question || q.options.length < 2 || !Number.isInteger(q.correctIndex) || q.correctIndex < 0 || q.correctIndex >= q.options.length);
+      if (!qs.length) return { ok: false, reason: 'Add at least one question.', field: 'questions' };
+      if (bad >= 0) return { ok: false, reason: `Question ${bad + 1} needs text, 2-6 options and a correctIndex that points at one of them.`, field: 'questions' };
+      if (qs.length === 1) return placeWidget('QUIZ_MULTIPLE_CHOICE', { title, question: qs[0].question, options: qs[0].options, correctIndex: qs[0].correctIndex }, args.position);
+      return placeWidget('QUIZ_APP', { title, questions: qs }, args.position);
+    }
+    if (args.kind === 'true_false') {
+      const statement = String(args.statement || '').trim();
+      if (!statement || typeof args.isTrue !== 'boolean') return { ok: false, reason: 'A true/false question needs a statement and isTrue.', field: 'statement' };
+      return placeWidget('QUIZ_TRUE_FALSE', { title, statement, isTrue: args.isTrue }, args.position);
+    }
+    if (args.kind === 'essay') {
+      const question = String(args.prompt || '').trim();
+      if (!question) return { ok: false, reason: 'An essay question needs a prompt.', field: 'prompt' };
+      return placeWidget('QUIZ_ESSAY', { title, question }, args.position);
+    }
+    if (args.kind === 'matching') {
+      const pairs = (Array.isArray(args.pairs) ? args.pairs : []).map((p: any) => ({ left: String(p?.left || '').trim(), right: String(p?.right || '').trim() })).filter((p) => p.left && p.right);
+      if (pairs.length < 2) return { ok: false, reason: 'A matching quiz needs at least 2 pairs, each with left and right.', field: 'pairs' };
+      return placeWidget('QUIZ_DRAG_MATCH', { title, pairs }, args.position);
+    }
+    if (args.kind === 'flashcards') {
+      const cards = (Array.isArray(args.cards) ? args.cards : []).map((c: any) => ({ front: String(c?.front || '').trim(), back: String(c?.back || '').trim() })).filter((c) => c.front && c.back);
+      if (!cards.length) return { ok: false, reason: 'Flashcards need at least one card with front and back.', field: 'cards' };
+      const busy = boardReady();
+      if (busy) return { ok: false, reason: busy };
+      const before = domIds();
+      const base = gridPos(args.position);
+      await run(cards.map((c, i) => ({ type: 'RENDER_HTML' as const, payload: buildComponentPayload('FLASHCARD', { title, ...c }, { x: base.x + (i % 3) * 440 - 440, y: base.y + Math.floor(i / 3) * 340 }) })));
+      const added = [...domIds()].filter((id) => !before.has(id));
+      if (!added.length) return { ok: false, reason: 'The board did not add the cards. Nothing changed.' };
+      return { ok: true, added: added.map(itemReceipt), version };
+    }
+    return { ok: false, reason: `Unknown quiz kind "${args.kind}".`, field: 'kind' };
+  },
+
+  async addClassroomTool(args: { tool: string; title?: string; seconds?: number; items?: string[]; teams?: string[]; students?: string[]; tasks?: string[]; graph?: { type?: string; a?: number; b?: number; c?: number }; position?: string }): Promise<Receipt> {
+    const title = args.title ? String(args.title).trim() : undefined;
+    switch (args.tool) {
+      case 'timer':
+      case 'stopwatch': {
+        const seconds = Math.round(Number(args.seconds) || 300);
+        if (args.tool === 'timer' && (seconds < 5 || seconds > 4 * 3600)) return { ok: false, reason: 'A timer runs from 5 seconds to 4 hours.', field: 'seconds' };
+        return placeWidget('TIMER', { title: title || 'Timer', mode: args.tool === 'timer' ? 'TIMER' : 'STOPWATCH', seconds, isRunning: true, isVisualPie: true }, args.position);
+      }
+      case 'spin_wheel': {
+        const items = cleanList(args.items, 40);
+        if (items.length < 2) return { ok: false, reason: 'A spin wheel needs at least 2 names or options.', field: 'items' };
+        return placeWidget('SPIN_WHEEL', { title: title || 'Roda Acak', items }, args.position);
+      }
+      case 'scoreboard': {
+        const teams = cleanList(args.teams, 12);
+        if (teams.length < 1) return { ok: false, reason: 'A scoreboard needs at least one team name.', field: 'teams' };
+        return placeWidget('SCOREBOARD', { title: title || 'Papan Skor Kelompok', teams: teams.map((name) => ({ name, score: 0 })) }, args.position);
+      }
+      case 'attendance': {
+        const students = cleanList(args.students, 60);
+        return placeWidget('ATTENDANCE', { title: title || 'Presensi Kelas', students: students.map((name, i) => ({ id: `std_${Date.now()}_${i}`, name, status: '' })) }, args.position);
+      }
+      case 'todo_list': {
+        const tasks = cleanList(args.tasks, 30);
+        return placeWidget('TODOLIST', { title: title || 'Daftar Tugas', tasks: tasks.map((text) => ({ text, completed: false })) }, args.position);
+      }
+      case 'math_graph': {
+        const g = args.graph || {};
+        const type = g.type === 'quadratic' ? 'quadratic' : g.type === 'sine' ? 'sine' : 'linear';
+        return placeWidget('MATH_GRAPH', { title: title || 'Grafik Fungsi', type, a: Number(g.a ?? 1), b: Number(g.b ?? 0), c: Number(g.c ?? 0) }, args.position);
+      }
+      case 'calculator':
+        return placeWidget('CALCULATOR', { title: title || 'Kalkulator' }, args.position);
+      case 'periodic_table':
+      case 'unit_converter': {
+        const s = useStore.getState();
+        const open = args.tool === 'periodic_table' ? s.isPeriodicTableOpen : s.isUnitConverterOpen;
+        if (!open) (args.tool === 'periodic_table' ? s.togglePeriodicTable : s.toggleUnitConverter)();
+        return { ok: true, opened: args.tool, note: 'Opened as a floating tool panel, not a board item.' };
+      }
+      default:
+        return { ok: false, reason: `Unknown tool "${args.tool}".`, field: 'tool' };
+    }
+  },
+
+  async editItem(args: { itemId: string; operation: string; title?: string; markdown?: string; mermaid?: string; mode?: string; position?: string; width?: number; height?: number }): Promise<Receipt> {
+    const busy = boardReady();
+    if (busy) return { ok: false, reason: busy };
+    const doms = useStore.getState().domElements;
+    const el = doms[args.itemId];
+    const isText = !el && canvas()?.getObjects().some((o: any) => o.id === args.itemId);
+    if (!el && !isText) return { ok: false, reason: `No item with id "${args.itemId}" on this page. Read the board again for current ids.`, field: 'itemId' };
+    if (args.operation === 'delete') {
+      await run([{ type: 'DELETE_OBJECT', payload: { objectId: args.itemId } }]);
+      const gone = !useStore.getState().domElements[args.itemId] && !canvas()?.getObjects().some((o: any) => o.id === args.itemId);
+      return gone ? { ok: true, deleted: args.itemId, version } : { ok: false, reason: 'The board kept the item. Nothing was deleted.' };
+    }
+    if (args.operation === 'move') {
+      const to = gridPos(args.position);
+      await run([{ type: 'DRAG_OBJECT', payload: { objectId: args.itemId, toX: to.x, toY: to.y } }]);
+      return { ok: true, moved: args.itemId, to: args.position || 'CENTER', version };
+    }
+    if (args.operation === 'resize') {
+      const w = Math.round(Number(args.width)); const h = Math.round(Number(args.height));
+      if (!(w >= 200 && w <= 1600 && h >= 150 && h <= 1200)) return { ok: false, reason: 'Width 200-1600 and height 150-1200.', field: 'width' };
+      await run([{ type: 'RESIZE_OBJECT', payload: { objectId: args.itemId, width: w, height: h } }]);
+      return { ok: true, resized: args.itemId, version };
+    }
+    if (args.operation === 'update_content') {
+      if (!el) return { ok: false, reason: 'Only notes, documents and diagrams have content to update; this is a drawing or text on the board.', field: 'itemId' };
+      const config: Record<string, any> = {};
+      if (args.title) config.title = String(args.title).trim();
+      if (args.markdown) config.markdown = String(args.markdown);
+      if (args.mermaid) config.code = sanitizeMermaidCode(String(args.mermaid), config.title || titleOf(el));
+      if (!Object.keys(config).length) return { ok: false, reason: 'Give a new title, markdown or mermaid code.', field: 'markdown' };
+      const before = JSON.stringify(el.config || {});
+      await run([{ type: 'EDIT_HTML', payload: { objectId: args.itemId, config, action: args.mode === 'append' ? 'APPEND' : 'REPLACE' } }]);
+      const after = JSON.stringify(useStore.getState().domElements[args.itemId]?.config || {});
+      return after !== before ? { ok: true, updated: itemReceipt(args.itemId), version } : { ok: false, reason: 'The board kept the old content.' };
+    }
+    return { ok: false, reason: `Unknown operation "${args.operation}".`, field: 'operation' };
+  },
+
+  async updateClassroom(args: { kind: string; studentName?: string; status?: string; note?: string; teamName?: string; points?: number }): Promise<Receipt> {
+    const busy = boardReady();
+    if (busy) return { ok: false, reason: busy };
+    const doms = useStore.getState().domElements;
+    if (args.kind === 'attendance') {
+      const name = String(args.studentName || '').trim();
+      if (!name) return { ok: false, reason: 'Say which student.', field: 'studentName' };
+      if (!['H', 'S', 'I', 'A'].includes(String(args.status))) return { ok: false, reason: 'Status is H (hadir), S (sakit), I (izin) or A (alpa).', field: 'status' };
+      const edit = attendanceAction(doms, name, String(args.status), args.note ? String(args.note) : undefined);
+      await run([edit]);
+      return { ok: true, attendance: { student: name, status: args.status }, version };
+    }
+    if (args.kind === 'score') {
+      const team = String(args.teamName || '').trim();
+      const points = Math.round(Number(args.points));
+      if (!team) return { ok: false, reason: 'Say which team.', field: 'teamName' };
+      if (!Number.isFinite(points) || points === 0 || Math.abs(points) > 1000) return { ok: false, reason: 'Points is a whole number from -1000 to 1000, not 0.', field: 'points' };
+      const edit = scoreAction(doms, team, points);
+      await run([edit]);
+      const board = Object.values(useStore.getState().domElements).find((e) => e.componentType === 'SCOREBOARD' || e.componentType === 'PAPAN_SKOR');
+      return { ok: true, scores: board?.config?.teams || [], version };
+    }
+    return { ok: false, reason: `Unknown kind "${args.kind}".`, field: 'kind' };
+  },
+
+  managePages(args: { operation: string; page?: number }): Receipt {
+    const s = useStore.getState();
+    if (s.isActing || s.isThinking) return { ok: false, reason: 'Trido is still working on the board. Try again in a moment.' };
+    if (args.operation === 'add') {
+      s.addPage();
+      const n = useStore.getState();
+      return { ok: true, page: { current: n.currentPageIndex + 1, total: n.pages.length }, version };
+    }
+    if (args.operation === 'go_to') {
+      const index = Math.round(Number(args.page)) - 1;
+      if (!(index >= 0 && index < s.pages.length)) return { ok: false, reason: `There are ${s.pages.length} pages. Pick 1 to ${s.pages.length}.`, field: 'page' };
+      s.switchPage(index);
+      const n = useStore.getState();
+      return { ok: true, page: { current: n.currentPageIndex + 1, total: n.pages.length }, version };
+    }
+    return { ok: false, reason: `Unknown operation "${args.operation}".`, field: 'operation' };
+  },
+
+  undoLastAiChange(): Receipt {
+    const s = useStore.getState();
+    if (!s.aiTransaction) return { ok: false, reason: 'There is no AI change to undo on this page.' };
+    s.revertAiTransaction();
+    return { ok: !useStore.getState().aiTransaction, undone: true, version };
+  },
+
+  /** Read-only check for start_new_board: what would be cleared. */
+  checkNewBoard(args: { expectedVersion: number }): Receipt {
+    const s = useStore.getState();
+    if (args.expectedVersion !== version) return { ok: false, reason: 'The board changed since you read it. Read the board again and ask the teacher once more.', field: 'expectedVersion' };
+    const items = Object.keys(s.domElements).length;
+    return { ok: true, pages: s.pages.length, itemsOnThisPage: items, saved: !!s.currentSessionId };
+  },
+
+  async startNewBoard(args: { expectedVersion: number }): Promise<Receipt> {
+    const check = TridoBoard.checkNewBoard(args);
+    if (!check.ok) return check;
+    const s = useStore.getState();
+    if (s.currentSessionId) await s.saveCurrentSession();
+    s.createNewSession();
+    return { ok: true, newBoard: true, previousBoardSavedInHistory: !!s.currentSessionId };
+  },
+};

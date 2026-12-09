@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useStore } from '../store';
 import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
-import { CALCULATOR_TEMPLATE, TIMER_TEMPLATE } from '../services/componentTemplates';
+import { buildComponentPayload, attendanceAction, scoreAction } from '../services/componentPayload';
 import { createLogger } from '../utils/logger';
 import { sounds } from '../utils/sounds';
 import { layoutMindmap, expandMindmapNodes, findMatchingMindmapNode, NODE_STYLE_CONFIG, MindmapInputNode, MindmapLayoutNode } from '../utils/mindmapLayout';
@@ -1003,10 +1003,8 @@ ${jevDirective}
         } else if (call.name === 'add_component') {
           actionType = 'RENDER_HTML';
           const pos = getGridPos(args.gridPosition);
-          let html = `<div>${args.componentType}</div>`;
           let configObj: any = undefined;
-          let pWidth = 450, pHeight = 400;
-          let cType = args.componentType;
+          const cType = args.componentType;
 
           if (args.configJson) {
             try {
@@ -1024,31 +1022,7 @@ ${jevDirective}
             };
           }
 
-          if (cType === 'DOCUMENT_PAGE' || cType === 'MARKDOWN_NOTE') {
-            pWidth = 600; pHeight = 700;
-          } else if (cType === 'QUIZ_MULTIPLE_CHOICE') {
-            pWidth = 480; pHeight = 520;
-            if (configObj?.questions && Array.isArray(configObj.questions) && configObj.questions.length > 1) {
-              cType = 'QUIZ_APP';
-              pWidth = 540; pHeight = 620;
-            }
-          } else if (cType === 'QUIZ_TRUE_FALSE') {
-            pWidth = 440; pHeight = 380;
-          } else if (cType === 'QUIZ_APP') {
-            pWidth = 540; pHeight = 620;
-          } else if (cType === 'CALCULATOR') {
-            html = CALCULATOR_TEMPLATE; pWidth = 350; pHeight = 500;
-          } else if (cType === 'TIMER') {
-            html = TIMER_TEMPLATE(configObj?.seconds || 300); pWidth = 300; pHeight = 250;
-          } else if (cType === 'ATTENDANCE' || cType === 'PRESENSI') {
-            pWidth = 440; pHeight = 520;
-          } else if (cType === 'TODOLIST') {
-            pWidth = 380; pHeight = 480;
-          } else if (cType === 'MARKMAP_MINDMAP' || cType === 'MERMAID_DIAGRAM') {
-            pWidth = 680; pHeight = 540;
-          }
-
-          payload = { html, x: pos.x, y: pos.y, width: pWidth, height: pHeight, componentType: cType, config: configObj };
+          payload = buildComponentPayload(cType, configObj, pos);
 
         } else if (call.name === 'render_markmap') {
           actionType = 'RENDER_HTML';
@@ -1081,34 +1055,9 @@ ${jevDirective}
           };
 
         } else if (call.name === 'mark_attendance') {
-          const doms = useStore.getState().domElements;
-          const attendEntry = Object.entries(doms).find(([_, el]) => el.componentType === 'ATTENDANCE' || el.componentType === 'PRESENSI');
-          if (attendEntry) {
-            actionType = 'EDIT_HTML';
-            const [id, el] = attendEntry;
-            const students = Array.isArray(el.config?.students) ? [...el.config.students] : [];
-            const idx = students.findIndex((s: any) => s.name?.toLowerCase().includes((args.studentName || '').toLowerCase()));
-            if (idx >= 0) {
-              students[idx] = { ...students[idx], status: args.status, note: args.note };
-            } else {
-              students.push({ id: `std_${Date.now()}`, name: args.studentName, status: args.status, note: args.note });
-            }
-            payload = { objectId: id, config: { ...el.config, students } };
-          } else {
-            actionType = 'RENDER_HTML';
-            payload = {
-              html: '<div>Presensi</div>',
-              x: 960,
-              y: 540,
-              width: 380,
-              height: 480,
-              componentType: 'ATTENDANCE',
-              config: {
-                title: 'Presensi Kelas',
-                students: [{ id: `std_${Date.now()}`, name: args.studentName, status: args.status, note: args.note }]
-              }
-            };
-          }
+          const edit = attendanceAction(useStore.getState().domElements, args.studentName, args.status, args.note);
+          actionType = edit.type;
+          payload = edit.payload;
 
         } else if (call.name === 'spin_wheel') {
           actionType = 'RENDER_HTML';
@@ -1135,37 +1084,9 @@ ${jevDirective}
           };
 
         } else if (call.name === 'update_scoreboard') {
-          const doms = useStore.getState().domElements;
-          const scoreEntry = Object.entries(doms).find(([_, el]) => el.componentType === 'SCOREBOARD' || el.componentType === 'PAPAN_SKOR');
-          if (scoreEntry) {
-            actionType = 'EDIT_HTML';
-            const [id, el] = scoreEntry;
-            const teams = Array.isArray(el.config?.teams) ? [...el.config.teams] : [];
-            const teamKey = String(args.teamName || '').toLowerCase().trim();
-            const delta = Number(args.deltaScore) || 0;
-            const idx = teams.findIndex((t: any) => teamKey && String(t.name || '').toLowerCase().includes(teamKey));
-            if (idx >= 0) {
-              teams[idx] = { ...teams[idx], score: (Number(teams[idx].score) || 0) + delta };
-            } else if (teamKey) {
-              // Unknown team: add it instead of silently dropping the update.
-              teams.push({ name: String(args.teamName).trim(), score: Math.max(0, delta) });
-            }
-            payload = { objectId: id, config: { ...el.config, teams } };
-          } else {
-            actionType = 'RENDER_HTML';
-            payload = {
-              html: '<div>Skor</div>',
-              x: 960,
-              y: 540,
-              width: 420,
-              height: 380,
-              componentType: 'SCOREBOARD',
-              config: {
-                title: 'Papan Skor Kelompok',
-                teams: [{ name: args.teamName, score: Math.max(0, Number(args.deltaScore) || 0) }]
-              }
-            };
-          }
+          const edit = scoreAction(useStore.getState().domElements, args.teamName, args.deltaScore);
+          actionType = edit.type;
+          payload = edit.payload;
 
         } else if (call.name === 'pan_camera') {
           actionType = 'PAN_CAMERA';

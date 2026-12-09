@@ -74,6 +74,36 @@ ollama pull gemma4:e2b
 
 ---
 
+## 3a. Open Agentic Web (Agen Kelas)
+
+Trido is an [open agentic website](https://github.com/cognizant-ai-labs/agentic-web): its classroom agent network is published as data and runs in the teacher's browser on the teacher's own AI key (default router: Mozilla Otari; any OpenAI-compatible provider that allows browser requests works). Open it with the **Agen Kelas** button on the board.
+
+| Public file | What it is |
+|---|---|
+| [`/agent-manifest.json`](public/agent-manifest.json) | Site manifest: network, router, peer policy, actions |
+| [`/trido_classroom.network.json`](public/trido_classroom.network.json) | Resolved network, built from [`trido_classroom.hocon`](public/trido_classroom.hocon) |
+| `/runtime/` | The browser runtime from the challenge's agentify-website skill (unchanged) |
+| [`/site-actions.js`](public/site-actions.js) | The board operations the agents may call (`website_*` tools) |
+| [`/bridge/`](public/bridge/) | What other agent sites may call: the knowledge search, for every site |
+| `/.well-known/nsdeploy*.json`, `/agent-mcp.json` | Discovery files (generated) |
+| [`/knowledge/kb.json`](public/knowledge/kb.json) | Teaching knowledge base with sources |
+
+**Network URL:** `https://trido.vercel.app/trido_classroom`
+
+**Agents:** `trido_assistant` (front, owns the board tools) delegates to `lesson_designer` (Kurikulum Merdeka lesson flows), `assessment_designer` (Bloom-levelled quizzes) and `inclusion_coach` (differentiation and accessibility). All of them ground their curriculum facts in `website_search_knowledge`.
+
+**Board actions:** `get_board_state`, `search_knowledge` (read); `add_note`, `add_diagram`, `add_quiz`, `add_classroom_tool`, `edit_board_item`, `update_classroom`, `manage_pages`, `undo_last_ai_change` (write, undoable with *Batalkan*); `start_new_board` (irreversible, always confirmed in a dialog). Every action goes through the same queue as Trido's voice commands (`services/agenticBoard.ts`).
+
+**Declines honestly:** report-card grades, Dapodik or other school systems, messaging students or parents, browsing.
+
+**Known limits (from the reference runtime):** write actions run without a dialog (all are undoable on the board); every agent sees every `website_*` tool; the network and its instructions are public by design; the LLM provider must allow CORS.
+
+```bash
+npm run agentic:build   # rebuild the network JSON + discovery files after editing the .hocon or manifest
+npm run agentic:check   # same checks, no writes
+npm run agentic:test    # runtime checks with a scripted model (no LLM calls)
+```
+
 ## 4. System Architecture
 
 ```text
