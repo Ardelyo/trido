@@ -47,7 +47,9 @@ export function buildComponentPayload(
       lines += Math.max(1, Math.ceil(line.length / charsPerLine));
     }
     const sources = Array.isArray(configObj.sources) ? configObj.sources.length : 0;
-    const estimate = 110 + lines * linePx + (sources ? 70 + sources * 28 : 0);
+    // A lesson card also carries a label row (phase and minutes, or the unverified mark).
+    const labelRow = configObj.phaseLabel || configObj.unverified ? 56 : 0;
+    const estimate = 110 + labelRow + lines * linePx + (sources ? 70 + sources * 28 : 0);
     height = Math.round(Math.min(isDoc ? 900 : 760, Math.max(isDoc ? 360 : 240, estimate)));
   } else if (cType === 'IMAGE_URL') {
     width = 520;

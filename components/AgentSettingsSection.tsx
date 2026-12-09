@@ -152,6 +152,25 @@ export const AgentSettingsSection: React.FC = () => {
           <p className="text-[11px] text-slate-400 font-medium leading-relaxed">Agen mencari fakta di id.wikipedia.org dan en.wikipedia.org, lalu mencantumkan sumbernya. Yang dikirim hanya kata kunci pencarian.</p>
         </div>
 
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest">Pratinjau pelajaran</div>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Pratinjau pelajaran">
+            {([['ask', 'Tampilkan dulu'], ['always', 'Langsung pasang']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={cfg.lessonPreview === value}
+                onClick={() => cfg.setConfig({ lessonPreview: value })}
+                className={`py-2 rounded-xl border text-[12px] font-bold transition-all ${cfg.lessonPreview === value ? 'border-trido bg-trido/[0.05] text-trido' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-400 font-medium leading-relaxed">Sebelum satu pelajaran penuh (Memahami, Mengaplikasi, Merefleksi, dan kuis) dipasang di papan, Anda melihat ringkasannya dulu.</p>
+        </div>
+
         <div className="flex items-center gap-3">
           <button
             type="button"

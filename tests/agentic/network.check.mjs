@@ -49,6 +49,7 @@ globalThis.TridoBoard = {
   readAloud: (a) => { calls.push(["readAloud", a]); return { ok: true }; },
   getState: () => ({ ready: true, page: { current: 1, total: 1 }, items: [], version: boardVersion }),
   addNote: (a) => { calls.push(["addNote", a]); return { ok: true, added: { id: "web_1", type: "note", title: a.title }, version: ++boardVersion }; },
+  addLesson: (a) => { calls.push(["addLesson", a]); return { ok: true, added: [{ id: "l1" }], version: ++boardVersion }; },
   addDiagram: (a) => { calls.push(["addDiagram", a]); return { ok: true, version: ++boardVersion }; },
   addQuiz: (a) => { calls.push(["addQuiz", a]); return { ok: true, version: ++boardVersion }; },
   addClassroomTool: (a) => { calls.push(["addClassroomTool", a]); return { ok: true, version: ++boardVersion }; },
@@ -224,7 +225,7 @@ test("a note carries its sources, and a picture goes through add_image", async (
   assert.equal(calls.at(-1)[0], "addImage");
 });
 
-const WRITE_ACTIONS = ["add_note", "add_diagram", "add_image", "add_quiz", "add_classroom_tool", "edit_board_item",
+const WRITE_ACTIONS = ["add_note", "add_lesson", "add_diagram", "add_image", "add_quiz", "add_classroom_tool", "edit_board_item",
   "update_classroom", "manage_pages", "read_aloud", "undo_last_ai_change", "start_new_board"];
 
 test("each agent gets only the website tools it needs; only the front agent can write", async () => {
@@ -271,7 +272,7 @@ test("read tools may run in parallel; write tools never do", async () => {
   for (const name of ["website_get_board_state", "website_search_knowledge", "website_search_web"]) {
     assert.equal(table.toolByName.get(name).parallelSafe, true, `${name} should be parallel-safe`);
   }
-  for (const name of ["website_add_note", "website_add_quiz", "website_edit_board_item", "website_start_new_board"]) {
+  for (const name of ["website_add_note", "website_add_lesson", "website_add_quiz", "website_edit_board_item", "website_start_new_board"]) {
     assert.equal(table.toolByName.get(name).parallelSafe, false, `${name} must not be parallel`);
   }
 });
@@ -281,4 +282,45 @@ test("text from the web is reduced to plain text before a model sees it", async 
   assert.equal(plainText("<b>Magma</b>\u0000 cair\n\n<script>x()</script> di bumi", 100), "Magma cair x() di bumi");
   assert.equal(plainText("a".repeat(900), 700).length, 700);
   assert.equal(plainText(null, 10), "");
+});
+
+test("a whole lesson goes to the board in one call, positions are teacher words", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  const lesson = {
+    title: "Gunung api",
+    grade: "Kelas 5",
+    minutes: 70,
+    phases: [
+      { phase: "memahami", title: "Apa itu gunung api?", minutes: 20, markdown: "## Gunung api\n- Bukaan kerak bumi [1]" },
+      { phase: "mengaplikasi", title: "Maket", minutes: 35, markdown: "## Buat maket", facts: false },
+      { phase: "merefleksi", title: "Renungan", minutes: 15, markdown: "## Apa yang kamu pelajari?", facts: false },
+    ],
+    quiz: [{ question: "Apa itu magma?", options: ["Batuan cair", "Air", "Udara"], correctIndex: 0 }],
+    sources: [{ title: "Gunung berapi", url: "https://id.wikipedia.org/wiki/Gunung_berapi", site: "id.wikipedia.org" }],
+  };
+  const model = new ScriptedModel([
+    { tool: "website_add_lesson", arguments: lesson },
+    { tool: "website_add_note", arguments: { title: "Catatan", markdown: "- a", position: "left" } },
+    { text: "Pelajaran sudah di papan." },
+  ]);
+  const ctx = context(loaded, reg, model, async () => true);
+  await runAgent(ctx, ctx.frontMan, "Buat pelajaran gunung api kelas 5", null, []);
+  const sent = calls.filter((c) => c[0] === "addLesson").at(-1)[1];
+  assert.equal(sent.phases.length, 3);
+  assert.equal(sent.quiz[0].correctIndex, 0);
+  assert.equal(calls.filter((c) => c[0] === "addNote").at(-1)[1].position, "CENTER_LEFT");
+});
+
+test("a lesson with a schema mistake is refused before it reaches the board", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  const model = new ScriptedModel([
+    { tool: "website_add_lesson", arguments: { title: "X" } },
+    { text: "Maaf." },
+  ]);
+  const before = calls.filter((c) => c[0] === "addLesson").length;
+  const ctx = context(loaded, reg, model, async () => true);
+  await runAgent(ctx, ctx.frontMan, "pelajaran", null, []);
+  assert.equal(calls.filter((c) => c[0] === "addLesson").length, before, "no call reaches the board");
 });

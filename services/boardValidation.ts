@@ -76,3 +76,111 @@ export function checkNoteText(markdown: string, sourceCount: number): Checked<tr
   }
   return { ok: true, value: true };
 }
+
+/** The three moments of a Pembelajaran Mendalam lesson, in teaching order. */
+export const LESSON_PHASES = [
+  { id: 'memahami', label: 'Memahami' },
+  { id: 'mengaplikasi', label: 'Mengaplikasi' },
+  { id: 'merefleksi', label: 'Merefleksi' },
+] as const;
+
+export type PhaseId = (typeof LESSON_PHASES)[number]['id'];
+
+export interface LessonPhase {
+  phase: PhaseId;
+  label: string;
+  title: string;
+  minutes: number;
+  markdown: string;
+  /** True when the card states facts, so it needs a source or the "belum diverifikasi" mark. */
+  facts: boolean;
+  /** True when the text cites at least one [n]. */
+  cited: boolean;
+}
+
+export interface Lesson {
+  title: string;
+  grade: string;
+  minutes: number;
+  phases: LessonPhase[];
+  quiz: Question[];
+}
+
+const CITATION = /\[(\d{1,3})\](?!\()/;
+
+/**
+ * Whether a factual card should carry the "belum diverifikasi" mark: it states facts and has
+ * neither a [n] citation nor any source attached.
+ *
+ * :param markdown: The card text.
+ * :param sourceCount: Sources attached to the card.
+ * :param facts: False when the author says the card holds no factual claims (activity, questions).
+ * :return: True when the card must be marked.
+ */
+export function isUnverified(markdown: string, sourceCount: number, facts: boolean): boolean {
+  return facts && sourceCount === 0 && !CITATION.test(markdown);
+}
+
+/**
+ * Check a lesson before anything is shown to the teacher or placed on the board.
+ *
+ * Rules: a title; exactly one card each for memahami, mengaplikasi and merefleksi (any order, put
+ * in teaching order here); whole-number minutes that add up to the total; plain Markdown whose
+ * [n] marks point at passed sources; and a valid quiz when one is given.
+ *
+ * :param raw: The lesson as the agent sent it.
+ * :param sourceCount: How many sources came with the lesson.
+ * :return: The cleaned lesson, or the first problem.
+ */
+export function checkLesson(raw: unknown, sourceCount: number): Checked<Lesson> {
+  const a: any = raw && typeof raw === 'object' ? raw : {};
+  const title = String(a.title ?? '').trim();
+  if (!title) return { ok: false, reason: 'The lesson needs a title.', field: 'title' };
+  const list: any[] = Array.isArray(a.phases) ? a.phases : [];
+  const byId = new Map<string, any>();
+  for (const p of list) {
+    const id = String(p?.phase ?? '');
+    if (!LESSON_PHASES.some((x) => x.id === id)) {
+      return { ok: false, reason: `Unknown phase "${id}". Use memahami, mengaplikasi and merefleksi, once each.`, field: 'phases' };
+    }
+    if (byId.has(id)) return { ok: false, reason: `The phase "${id}" appears twice. Use each of the three once.`, field: 'phases' };
+    byId.set(id, p);
+  }
+  const missing = LESSON_PHASES.filter((x) => !byId.has(x.id)).map((x) => x.id);
+  if (missing.length) return { ok: false, reason: `The lesson is missing: ${missing.join(', ')}. It needs memahami, mengaplikasi and merefleksi.`, field: 'phases' };
+
+  const phases: LessonPhase[] = [];
+  for (const def of LESSON_PHASES) {
+    const p = byId.get(def.id);
+    const markdown = String(p?.markdown ?? '').trim();
+    if (!markdown) return { ok: false, reason: `The ${def.id} card has no text.`, field: 'phases' };
+    const minutes = Number(p?.minutes);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+      return { ok: false, reason: `The ${def.id} card needs whole minutes from 1 to 240 (got ${String(p?.minutes)}).`, field: 'phases' };
+    }
+    const text = checkNoteText(markdown, sourceCount);
+    if (text.ok === false) return { ok: false, reason: `In ${def.id}: ${text.reason}`, field: text.field };
+    phases.push({
+      phase: def.id,
+      label: def.label,
+      title: String(p?.title ?? '').trim() || def.label,
+      minutes,
+      markdown,
+      facts: p?.facts !== false,
+      cited: CITATION.test(markdown),
+    });
+  }
+  const sum = phases.reduce((n, p) => n + p.minutes, 0);
+  const given = a.minutes === undefined ? sum : Number(a.minutes);
+  if (!Number.isInteger(given) || given !== sum) {
+    return { ok: false, reason: `The three phases add up to ${sum} minutes but the lesson says ${String(a.minutes)}. Make them match.`, field: 'minutes' };
+  }
+
+  let quiz: Question[] = [];
+  if (Array.isArray(a.quiz) && a.quiz.length) {
+    const q = checkQuestions(a.quiz);
+    if (q.ok === false) return { ok: false, reason: `In the quiz: ${q.reason}`, field: 'quiz' };
+    quiz = q.value;
+  }
+  return { ok: true, value: { title, grade: String(a.grade ?? '').trim(), minutes: sum, phases, quiz } };
+}

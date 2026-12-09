@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkNoteText, checkQuestions } from '../services/boardValidation';
+import { checkLesson, checkNoteText, checkQuestions, isUnverified } from '../services/boardValidation';
+import { layoutRows, placeBlock } from '../services/lessonLayout';
 
 const q = (over: Record<string, unknown> = {}) => ({ question: 'Apa ibu kota Indonesia?', options: ['Jakarta', 'Bandung', 'Medan', 'Surabaya'], correctIndex: 0, ...over });
 
@@ -66,5 +67,107 @@ describe('note text contract', () => {
     const r = checkNoteText(md, 0);
     expect(r.ok).toBe(false);
     if (r.ok === false) expect(r.field).toBe('markdown');
+  });
+});
+
+const phase = (id: string, over: Record<string, unknown> = {}) => ({ phase: id, title: `T ${id}`, minutes: 20, markdown: `## ${id}\n- isi`, ...over });
+const lesson = (over: Record<string, unknown> = {}) => ({
+  title: 'Gunung api', grade: 'Kelas 5', minutes: 60,
+  phases: [phase('memahami'), phase('mengaplikasi'), phase('merefleksi')],
+  ...over,
+});
+
+describe('lesson contract', () => {
+  it('accepts three phases that add up, and puts them in teaching order', () => {
+    const r = checkLesson(lesson({ phases: [phase('merefleksi'), phase('memahami'), phase('mengaplikasi')] }), 0);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.phases.map((p) => p.label)).toEqual(['Memahami', 'Mengaplikasi', 'Merefleksi']);
+      expect(r.value.minutes).toBe(60);
+    }
+  });
+
+  it('takes the total from the phases when none is given', () => {
+    const r = checkLesson(lesson({ minutes: undefined }), 0);
+    expect(r.ok && r.value.minutes).toBe(60);
+  });
+
+  it.each([
+    ['no title', lesson({ title: ' ' }), /needs a title/],
+    ['a missing phase', lesson({ phases: [phase('memahami'), phase('mengaplikasi')] }), /missing: merefleksi/],
+    ['a repeated phase', lesson({ phases: [phase('memahami'), phase('memahami'), phase('merefleksi')] }), /appears twice/],
+    ['an unknown phase', lesson({ phases: [phase('memahami'), phase('mengaplikasi'), phase('menutup')] }), /Unknown phase "menutup"/],
+    ['an empty card', lesson({ phases: [phase('memahami', { markdown: ' ' }), phase('mengaplikasi'), phase('merefleksi')] }), /memahami card has no text/],
+    ['fractional minutes', lesson({ phases: [phase('memahami', { minutes: 2.5 }), phase('mengaplikasi'), phase('merefleksi')] }), /whole minutes/],
+    ['minutes that do not add up', lesson({ minutes: 90 }), /add up to 60 minutes but the lesson says 90/],
+    ['a citation without sources', lesson({ phases: [phase('memahami', { markdown: 'Fakta [1].' }), phase('mengaplikasi'), phase('merefleksi')] }), /In memahami: .*passes no sources/],
+    ['active content', lesson({ phases: [phase('memahami', { markdown: '<script>x()</script>' }), phase('mengaplikasi'), phase('merefleksi')] }), /HTML or script/],
+    ['a bad quiz', lesson({ quiz: [{ question: 'Q?', options: ['a', 'b'], correctIndex: 0 }] }), /In the quiz: .*3 to 6/],
+  ])('refuses %s', (_name, input, message) => {
+    const r = checkLesson(input, 0);
+    expect(r.ok).toBe(false);
+    if (r.ok === false) expect(r.reason).toMatch(message as RegExp);
+  });
+
+  it('is safe with junk', () => {
+    expect(checkLesson(null, 0).ok).toBe(false);
+    expect(checkLesson('x', 0).ok).toBe(false);
+    expect(checkLesson({ title: 'a', phases: 'no' }, 0).ok).toBe(false);
+  });
+
+  it('marks factual cards without a source, and only those', () => {
+    const r = checkLesson(lesson({
+      phases: [
+        phase('memahami', { markdown: 'Magma keluar lewat kawah [1].' }),
+        phase('mengaplikasi', { markdown: 'Fakta tanpa sumber.' }),
+        phase('merefleksi', { markdown: 'Apa yang kamu pelajari?', facts: false }),
+      ],
+    }), 1);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.phases.map((p) => isUnverified(p.markdown, 0, p.facts))).toEqual([false, true, false]);
+    }
+  });
+});
+
+describe('unverified mark', () => {
+  it('needs facts, no citation and no sources', () => {
+    expect(isUnverified('Bumi bulat.', 0, true)).toBe(true);
+    expect(isUnverified('Bumi bulat [1].', 1, true)).toBe(false);
+    expect(isUnverified('Bumi bulat.', 2, true)).toBe(false);
+    expect(isUnverified('Apa kabar?', 0, false)).toBe(false);
+    expect(isUnverified('[teks](https://x.id) saja', 0, true)).toBe(true);
+  });
+});
+
+describe('lesson layout', () => {
+  it('puts three cards in a row and the fourth below, in reading order', () => {
+    const sizes = [{ w: 500, h: 600 }, { w: 500, h: 700 }, { w: 500, h: 500 }, { w: 540, h: 620 }];
+    const l = layoutRows(sizes, 3, 40);
+    expect(l.corners).toEqual([{ x: 0, y: 0 }, { x: 540, y: 0 }, { x: 1080, y: 0 }, { x: 0, y: 740 }]);
+    expect(l.width).toBe(1580);
+    expect(l.height).toBe(740 + 620);
+  });
+
+  it('never overlaps cards', () => {
+    const sizes = Array.from({ length: 7 }, (_, i) => ({ w: 400 + i * 20, h: 300 + i * 30 }));
+    const l = layoutRows(sizes, 3, 40);
+    for (let i = 0; i < sizes.length; i++) for (let j = i + 1; j < sizes.length; j++) {
+      const a = { ...l.corners[i], ...sizes[i] }; const b = { ...l.corners[j], ...sizes[j] };
+      const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+      expect(apart).toBe(true);
+    }
+  });
+
+  it('handles no cards', () => {
+    expect(layoutRows([], 3)).toEqual({ corners: [], width: 0, height: 0 });
+  });
+
+  it('centres the block on an empty board and sits beside existing cards otherwise', () => {
+    const view = { x: 0, y: 0, w: 2000, h: 1200 };
+    expect(placeBlock({ w: 1000, h: 400 }, [], view)).toEqual({ x: 500, y: 400 });
+    expect(placeBlock({ w: 3000, h: 400 }, [], view)).toEqual({ x: 28, y: 400 });
+    expect(placeBlock({ w: 1000, h: 400 }, [{ x: 100, y: 200, w: 500, h: 300 }, { x: 700, y: 150, w: 400, h: 300 }], view)).toEqual({ x: 1148, y: 150 });
+    expect(placeBlock({ w: 10, h: 10 }, [], null)).toEqual({ x: 0, y: 0 });
   });
 });
