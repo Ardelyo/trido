@@ -13,6 +13,12 @@ import { toast } from '../utils/toast';
 import { UploadCloud, FileText, Image as ImageIcon, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
 import { tween } from '../design/motion';
 import { isKeyboardOwnedByControl, singleKeyShortcutsEnabled } from './a11y/keyboardTargets';
+import { getFabric, hasFabric } from '../utils/fabricRuntime';
+import {
+  createSceneController, SceneController, serializeCanvas, migrateLegacyPage, isSilenced,
+  registerScene, unregisterScene, readPlaceholderGeometry, removeObjects, isPlaceholder, selectPlaceholder,
+  FabricCanvasJson,
+} from '../utils/scene';
 
 interface CanvasManagerProps {
   onCanvasReady: (canvas: any) => void;
@@ -26,8 +32,8 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
   const addLog = useStore(state => state.addLog);
   const setViewport = useStore(state => state.setViewport);
   const setCursorPosition = useStore(state => state.setCursorPosition);
-  const updateDomElement = useStore(state => state.updateDomElement);
-  const removeDomElement = useStore(state => state.removeDomElement);
+  const moveWidget = useStore(state => state.moveWidget);
+  const deleteWidget = useStore(state => state.deleteWidget);
   
   const activeTool = useStore(state => state.activeTool);
   const isShapeFilled = useStore(state => state.isShapeFilled);
@@ -39,22 +45,27 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
   const currentPageIndex = useStore(state => state.currentPageIndex);
   const currentSessionId = useStore(state => state.currentSessionId);
   const sessionLoadTimestamp = useStore(state => state.sessionLoadTimestamp);
+  const boardGeneration = useStore(state => state.boardGeneration);
   const isViewerUrl = useStore(state => state.isViewerUrl);
   // fabric is a global script (vendored); render a visible error instead of silently doing nothing when it is absent
   const [fabricState, setFabricState] = useState<'loading' | 'ready' | 'missing'>(
-    typeof window !== 'undefined' && (window as any).fabric ? 'ready' : 'loading'
+    hasFabric() ? 'ready' : 'loading'
   );
   const fabricReady = fabricState === 'ready';
   const prevPageIndex = useRef(currentPageIndex);
   const prevSessionId = useRef(currentSessionId);
   const prevLoadTimestamp = useRef(sessionLoadTimestamp);
+  const prevGeneration = useRef(boardGeneration);
+  const sceneRef = useRef<SceneController | null>(null);
+  /** boardGeneration of the board the canvas currently shows (set when a page load completes). */
+  const loadedGeneration = useRef(boardGeneration);
 
   // Wait briefly for the fabric global (script may still be loading); fall back to the vendored copy; then give up visibly
   useEffect(() => {
     if (fabricState === 'ready') return;
     let tries = 0;
     const id = setInterval(() => {
-      if ((window as any).fabric) {
+      if (hasFabric()) {
         setFabricState('ready');
         clearInterval(id);
         return;
@@ -75,62 +86,56 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     return () => clearInterval(id);
   }, [fabricState]);
 
-  // Handle Page and Session Switching
+  // Handle Page and Session Switching.
+  // The store owns widgets: switching = save the leaving page's objects, then load the target page's objects +
+  // widgets and reconcile placeholders, all inside the event guard (no store write-backs, no history pushes).
   useEffect(() => {
-    if (!fabricRef.current) return;
+    const ctl = sceneRef.current;
     const canvas = fabricRef.current;
-    
-    if (prevPageIndex.current !== currentPageIndex || prevSessionId.current !== currentSessionId || prevLoadTimestamp.current !== sessionLoadTimestamp) {
-      // Suppress removal handlers / history / autosave BEFORE touching the canvas: clear() fires
-      // object:removed for every object, which would otherwise delete widgets and overwrite the new page's data.
-      canvas.__loadingPage = true;
+    if (!ctl || !canvas) return;
 
-      // If session is the same, save the previous page canvas & preview. The store already moved the previous
-      // page's live dom/mindmap into pages[prev] in the same update that switched the index, so reuse that snapshot.
-      if (prevSessionId.current === currentSessionId && prevPageIndex.current !== currentPageIndex && prevLoadTimestamp.current === sessionLoadTimestamp) {
-        const prevState = canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']);
-        const prevPageObj = useStore.getState().pages[prevPageIndex.current];
+    if (prevPageIndex.current !== currentPageIndex || prevSessionId.current !== currentSessionId || prevLoadTimestamp.current !== sessionLoadTimestamp || prevGeneration.current !== boardGeneration) {
+      const st = useStore.getState();
+      // Same session, other page: save the leaving page. Only if the canvas really shows it (no load in flight):
+      // otherwise the stored data of that page is still intact and must not be overwritten by a half-loaded canvas.
+      if (
+        prevSessionId.current === currentSessionId && prevPageIndex.current !== currentPageIndex &&
+        prevLoadTimestamp.current === sessionLoadTimestamp &&
+        !ctl.isLoading() && loadedGeneration.current === prevGeneration.current
+      ) {
+        const prevState = serializeCanvas(canvas);
+        // The store already moved the leaving page's live widgets/mindmap into pages[prev] in the same update.
+        const prevPageObj = st.pages[prevPageIndex.current];
         const prevDom = prevPageObj?.dom || {};
         const prevMindmap = prevPageObj?.mindmapNodes || [];
         try {
           const previewUrl = canvas.toDataURL({ format: 'png', multiplier: 0.2 });
-          useStore.getState().updatePageData(prevPageIndex.current, prevState, prevDom, previewUrl, prevMindmap);
+          st.updatePageData(prevPageIndex.current, prevState, prevDom, previewUrl, prevMindmap);
         } catch (e) {
-          useStore.getState().updatePageData(prevPageIndex.current, prevState, prevDom, undefined, prevMindmap);
+          st.updatePageData(prevPageIndex.current, prevState, prevDom, undefined, prevMindmap);
         }
       }
 
-      // Load new state
-      const newPageData = useStore.getState().pages[currentPageIndex] || { canvas: {}, dom: {} };
-
-      canvas.clear();
-
-      // Load DOM Elements
-      useStore.getState().setDomElements(newPageData.dom || {});
-
-      const finishLoad = () => {
-        canvas.renderAll();
-        canvas.__loadingPage = false;
-        // We clear undo history when switching pages (simplest UX); re-seeded once the new page is in place
-        if (canvas.__clearHistory) canvas.__clearHistory();
-      };
-
-      if (!newPageData.canvas || Object.keys(newPageData.canvas).length === 0) {
-        canvas.backgroundColor = 'transparent';
-        canvas.requestRenderAll();
-        finishLoad();
-      } else {
-        canvas.loadFromJSON(newPageData.canvas, finishLoad);
-      }
+      const generation = st.boardGeneration;
+      const page = migrateLegacyPage(st.pages[currentPageIndex] || { canvas: {}, dom: {} });
+      const json: FabricCanvasJson = page.canvas && Object.keys(page.canvas).length > 0 ? (page.canvas as FabricCanvasJson) : { version: '5.3.1', objects: [] };
+      ctl.loadCanvasJson(json, page.dom || {}, () => {
+        loadedGeneration.current = generation;
+        canvas.backgroundColor = json.background || 'transparent';
+        // Undo history restarts on every board/page change; seeded once the new page is in place.
+        ctl.resetHistory(true);
+      });
 
       prevPageIndex.current = currentPageIndex;
       prevSessionId.current = currentSessionId;
       prevLoadTimestamp.current = sessionLoadTimestamp;
+      prevGeneration.current = boardGeneration;
     }
-  }, [currentPageIndex, currentSessionId, sessionLoadTimestamp, fabricReady]);
+  }, [currentPageIndex, currentSessionId, sessionLoadTimestamp, boardGeneration, fabricReady]);
 
   useEffect(() => {
-    if (!canvasRef.current || !fabricReady || !window.fabric) return;
+    if (!canvasRef.current || !fabricReady || !hasFabric()) return;
+    const fab = getFabric();
 
     // --- CUSTOM CONTROLS (DELETE BUTTON ON SELECTION) ---
     const deleteIcon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E";
@@ -142,7 +147,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       const size = 20;
       ctx.save();
       ctx.translate(left, top);
-      ctx.rotate(window.fabric.util.degreesToRadians(fabricObject.angle));
+      ctx.rotate(fab.util.degreesToRadians(fabricObject.angle));
       
       // Draw background circle
       ctx.beginPath();
@@ -157,21 +162,12 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     function deleteObject(eventData: any, transform: any) {
       const target = transform.target;
       const canvas = target.canvas;
-      if (target.type === 'activeSelection') {
-        target.forEachObject((obj: any) => {
-          canvas.remove(obj);
-          if (obj.isDomPlaceholder) removeDomElement(obj.id);
-        });
-        canvas.discardActiveObject();
-      } else {
-        canvas.remove(target);
-        if (target.isDomPlaceholder) removeDomElement(target.id);
-      }
-      canvas.requestRenderAll();
+      const targets = target.type === 'activeSelection' ? target.getObjects() : [target];
+      removeObjects(canvas, targets, deleteWidget);
       return true;
     }
 
-    window.fabric.Object.prototype.controls.deleteControl = new window.fabric.Control({
+    fab.Object.prototype.controls.deleteControl = new fab.Control({
       x: 0.5,
       y: -0.5,
       offsetY: -12,
@@ -183,7 +179,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       cornerSize: 28
     });
 
-    const canvas = new window.fabric.Canvas(canvasRef.current, {
+    const canvas: any = new fab.Canvas(canvasRef.current, {
       backgroundColor: 'transparent',
       selection: true,
       allowTouchScrolling: true,
@@ -196,7 +192,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     });
 
     // Selection styling with generous touch hitbox and Trido brand identity
-    window.fabric.Object.prototype.set({
+    fab.Object.prototype.set({
       transparentCorners: false,
       cornerColor: '#ffffff',
       cornerStrokeColor: '#1550aa',
@@ -299,11 +295,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
         if (activeObj && activeObj.isEditing) return;
         const activeObjects = canvas.getActiveObjects();
         if (activeObjects.length > 0) {
-          activeObjects.forEach((obj: any) => {
-            canvas.remove(obj);
-            if (obj.isDomPlaceholder) removeDomElement(obj.id);
-          });
-          canvas.discardActiveObject().requestRenderAll();
+          removeObjects(canvas, activeObjects, deleteWidget);
           addLog(`Menghapus ${activeObjects.length} objek.`);
         }
       }
@@ -420,178 +412,145 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
          if (opt.self.state === "change") {
              let zoom = canvas.startZoom * opt.self.scale;
              zoom = Math.min(Math.max(zoom, 0.01), 20);
-             const point = new window.fabric.Point(opt.self.x, opt.self.y);
+             const point = new fab.Point(opt.self.x, opt.self.y);
              canvas.zoomToPoint(point, zoom);
              setViewport(canvas.getZoom(), canvas.viewportTransform);
          }
       }
     });
 
-    // Any loadFromJSON (undo/redo, socket sync, AI undo...) calls clear() which fires object:removed for every object.
-    // Mark the canvas as bulk-loading until its callback fires so widgets are never deleted by that cascade.
-    const originalLoadFromJSON = canvas.loadFromJSON.bind(canvas);
-    canvas.loadFromJSON = (json: any, callback?: (...args: any[]) => void, reviver?: any) => {
-      canvas.__bulkLoadDepth = (canvas.__bulkLoadDepth || 0) + 1;
-      let released = false;
-      const release = () => {
-        if (released) return;
-        released = true;
-        canvas.__bulkLoadDepth = Math.max(0, (canvas.__bulkLoadDepth || 1) - 1);
-      };
-      const failsafe = setTimeout(release, 10000);
-      return originalLoadFromJSON(json, (...args: any[]) => {
-        try { callback?.(...args); } finally { clearTimeout(failsafe); release(); }
-      }, reviver);
+    // ── Scene: the store owns widgets, placeholders are derived ────────────────────────────────────────────
+    const ctl = createSceneController({
+      canvas,
+      getWidgets: () => useStore.getState().domElements,
+      setWidgets: (w) => useStore.getState().setDomElements(w),
+      isBoardCurrent: () => useStore.getState().boardGeneration === loadedGeneration.current,
+      getReconcileOptions: () => {
+        const st = useStore.getState();
+        const interactive = !st.isViewerUrl && st.activeTool !== 'PENCIL' && st.activeTool !== 'ERASER';
+        // Never touch a placeholder the user is dragging / scaling right now.
+        const skipIds: string[] = [];
+        const t = (canvas as any)._currentTransform?.target;
+        if (t) (t.type === 'activeSelection' ? t.getObjects() : [t]).forEach((o: any) => { if (isPlaceholder(o)) skipIds.push(o.id); });
+        return { interactive, skipIds };
+      },
+      onCommit: ({ canvasJson, widgets }) => {
+        const st = useStore.getState();
+        st.updatePageData(st.currentPageIndex, canvasJson, widgets);
+        schedulePreview();
+      },
+    });
+    sceneRef.current = ctl;
+    registerScene(canvas, ctl);
+
+    let savePreviewTimeout: any;
+    const schedulePreview = () => {
+      clearTimeout(savePreviewTimeout);
+      savePreviewTimeout = setTimeout(() => {
+        if (ctl.isLoading() || useStore.getState().boardGeneration !== loadedGeneration.current) return;
+        try {
+          const previewUrl = canvas.toDataURL({ format: 'png', multiplier: 0.2 });
+          const st = useStore.getState();
+          st.updatePageData(st.currentPageIndex, serializeCanvas(canvas), st.domElements, previewUrl);
+        } catch (e) {
+          // Ignore
+        }
+      }, 1000);
     };
-    const isBulkLoading = () => !!canvas.__loadingPage || (canvas.__bulkLoadDepth || 0) > 0;
+
+    // store -> fabric: whenever the widget map changes, reconcile placeholders (and note content for undo).
+    const unsubscribeWidgets = useStore.subscribe((state, prev) => {
+      if (state.domElements === prev.domElements) return;
+      ctl.history.noteLive(state.domElements);
+      if (isSilenced(canvas) || ctl.isLoading() || state.boardGeneration !== loadedGeneration.current) return;
+      ctl.reconcile();
+      // Structure changes (widget added / removed) are undoable entries; geometry drags commit at gesture end.
+      const a = Object.keys(state.domElements), b = Object.keys(prev.domElements);
+      if (a.length !== b.length || a.some(id => !prev.domElements[id])) ctl.scheduleCommit();
+      triggerDebouncedSnapshot();
+    });
+    useStore.getState().setCommitHistory(() => ctl.commit());
 
     const handleRemoteRemove = (e: any) => {
       const id = e.detail?.id;
       if (!id) return;
-      const obj = canvas.getObjects().find((o: any) => o.id === id);
-      if (obj) {
-        canvas.remove(obj);
-        removeDomElement(id);
-        canvas.requestRenderAll();
+      if (useStore.getState().domElements[id]) deleteWidget(id);
+      else {
+        const obj = canvas.getObjects().find((o: any) => o.id === id);
+        if (obj) removeObjects(canvas, [obj], deleteWidget);
       }
     };
     window.addEventListener('removeCanvasObject', handleRemoteRemove);
 
     const handleClearCanvas = () => {
-      // Explicit user action: remove the drawing AND every widget
-      canvas.clear();
-      useStore.getState().setDomElements({});
+      // Explicit user action: remove the drawing AND every widget (one undoable step)
+      ctl.clearAll();
       canvas.backgroundColor = 'transparent';
       canvas.requestRenderAll();
     };
     window.addEventListener('clearCanvas', handleClearCanvas);
 
-    let movePlaceholderRaf: number | null = null;
-    const handleMovePlaceholder = (e: any) => {
-      const { id, x, y } = e.detail || {};
-      if (!id) return;
-      if (movePlaceholderRaf) return;
-      movePlaceholderRaf = requestAnimationFrame(() => {
-        movePlaceholderRaf = null;
-        const obj = canvas.getObjects().find((o: any) => o.id === id);
-        if (obj) {
-          obj.set({ left: x, top: y });
-          obj.setCoords?.();
-          canvas.requestRenderAll();
-        }
-      });
-    };
-    window.addEventListener('moveCanvasPlaceholder', handleMovePlaceholder);
+    // Legacy events: widgets are created/moved/resized through the store and the reconciler follows.
+    // These listeners only force a reconcile for callers that still dispatch them.
+    const handleLegacyPlaceholderEvent = () => ctl.reconcile();
+    window.addEventListener('addCanvasPlaceholder', handleLegacyPlaceholderEvent);
 
-    const handleResizePlaceholder = (e: any) => {
-      const { id, width, height } = e.detail || {};
-      if (!id || !width || !height) return;
-      const obj = canvas.getObjects().find((o: any) => o.id === id);
-      if (obj) {
-        obj.set({ width, height, scaleX: 1, scaleY: 1 });
-        obj.setCoords?.();
-        canvas.requestRenderAll();
+    // fabric -> store: ONLY user gestures on a placeholder, through one store action. Never deletes a widget.
+    const placeholdersOf = (obj: any): any[] =>
+      (obj.type === 'activeSelection' ? obj.getObjects() : [obj]).filter(isPlaceholder);
+
+    const pushGeometry = (o: any, mode: 'live' | 'scaling' | 'final') => {
+      if (isSilenced(canvas)) return;
+      const g = readPlaceholderGeometry(o);
+      if (mode === 'live') {
+        moveWidget(o.id, { x: g.x, y: g.y, scaleX: 1, scaleY: 1, rotation: g.rotation });
+        return;
       }
-    };
-    window.addEventListener('resizeCanvasPlaceholder', handleResizePlaceholder);
-
-    const ensurePlaceholder = ({ id, x, y, width = 400, height = 350 }: { id: string; x?: number; y?: number; width?: number; height?: number }) => {
-      if (!id || !window.fabric) return;
-      const existing = canvas.getObjects().find((o: any) => o.id === id);
-      if (existing) return;
-      const placeholder = new window.fabric.Rect({
-        left: x ?? 960,
-        top: y ?? 540,
-        width,
-        height,
-        fill: 'rgba(0,0,0,0.001)',
-        stroke: 'transparent',
-        strokeWidth: 0,
-        originX: 'center',
-        originY: 'center',
-        id,
-        isDomPlaceholder: true,
-        selectable: true,
-        evented: true,
-        hasControls: true,
-        hasBorders: true,
+      moveWidget(o.id, {
+        width: Math.max(250, Math.round(g.width)),
+        height: Math.max(160, Math.round(g.height)),
+        x: Math.round(g.x),
+        y: Math.round(g.y),
+        scaleX: 1,
+        scaleY: 1,
+        rotation: g.rotation,
       });
-      canvas.add(placeholder);
-      canvas.requestRenderAll();
-    };
-    const handleAddPlaceholder = (e: any) => ensurePlaceholder(e.detail || {});
-    window.addEventListener('addCanvasPlaceholder', handleAddPlaceholder);
-
-    const updateDomFromObject = (obj: any) => {
-       if (obj.isDomPlaceholder) {
-         updateDomElement(obj.id, {
-           x: obj.left,
-           y: obj.top,
-           scaleX: 1,
-           scaleY: 1,
-           rotation: obj.angle,
-         });
-       }
     };
 
     canvas.on('object:moving', (e: any) => {
-      const obj = e.target;
-      if (!obj) return;
-      if (obj.type === 'activeSelection') obj.getObjects().forEach((o: any) => updateDomFromObject(o));
-      else updateDomFromObject(obj);
+      if (e.target) placeholdersOf(e.target).forEach(o => pushGeometry(o, 'live'));
     });
 
     canvas.on('object:scaling', (e: any) => {
       const obj = e.target;
       if (!obj) return;
-      
-      const handleScaling = (o: any) => {
+      (obj.type === 'activeSelection' ? obj.getObjects() : [obj]).forEach((o: any) => {
         o.strokeUniform = true;
         o.noScaleCache = false;
-        if (o.isDomPlaceholder) {
-          const currentWidth = Math.max(250, Math.round(o.width * o.scaleX));
-          const currentHeight = Math.max(160, Math.round(o.height * o.scaleY));
-          updateDomElement(o.id, {
-            width: currentWidth,
-            height: currentHeight,
-            x: Math.round(o.left),
-            y: Math.round(o.top),
-            scaleX: 1,
-            scaleY: 1,
-            rotation: o.angle
-          });
-        } else {
-          updateDomFromObject(o);
-        }
-      };
+        if (isPlaceholder(o)) pushGeometry(o, 'scaling');
+      });
+    });
 
-      if (obj.type === 'activeSelection') obj.getObjects().forEach((o: any) => handleScaling(o));
-      else handleScaling(obj);
+    canvas.on('object:rotating', (e: any) => {
+      if (e.target) placeholdersOf(e.target).forEach(o => pushGeometry(o, 'live'));
     });
 
     canvas.on('object:modified', (e: any) => {
       const obj = e.target;
-      if (!obj) return;
+      if (!obj || isSilenced(canvas)) return;
       const handleModified = (o: any) => {
-        if (o.isDomPlaceholder) {
-          const finalWidth = Math.max(250, Math.round(o.width * o.scaleX));
-          const finalHeight = Math.max(160, Math.round(o.height * o.scaleY));
-          o.set({
-            width: finalWidth,
-            height: finalHeight,
-            scaleX: 1,
-            scaleY: 1
-          });
-          o.setCoords();
-          updateDomElement(o.id, {
-            width: finalWidth,
-            height: finalHeight,
-            x: Math.round(o.left),
-            y: Math.round(o.top),
-            scaleX: 1,
-            scaleY: 1,
-            rotation: o.angle
-          });
+        if (isPlaceholder(o)) {
+          if (!o.group) {
+            // Normalise scale into width/height (same rule as the widget frame): the store value is authoritative.
+            o.set({
+              width: Math.max(250, Math.round(o.width * o.scaleX)),
+              height: Math.max(160, Math.round(o.height * o.scaleY)),
+              scaleX: 1,
+              scaleY: 1
+            });
+            o.setCoords();
+          }
+          pushGeometry(o, 'final');
         } else if (o.type === 'rect') {
           const finalWidth = Math.max(10, Math.round(o.width * o.scaleX));
           const finalHeight = Math.max(10, Math.round(o.height * o.scaleY));
@@ -620,24 +579,6 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       else handleModified(obj);
     });
 
-    canvas.on('object:rotating', (e: any) => {
-      const obj = e.target;
-      if (!obj) return;
-      if (obj.type === 'activeSelection') obj.getObjects().forEach((o: any) => updateDomFromObject(o));
-      else updateDomFromObject(obj);
-    });
-
-    // History flag lives here (declared before first use) so the removal handler can honour it
-    let isHistoryUpdating = false;
-
-    canvas.on('object:removed', (e: any) => {
-      const obj = e.target;
-      // Skip during undo/redo, page switches and bulk loads: those re-create the placeholders afterwards,
-      // and only an explicit user delete (delete control / Delete key / widget close button) may remove a widget.
-      if (isHistoryUpdating || isBulkLoading()) return;
-      if (obj && obj.isDomPlaceholder) removeDomElement(obj.id);
-    });
-    
     canvas.on('path:created', (e: any) => {
       const path = e.path;
       path.set({ id: `draw_${Date.now()}`, zIndex: 1 });
@@ -674,7 +615,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
               d.push('Z');
               const svgD = d.join(' ');
               if (svgD) {
-                const smoothPath = new window.fabric.Path(svgD, {
+                const smoothPath = new fab.Path(svgD, {
                   fill: path.stroke || '#1e293b',
                   stroke: 'transparent',
                   id: path.id,
@@ -694,100 +635,24 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       }
     });
 
-    // --- HISTORY LOGIC ---
-    let history: string[] = [];
-    let redoStack: string[] = [];
+    // --- HISTORY (atomic { objects, widgets } entries; see utils/scene) ---
+    // Any user-visible canvas change records an entry; programmatic changes (reconcile, loads) are guarded.
+    const saveHistory = () => { ctl.commit(); };
+    canvas.on('object:added', saveHistory);
+    canvas.on('object:modified', saveHistory);
+    canvas.on('object:removed', saveHistory);
 
-    canvas.__clearHistory = () => {
-       history = [];
-       redoStack = [];
-       setTimeout(saveHistory, 100);
-    };
+    // Seed history with the board that is already on screen (page effect re-seeds on every board change).
+    const initialPage = migrateLegacyPage(useStore.getState().pages[useStore.getState().currentPageIndex] || { canvas: {}, dom: {} });
+    loadedGeneration.current = useStore.getState().boardGeneration;
+    if (initialPage.canvas && Object.keys(initialPage.canvas).length > 0) {
+      ctl.loadCanvasJson(initialPage.canvas as FabricCanvasJson, initialPage.dom || {}, () => ctl.resetHistory(true));
+    } else {
+      ctl.reconcile();
+      setTimeout(() => ctl.resetHistory(true), 100);
+    }
 
-    let savePreviewTimeout: any;
-
-    const saveHistory = () => {
-      if (isHistoryUpdating || canvas.__loadingPage) return;
-      const json = JSON.stringify(canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']));
-      if (history.length === 0 || history[history.length - 1] !== json) {
-        history.push(json);
-        if (history.length > 50) history.shift();
-        redoStack = [];
-      }
-      // Also update the store page data on every action
-      useStore.getState().updatePageData(
-        useStore.getState().currentPageIndex, 
-        canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']), 
-        useStore.getState().domElements
-      );
-      
-      // Debounce preview generation
-      clearTimeout(savePreviewTimeout);
-      savePreviewTimeout = setTimeout(() => {
-        try {
-          const previewUrl = canvas.toDataURL({ format: 'png', multiplier: 0.2 });
-          useStore.getState().updatePageData(
-            useStore.getState().currentPageIndex,
-            canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']),
-            useStore.getState().domElements,
-            previewUrl
-          );
-        } catch (e) {
-          // Ignore
-        }
-      }, 1000);
-    };
-
-    canvas.on('object:added', () => saveHistory());
-    canvas.on('object:modified', () => saveHistory());
-    canvas.on('object:removed', () => saveHistory());
-    
-    // Initial state save
-    setTimeout(saveHistory, 100);
-
-    // After undo/redo the restored JSON may not contain placeholders for widgets created later (or may contain
-    // placeholders of widgets deleted since). Reconcile against the store WITHOUT deleting any widget.
-    const reconcileWidgets = () => {
-      const dom = useStore.getState().domElements;
-      Object.values(dom).forEach((el) => {
-        ensurePlaceholder({ id: el.id, x: el.x, y: el.y, width: el.width, height: el.height });
-        const obj = canvas.getObjects().find((o: any) => o.id === el.id);
-        if (obj) {
-          obj.set({ left: el.x, top: el.y, width: el.width, height: el.height, scaleX: 1, scaleY: 1, angle: el.rotation || 0 });
-          obj.setCoords?.();
-        }
-      });
-      // Orphan placeholders (their widget no longer exists) would be invisible, selectable ghosts
-      canvas.getObjects()
-        .filter((o: any) => o.isDomPlaceholder && !dom[o.id])
-        .forEach((o: any) => canvas.remove(o));
-    };
-
-    const finishHistoryLoad = () => {
-      reconcileWidgets(); // still inside isHistoryUpdating so it neither deletes widgets nor pollutes history
-      canvas.renderAll();
-      isHistoryUpdating = false;
-    };
-
-    const undoCanvas = () => {
-      if (history.length > 1 && !isHistoryUpdating) {
-        isHistoryUpdating = true;
-        redoStack.push(history.pop()!); // Current state goes to redo
-        const prevState = history[history.length - 1]; // We don't pop the prev state, it remains active
-        canvas.loadFromJSON(prevState, finishHistoryLoad);
-      }
-    };
-
-    const redoCanvas = () => {
-      if (redoStack.length > 0 && !isHistoryUpdating) {
-        isHistoryUpdating = true;
-        const nextState = redoStack.pop()!;
-        history.push(nextState);
-        canvas.loadFromJSON(nextState, finishHistoryLoad);
-      }
-    };
-
-    useStore.getState().setUndoRedoFunctions(undoCanvas, redoCanvas);
+    useStore.getState().setUndoRedoFunctions(() => { ctl.undo(); }, () => { ctl.redo(); });
 
     // Set initial center coordinates
     const center = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -795,7 +660,9 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     // Expose snapshot function on window for clean persistence
     const snapshotCurrentCanvas = () => {
       if (!canvas) return;
-      const prevState = canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']);
+      // While a board/page load is in flight the canvas does not hold the current page: the store's data is intact, keep it.
+      if (ctl.isLoading() || useStore.getState().boardGeneration !== loadedGeneration.current) return;
+      const prevState = serializeCanvas(canvas);
       const prevDom = useStore.getState().domElements;
       const prevMindmap = useStore.getState().activeMindmapNodes;
       try {
@@ -811,6 +678,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     // Debounced continuous auto-save whenever canvas content changes
     let autoSaveTimer: any = null;
     const triggerDebouncedSnapshot = () => {
+      if (isSilenced(canvas)) return;
       clearTimeout(autoSaveTimer);
       autoSaveTimer = setTimeout(() => {
         snapshotCurrentCanvas();
@@ -821,12 +689,24 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
     canvas.on('object:added', triggerDebouncedSnapshot);
     canvas.on('object:removed', triggerDebouncedSnapshot);
 
+    // Dev/test introspection of the LIVE canvas (placeholders are not persisted any more).
+    (window as any).__sceneState = () => ({
+      objects: canvas.getObjects().map((o: any) => o.id),
+      placeholders: canvas.getObjects().filter(isPlaceholder).map((o: any) => ({ id: o.id, left: o.left, top: o.top, width: o.width * o.scaleX, height: o.height * o.scaleY, angle: o.angle })),
+      select: (id: string) => selectPlaceholder(canvas, id),
+    });
+
     onCanvasReady(fabricRef);
     addLog('Pemetaan kanvas aktif.');
 
     return () => {
       cancelAnimationFrame(rafId);
-      if (movePlaceholderRaf) cancelAnimationFrame(movePlaceholderRaf);
+      unsubscribeWidgets();
+      clearTimeout(savePreviewTimeout);
+      ctl.dispose();
+      unregisterScene(canvas);
+      sceneRef.current = null;
+      delete (window as any).__sceneState;
       resizeObserver.disconnect();
       clearTimeout(resizeTimeout);
       clearTimeout(autoSaveTimer);
@@ -843,9 +723,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('removeCanvasObject', handleRemoteRemove);
       window.removeEventListener('clearCanvas', handleClearCanvas);
-      window.removeEventListener('moveCanvasPlaceholder', handleMovePlaceholder);
-      window.removeEventListener('resizeCanvasPlaceholder', handleResizePlaceholder);
-      window.removeEventListener('addCanvasPlaceholder', handleAddPlaceholder);
+      window.removeEventListener('addCanvasPlaceholder', handleLegacyPlaceholderEvent);
     };
   }, [fabricReady]);
 
@@ -854,8 +732,9 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
   useEffect(() => {
     if (!fabricRef.current) return;
     const canvas = fabricRef.current;
+    const fab = getFabric();
     
-    canvas.freeDrawingBrush = new window.fabric.PencilBrush(canvas);
+    canvas.freeDrawingBrush = new fab.PencilBrush(canvas);
     canvas.freeDrawingBrush.color = brushColor;
     canvas.freeDrawingBrush.width = brushWidth;
     canvas.freeDrawingBrush.decimate = 2.0; // ⚡ Real-time point simplification (Douglas-Peucker approximation)
@@ -873,7 +752,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       canvas.isDrawingMode = true;
       canvas.selection = false;
       canvas.defaultCursor = 'cell';
-      canvas.freeDrawingBrush = new window.fabric.PencilBrush(canvas);
+      canvas.freeDrawingBrush = new fab.PencilBrush(canvas);
       // Eraser uses white/background color at large width
       canvas.freeDrawingBrush.color = '#ffffff';
       canvas.freeDrawingBrush.width = Math.max(brushWidth * 4, 20);
@@ -897,7 +776,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
 
     if (activeTool === 'TEXT') {
        const center = canvas.getVpCenter();
-       const text = new window.fabric.IText('Tulis...', {
+       const text = new fab.IText('Tulis...', {
          left: center.x, top: center.y,
          fontFamily: fontFamily,
          fill: brushColor,
@@ -914,7 +793,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        setActiveTool('SELECT');
     } else if (activeTool === 'RECTANGLE') {
        const center = canvas.getVpCenter();
-       const rect = new window.fabric.Rect({
+       const rect = new fab.Rect({
          left: center.x, top: center.y,
          width: 120, height: 120,
          fill: isShapeFilled ? brushColor : 'transparent',
@@ -923,7 +802,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
          strokeUniform: true,
          noScaleCache: false,
          rx: 8, ry: 8,
-         shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center',
          id: `rect_${Date.now()}`
        });
@@ -933,7 +812,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        setActiveTool('SELECT');
     } else if (activeTool === 'CIRCLE') {
        const center = canvas.getVpCenter();
-       const circle = new window.fabric.Circle({
+       const circle = new fab.Circle({
          left: center.x, top: center.y,
          radius: 50,
          fill: isShapeFilled ? brushColor : 'transparent',
@@ -941,7 +820,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
          strokeWidth: brushWidth,
          strokeUniform: true,
          noScaleCache: false,
-         shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center',
          id: `circle_${Date.now()}`
        });
@@ -951,7 +830,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        setActiveTool('SELECT');
     } else if (activeTool === 'TRIANGLE') {
        const center = canvas.getVpCenter();
-       const triangle = new window.fabric.Triangle({
+       const triangle = new fab.Triangle({
          left: center.x, top: center.y,
          width: 110, height: 110,
          fill: isShapeFilled ? brushColor : 'transparent',
@@ -959,7 +838,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
          strokeWidth: brushWidth,
          strokeUniform: true,
          noScaleCache: false,
-         shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center',
          id: `triangle_${Date.now()}`
        });
@@ -969,7 +848,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        setActiveTool('SELECT');
     } else if (activeTool === 'LINE') {
        const center = canvas.getVpCenter();
-       const line = new window.fabric.Line([center.x - 60, center.y, center.x + 60, center.y], {
+       const line = new fab.Line([center.x - 60, center.y, center.x + 60, center.y], {
          stroke: brushColor,
          strokeWidth: brushWidth,
          strokeUniform: true,
@@ -995,14 +874,14 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
            y: -radius * Math.cos(angle)
          });
        }
-       const star = new window.fabric.Polygon(points, {
+       const star = new fab.Polygon(points, {
          left: center.x, top: center.y,
          fill: isShapeFilled ? brushColor : 'transparent',
          stroke: brushColor,
          strokeWidth: brushWidth,
          strokeUniform: true,
          noScaleCache: false,
-         shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center',
          id: `star_${Date.now()}`
        });
@@ -1022,14 +901,14 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
            y: radius * Math.sin(angle)
          });
        }
-       const poly = new window.fabric.Polygon(points, {
+       const poly = new fab.Polygon(points, {
          left: center.x, top: center.y,
          fill: isShapeFilled ? brushColor : 'transparent',
          stroke: brushColor,
          strokeWidth: brushWidth,
          strokeUniform: true,
          noScaleCache: false,
-         shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center',
          id: `poly_${Date.now()}`
        });
@@ -1039,35 +918,35 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        setActiveTool('SELECT');
      } else if (activeTool === 'ARROW') {
        const center = canvas.getVpCenter();
-       const arrowLine = new window.fabric.Line([center.x - 80, center.y, center.x + 80, center.y], {
+       const arrowLine = new fab.Line([center.x - 80, center.y, center.x + 80, center.y], {
          stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, selectable: false, evented: false,
        });
-       const arrowHead = new window.fabric.Polygon([{ x: 0, y: -10 }, { x: 18, y: 0 }, { x: 0, y: 10 }], {
+       const arrowHead = new fab.Polygon([{ x: 0, y: -10 }, { x: 18, y: 0 }, { x: 0, y: 10 }], {
          fill: brushColor, left: center.x + 80, top: center.y, originX: 'center', originY: 'center', selectable: false, evented: false,
        });
-       const arrowGrp = new window.fabric.Group([arrowLine, arrowHead], { left: center.x, top: center.y, originX: 'center', originY: 'center', id: `arrow_${Date.now()}` });
+       const arrowGrp = new fab.Group([arrowLine, arrowHead], { left: center.x, top: center.y, originX: 'center', originY: 'center', id: `arrow_${Date.now()}` });
        canvas.add(arrowGrp); canvas.setActiveObject(arrowGrp); canvas.requestRenderAll(); setActiveTool('SELECT');
      } else if (activeTool === 'DIAMOND') {
        const center = canvas.getVpCenter();
-       const diamond = new window.fabric.Polygon([{ x: 0, y: -60 }, { x: 60, y: 0 }, { x: 0, y: 60 }, { x: -60, y: 0 }], {
+       const diamond = new fab.Polygon([{ x: 0, y: -60 }, { x: 60, y: 0 }, { x: 0, y: 60 }, { x: -60, y: 0 }], {
          left: center.x, top: center.y, fill: isShapeFilled ? brushColor : 'transparent',
-         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center', id: `diamond_${Date.now()}`
        });
        canvas.add(diamond); canvas.setActiveObject(diamond); canvas.requestRenderAll(); setActiveTool('SELECT');
      } else if (activeTool === 'SPEECH_BUBBLE') {
        const center = canvas.getVpCenter();
-       const bubble = new window.fabric.Path('M -70 -40 Q -70 -70 -40 -70 L 40 -70 Q 70 -70 70 -40 L 70 15 Q 70 45 40 45 L -10 45 L -30 70 L -20 45 L -40 45 Q -70 45 -70 15 Z', {
+       const bubble = new fab.Path('M -70 -40 Q -70 -70 -40 -70 L 40 -70 Q 70 -70 70 -40 L 70 15 Q 70 45 40 45 L -10 45 L -30 70 L -20 45 L -40 45 Q -70 45 -70 15 Z', {
          left: center.x, top: center.y, fill: isShapeFilled ? brushColor : '#fffde7',
-         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center', id: `speech_${Date.now()}`
        });
        canvas.add(bubble); canvas.setActiveObject(bubble); canvas.requestRenderAll(); setActiveTool('SELECT');
      } else if (activeTool === 'HEART') {
        const center = canvas.getVpCenter();
-       const heart = new window.fabric.Path('M 0 25 C -5 20 -50 -5 -50 -25 C -50 -45 -25 -55 0 -30 C 25 -55 50 -45 50 -25 C 50 -5 5 20 0 25 Z', {
+       const heart = new fab.Path('M 0 25 C -5 20 -50 -5 -50 -25 C -50 -45 -25 -55 0 -30 C 25 -55 50 -45 50 -25 C 50 -5 5 20 0 25 Z', {
          left: center.x, top: center.y, fill: isShapeFilled ? brushColor : 'transparent',
-         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center', id: `heart_${Date.now()}`
        });
        canvas.add(heart); canvas.setActiveObject(heart); canvas.requestRenderAll(); setActiveTool('SELECT');
@@ -1078,9 +957,9 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
        for (let i = 0; i < 5; i++) {
          pentPts.push({ x: r * Math.cos(Math.PI * 2 * i / 5 - Math.PI / 2), y: r * Math.sin(Math.PI * 2 * i / 5 - Math.PI / 2) });
        }
-       const pent = new window.fabric.Polygon(pentPts, {
+       const pent = new fab.Polygon(pentPts, {
          left: center.x, top: center.y, fill: isShapeFilled ? brushColor : 'transparent',
-         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new window.fabric.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
+         stroke: brushColor, strokeWidth: brushWidth, strokeUniform: true, noScaleCache: false, shadow: new fab.Shadow({ color: 'rgba(0,0,0,0.06)', blur: 8, offsetY: 2 }),
          originX: 'center', originY: 'center', id: `pentagon_${Date.now()}`
        });
        canvas.add(pent); canvas.setActiveObject(pent); canvas.requestRenderAll(); setActiveTool('SELECT');

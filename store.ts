@@ -6,6 +6,7 @@ import { saveSessionToDb, getSessionFromDb, deleteSessionFromDb } from './servic
 import { getSessionIndex, metaFromSession, metaToListItem } from './services/sessionIndex';
 import { toast } from './utils/toast';
 import { findMatchingMindmapNode } from './utils/mindmapLayout';
+import { migrateLegacyPage, migrateLegacyPages } from './utils/scene/migrate';
 
 interface AppStore extends AgentState {
   actionQueue: AgentAction[];
@@ -167,12 +168,20 @@ interface AppStore extends AgentState {
   
   // DOM Element Management
   updateDomElement: (id: string, state: Partial<DomElementState>) => void;
+  /** The ONE way to delete a widget (close button, Delete key, fabric delete control, AI, undo). The reconciler removes the placeholder. */
+  deleteWidget: (id: string) => void;
+  /** Alias of `deleteWidget` kept for compatibility. */
   removeDomElement: (id: string) => void;
+  /** Geometry update from a user gesture on a placeholder / widget. No-op for unknown ids (never resurrects a widget). */
+  moveWidget: (id: string, geometry: Partial<Pick<DomElementState, 'x' | 'y' | 'width' | 'height' | 'scaleX' | 'scaleY' | 'rotation'>>) => void;
   setDomElements: (elements: Record<string, DomElementState>) => void;
 
   undoCanvas: () => void;
   redoCanvas: () => void;
   setUndoRedoFunctions: (undo: () => void, redo: () => void) => void;
+  /** Records an undo entry for the current scene (e.g. at the end of a DOM drag). Registered by the canvas. */
+  commitHistory: () => void;
+  setCommitHistory: (fn: () => void) => void;
 
   currentSessionId: string | null;
   sessionLoadTimestamp: number;
@@ -543,11 +552,12 @@ export const useStore = create<AppStore>((set, get) => ({
     if (token !== loadToken) return; // user opened/created another board meanwhile
     if (session && Array.isArray(session.pages) && session.pages.length > 0) {
       clearPendingAutoSave();
-      const initialPage = session.pages[0];
+      const pages = migrateLegacyPages(session.pages);
+      const initialPage = pages[0];
       set((state) => ({
         currentSessionId: session.id,
         sessionLoadTimestamp: Date.now(),
-        pages: session.pages,
+        pages,
         currentPageIndex: 0,
         domElements: initialPage?.dom || {},
         isHistoryOpen: false,
@@ -583,7 +593,7 @@ export const useStore = create<AppStore>((set, get) => ({
       let initialMindmap: MindmapNodeRecord[] = [];
 
       if (data.pages && Array.isArray(data.pages) && data.pages.length > 0) {
-        pages = data.pages.map((p: any) => ({
+        pages = data.pages.map((p: any) => migrateLegacyPage({
           canvas: p.canvas || {},
           dom: p.dom || {},
           previewDataUrl: p.previewDataUrl || '',
@@ -594,19 +604,19 @@ export const useStore = create<AppStore>((set, get) => ({
       } else if (data.canvas) {
         initialDom = data.dom || {};
         initialMindmap = data.mindmapNodes || [];
-        pages = [{
+        pages = [migrateLegacyPage({
           canvas: data.canvas,
           dom: initialDom,
           previewDataUrl: data.previewDataUrl || '',
           mindmapNodes: initialMindmap
-        }];
+        })];
       } else if (data.objects || data.version) {
-        pages = [{
+        pages = [migrateLegacyPage({
           canvas: data,
           dom: {},
           previewDataUrl: '',
           mindmapNodes: []
-        }];
+        })];
       } else {
         throw new Error('Format file proyek tidak dikenali.');
       }
@@ -1177,7 +1187,8 @@ export const useStore = create<AppStore>((set, get) => ({
     };
   }),
 
-  removeDomElement: (id) => set((state) => {
+  deleteWidget: (id) => set((state) => {
+    if (!state.domElements[id]) return {};
     const newElements = { ...state.domElements };
     delete newElements[id];
     const newPages = [...state.pages];
@@ -1190,8 +1201,36 @@ export const useStore = create<AppStore>((set, get) => ({
     return { domElements: newElements, pages: newPages };
   }),
 
-  setDomElements: (elements) => set({ domElements: elements }),
+  removeDomElement: (id) => get().deleteWidget(id),
+
+  moveWidget: (id, geometry) => set((state) => {
+    const existing = state.domElements[id];
+    if (!existing) return {};
+    let changed = false;
+    for (const k of Object.keys(geometry) as (keyof typeof geometry)[]) {
+      if (geometry[k] !== undefined && existing[k] !== geometry[k]) { changed = true; break; }
+    }
+    if (!changed) return {};
+    const defined = Object.fromEntries(Object.entries(geometry).filter(([, v]) => v !== undefined));
+    const newDom = { ...state.domElements, [id]: { ...existing, ...defined } as DomElementState };
+    const newPages = [...state.pages];
+    if (newPages[state.currentPageIndex]) {
+      newPages[state.currentPageIndex] = { ...newPages[state.currentPageIndex], dom: newDom };
+    }
+    return { domElements: newDom, pages: newPages };
+  }),
+
+  setDomElements: (elements) => set((state) => {
+    if (state.domElements === elements) return {};
+    const newPages = [...state.pages];
+    if (newPages[state.currentPageIndex]) {
+      newPages[state.currentPageIndex] = { ...newPages[state.currentPageIndex], dom: elements };
+    }
+    return { domElements: elements, pages: newPages };
+  }),
   undoCanvas: () => {},
   redoCanvas: () => {},
   setUndoRedoFunctions: (undo, redo) => set({ undoCanvas: undo, redoCanvas: redo }),
+  commitHistory: () => {},
+  setCommitHistory: (fn) => set({ commitHistory: fn }),
 }));

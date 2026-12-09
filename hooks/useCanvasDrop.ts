@@ -4,6 +4,8 @@ import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { markdownToMermaidMindmap } from '../components/MermaidTool';
 import { parseDocumentFile } from '../utils/documentParser';
+import { getFabric } from '../utils/fabricRuntime';
+import { selectPlaceholder } from '../utils/scene';
 
 /**
  * Drag & drop ingestion for the board: images, markdown/text (→ Mermaid mindmap),
@@ -43,8 +45,9 @@ export function useCanvasDrop(
     const rect = containerRef.current.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
-    const invVpt = window.fabric.util.invertTransform(canvas.viewportTransform);
-    const worldPos = window.fabric.util.transformPoint({ x: screenX, y: screenY }, invVpt);
+    const fab = getFabric();
+    const invVpt = fab.util.invertTransform(canvas.viewportTransform);
+    const worldPos = fab.util.transformPoint(new fab.Point(screenX, screenY), invVpt);
 
     const files = Array.from(e.dataTransfer.files);
     if (files.length > 0) {
@@ -57,7 +60,7 @@ export function useCanvasDrop(
           const reader = new FileReader();
           reader.onload = (ev) => {
             const dataUrl = ev.target?.result as string;
-            window.fabric.Image.fromURL(dataUrl, (img: any) => {
+            fab.Image.fromURL(dataUrl, (img: any) => {
               const maxDim = 550;
               let scale = 1;
               if (img.width > maxDim || img.height > maxDim) {
@@ -95,14 +98,6 @@ export function useCanvasDrop(
             const id = `mermaid_${Date.now()}`;
             const width = 720;
             const height = 560;
-            const rect = new window.fabric.Rect({
-              left: worldPos.x, top: worldPos.y, width, height,
-              fill: 'rgba(255,255,255,0.01)',
-              stroke: '#1550aa', strokeWidth: 1,
-              originX: 'center', originY: 'center',
-              id, isDomPlaceholder: true
-            });
-            canvas.add(rect);
             updateDomElement(id, {
               id,
               html: '<div>MERMAID</div>',
@@ -120,7 +115,7 @@ export function useCanvasDrop(
                 code
               }
             });
-            canvas.setActiveObject(rect);
+            selectPlaceholder(canvas, id);
             canvas.requestRenderAll();
             toast.success(`Peta konsep Mermaid dibuat dari "${file.name}".`);
           };
@@ -134,14 +129,6 @@ export function useCanvasDrop(
             const id = `doc_${Date.now()}`;
             const width = 640;
             const height = 500;
-            const rect = new window.fabric.Rect({
-              left: worldPos.x, top: worldPos.y, width, height,
-              fill: 'rgba(255,255,255,0.01)',
-              stroke: '#1550aa', strokeWidth: 1,
-              originX: 'center', originY: 'center',
-              id, isDomPlaceholder: true
-            });
-            canvas.add(rect);
             updateDomElement(id, {
               id,
               html: '<div>DOCUMENT</div>',
@@ -159,7 +146,7 @@ export function useCanvasDrop(
                 markdown: `# ${doc.name}\n\n${doc.text.slice(0, 3000)}${doc.text.length > 3000 ? '\n\n*(Teks dipersingkat)*' : ''}`
               }
             });
-            canvas.setActiveObject(rect);
+            selectPlaceholder(canvas, id);
             canvas.requestRenderAll();
             toast.success(`Dokumen "${doc.name}" siap di kanvas.`);
           } catch (err) {
@@ -181,14 +168,6 @@ export function useCanvasDrop(
         const code = rawText.trim().startsWith('mindmap')
           ? rawText.trim()
           : markdownToMermaidMindmap(rawText, 'Catatan Peta Konsep');
-        const rect = new window.fabric.Rect({
-          left: worldPos.x, top: worldPos.y, width, height,
-          fill: 'rgba(255,255,255,0.01)',
-          stroke: '#1550aa', strokeWidth: 1,
-          originX: 'center', originY: 'center',
-          id, isDomPlaceholder: true
-        });
-        canvas.add(rect);
         updateDomElement(id, {
           id,
           html: '<div>MERMAID</div>',
@@ -203,11 +182,11 @@ export function useCanvasDrop(
           componentType: 'MERMAID_DIAGRAM',
           config: { title: 'Peta Konsep', code }
         });
-        canvas.setActiveObject(rect);
+        selectPlaceholder(canvas, id);
         canvas.requestRenderAll();
         toast.success('Peta konsep Mermaid dibuat dari teks.');
       } else {
-        const textObj = new window.fabric.IText(rawText.trim(), {
+        const textObj = new fab.IText(rawText.trim(), {
           left: worldPos.x,
           top: worldPos.y,
           fontFamily,

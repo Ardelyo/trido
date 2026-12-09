@@ -314,7 +314,6 @@ export interface SocketData {}
 // Global window extension for Fabric
 declare global {
   interface Window {
-    fabric: any;
     SpeechRecognition: any;
     webkitSpeechRecognition: any;
     mermaid: any;

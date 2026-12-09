@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
 import { useStore } from '../store';
+import { getFabric } from '../utils/fabricRuntime';
 import { AiServiceError, buildHistory, generateActions, generateStream, isStreamingEnabled } from '../services/aiService';
 import type { GenerateParams } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan, AiTransaction } from '../types';
@@ -1029,9 +1030,10 @@ const captureBoardContext = (canvas: any, domElements: Record<string, any>, with
   const width = canvas.width;
   const height = canvas.height;
 
-  const invVpt = window.fabric.util.invertTransform(vpt);
-  const tl = window.fabric.util.transformPoint({ x: 0, y: 0 }, invVpt);
-  const br = window.fabric.util.transformPoint({ x: width, y: height }, invVpt);
+  const fab = getFabric();
+  const invVpt = fab.util.invertTransform(vpt);
+  const tl = fab.util.transformPoint(new fab.Point(0, 0), invVpt);
+  const br = fab.util.transformPoint(new fab.Point(width, height), invVpt);
 
   // 0.3x resolution — 40% fewer image tokens vs 0.5x, still sufficient for shape/text
   const dataUrl = withImage

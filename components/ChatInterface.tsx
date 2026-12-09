@@ -4,6 +4,8 @@ import { computeFitTransform, clampZoom, ZOOM_STEP } from '../utils/canvasView';
 import { getBoardContentBoundingBox } from '../utils/smartExport';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '../store';
+import { getFabric, hasFabric } from '../utils/fabricRuntime';
+import { removeObjects } from '../utils/scene';
 import { useGeminiBrain } from '../hooks/useGeminiBrain';
 import { CreatorTool } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -83,7 +85,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     isThinking, isActing, actionQueue, logs,
     lastUploadedImage, setLastUploadedImage, abortTask, zoom, setViewport,
     isCreatorMode, toggleCreatorMode, activeTool, setActiveTool, setBrushColor, brushColor,
-    removeDomElement, agentMessage, theme, toggleTheme, undoCanvas, redoCanvas, inputMode, setInputMode,
+    deleteWidget, agentMessage, theme, toggleTheme, undoCanvas, redoCanvas, inputMode, setInputMode,
     isShapeFilled, setShapeFilled,
     fontFamily, setFontFamily, fontSize, setFontSize,
     pages, currentPageIndex, switchPage, addPage, removePage,
@@ -692,20 +694,21 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       const base64 = event.target?.result as string;
       useStore.getState().addLog(`Gambar dimasukkan ke kanvas: ${file.name}`);
 
-      if (!window.fabric) {
+      if (!hasFabric()) {
         toast.error('Kanvas belum siap: pustaka fabric.js tidak termuat. Muat ulang aplikasi lalu coba lagi.');
         return;
       }
       if (canvasRef.current) {
         const canvas = canvasRef.current;
-        window.fabric.Image.fromURL(base64, (img: any) => {
+        const fab = getFabric();
+        fab.Image.fromURL(base64, (img: any) => {
           const id = `img_${Date.now()}`;
           // Place at the centre of what the user currently sees: screen centre -> world via the inverse viewport transform
           let center = { x: (canvas.width || window.innerWidth) / 2, y: (canvas.height || window.innerHeight) / 2 };
           try {
             const vpt = canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
-            const inv = window.fabric.util.invertTransform(vpt);
-            const p = window.fabric.util.transformPoint(center, inv);
+            const inv = fab.util.invertTransform(vpt);
+            const p = fab.util.transformPoint(new fab.Point(center.x, center.y), inv);
             center = { x: p.x, y: p.y };
           } catch { /* keep screen centre */ }
           // Keep the image visually ~250px wide regardless of zoom
@@ -749,11 +752,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     const canvas = canvasRef.current;
     const activeObjects = canvas.getActiveObjects();
     if (activeObjects.length > 0) {
-      activeObjects.forEach((obj: any) => {
-        canvas.remove(obj);
-        if (obj.isDomPlaceholder) removeDomElement(obj.id);
-      });
-      canvas.discardActiveObject().requestRenderAll();
+      removeObjects(canvas, activeObjects, deleteWidget);
       useStore.getState().addLog(`Menghapus ${activeObjects.length} objek.`);
     }
   };

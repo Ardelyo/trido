@@ -6,6 +6,8 @@ import { sounds } from '../utils/sounds';
 import { applyComponentEdit, resolveComponent, componentFamily } from '../utils/boardEdit';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
 import { toast } from '../utils/toast';
+import { getFabric } from '../utils/fabricRuntime';
+import { getScene, captureScene, isPlaceholder, removeObjects, selectPlaceholder, cloneJson } from '../utils/scene';
 
 // CONFIG: High-Speed Agent Action Emulation
 const MIN_REACTION_TIME = 30; 
@@ -39,7 +41,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
   const setSpatialTarget = useStore(state => state.setSpatialTarget);
   const setAccuracy = useStore(state => state.setAccuracy);
   const updateDomElement = useStore(state => state.updateDomElement);
-  const removeDomElement = useStore(state => state.removeDomElement);
+  const moveWidget = useStore(state => state.moveWidget);
+  const deleteWidget = useStore(state => state.deleteWidget);
 
   const processingRef = useRef(false);
   // One AI turn = one transaction: snapshot before the first action, summary + undo after the last.
@@ -57,10 +60,9 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
 
   const takeSnapshot = () => {
     try {
-      return {
-        canvas: JSON.parse(JSON.stringify(canvasRef.current.toJSON(['id', 'zIndex', 'isDomPlaceholder']))),
-        dom: JSON.parse(JSON.stringify(useStore.getState().domElements)),
-      };
+      // Same { objects, widgets } scene the undo history uses (placeholders are never part of it).
+      const scene = captureScene(canvasRef.current, useStore.getState().domElements);
+      return { canvas: { version: '5.3.1', objects: scene.objects }, dom: scene.widgets };
     } catch { return null; }
   };
 
@@ -78,8 +80,15 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
         toast.info('Perubahan AI tidak bisa dibatalkan karena halaman atau papan sudah berganti.');
         return;
       }
-      canvas.loadFromJSON(tx.snapshot.canvas, () => canvas.renderAll());
-      useStore.getState().setDomElements(tx.snapshot.dom);
+      const scene = { objects: cloneJson(tx.snapshot.canvas?.objects ?? []), widgets: cloneJson(tx.snapshot.dom ?? {}) };
+      const ctl = getScene(canvas);
+      const finish = () => ctl?.commit();
+      // objects + widgets restored atomically; placeholders are re-derived by the reconciler
+      if (ctl) ctl.applyScene(scene, finish);
+      else {
+        canvas.loadFromJSON(tx.snapshot.canvas, () => canvas.renderAll());
+        useStore.getState().setDomElements(scene.widgets);
+      }
       useStore.getState().setAiTransaction(null);
       toast.success('Perubahan AI dibatalkan.');
     });
@@ -197,6 +206,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
       if (txRef.current && !['MOVE_CURSOR', 'CLICK_ELEMENT', 'PAN_CAMERA'].includes(action.type)) txRef.current.count++;
     
     const canvas = canvasRef.current;
+    const fab = getFabric();
 
     const findTargetObject = (objectId?: string, textLabel?: string) => {
       const objs = canvas.getObjects();
@@ -326,10 +336,13 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
               const dy = deltaY * stepDelta;
 
               objs.forEach((o: any) => {
-                o.set({ left: o.left + dx, top: o.top + dy });
-                o.setCoords();
-                if (o.isDomPlaceholder) {
-                  updateDomElement(o.id, { x: o.left, y: o.top });
+                if (isPlaceholder(o)) {
+                  // widgets live in the store; the reconciler moves the placeholder
+                  const w = useStore.getState().domElements[o.id];
+                  if (w) moveWidget(o.id, { x: w.x + dx, y: w.y + dy });
+                } else {
+                  o.set({ left: o.left + dx, top: o.top + dy });
+                  o.setCoords();
                 }
               });
 
@@ -365,8 +378,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
            } else if (direction) {
               // Pan relative to current view
               const vpt = canvas.viewportTransform;
-              const invVpt = window.fabric.util.invertTransform(vpt);
-              const center = window.fabric.util.transformPoint({ x: canvas.width / 2, y: canvas.height / 2 }, invVpt);
+              const invVpt = fab.util.invertTransform(vpt);
+              const center = fab.util.transformPoint(new fab.Point(canvas.width / 2, canvas.height / 2), invVpt);
               const panAmount = Math.max(canvas.width, canvas.height) * 0.5;
 
               targetX = center.x;
@@ -422,7 +435,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
               stroke: stroke || 'transparent',
               strokeWidth: strokeWidth || 0,
               originX: 'center', originY: 'center',
-              shadow: new window.fabric.Shadow({
+              shadow: new fab.Shadow({
                 color: 'rgba(0,0,0,0.1)',
                 blur: 15,
                 offsetX: 0,
@@ -432,11 +445,11 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
             };
 
             if (shapeType === 'RECTANGLE') {
-              obj = new window.fabric.Rect({ ...common, rx: 12, ry: 12 });
+              obj = new fab.Rect({ ...common, rx: 12, ry: 12 });
             } else if (shapeType === 'CIRCLE') {
-              obj = new window.fabric.Circle({ ...common, radius: (width || height || 100) / 2 });
+              obj = new fab.Circle({ ...common, radius: (width || height || 100) / 2 });
             } else if (shapeType === 'TRIANGLE') {
-              obj = new window.fabric.Triangle(common);
+              obj = new fab.Triangle(common);
             } else if (shapeType === 'STAR') {
               const numPoints = 5;
               const rad = (width || 120) / 2;
@@ -447,15 +460,15 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 const angle = (Math.PI * i) / numPoints - Math.PI / 2;
                 points.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
               }
-              obj = new window.fabric.Polygon(points, common);
+              obj = new fab.Polygon(points, common);
             } else if (shapeType === 'DIAMOND') {
               const hw = (width || 120) / 2;
               const hh = (height || 120) / 2;
-              obj = new window.fabric.Polygon([
+              obj = new fab.Polygon([
                 { x: 0, y: -hh }, { x: hw, y: 0 }, { x: 0, y: hh }, { x: -hw, y: 0 }
               ], common);
             } else if (shapeType === 'HEART') {
-              obj = new window.fabric.Path('M 0 25 C -5 20 -50 -5 -50 -25 C -50 -45 -25 -55 0 -30 C 25 -55 50 -45 50 -25 C 50 -5 5 20 0 25 Z', {
+              obj = new fab.Path('M 0 25 C -5 20 -50 -5 -50 -25 C -50 -45 -25 -55 0 -30 C 25 -55 50 -45 50 -25 C 50 -5 5 20 0 25 Z', {
                 ...common,
                 scaleX: (width || 100) / 100,
                 scaleY: (height || 100) / 100
@@ -467,7 +480,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
                 pPoints.push({ x: pRad * Math.cos(angle), y: pRad * Math.sin(angle) });
               }
-              obj = new window.fabric.Polygon(pPoints, common);
+              obj = new fab.Polygon(pPoints, common);
             } else if (shapeType === 'POLYGON') {
               const hPoints = [];
               const hRad = (width || 110) / 2;
@@ -475,16 +488,16 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 const angle = (Math.PI * 2 * i) / 6;
                 hPoints.push({ x: hRad * Math.cos(angle), y: hRad * Math.sin(angle) });
               }
-              obj = new window.fabric.Polygon(hPoints, common);
+              obj = new fab.Polygon(hPoints, common);
             } else if (shapeType === 'SPEECH_BUBBLE') {
-              obj = new window.fabric.Path('M -70 -40 Q -70 -70 -40 -70 L 40 -70 Q 70 -70 70 -40 L 70 15 Q 70 45 40 45 L -10 45 L -30 70 L -20 45 L -40 45 Q -70 45 -70 15 Z', {
+              obj = new fab.Path('M -70 -40 Q -70 -70 -40 -70 L 40 -70 Q 70 -70 70 -40 L 70 15 Q 70 45 40 45 L -10 45 L -30 70 L -20 45 L -40 45 Q -70 45 -70 15 Z', {
                 ...common,
                 scaleX: (width || 140) / 140,
                 scaleY: (height || 110) / 110
               });
             } else if (shapeType === 'ARROW') {
               const arrowPath = `M ${-width/2} 0 L ${width/2} 0 M ${width/2 - 16} -10 L ${width/2} 0 L ${width/2 - 16} 10`;
-              obj = new window.fabric.Path(arrowPath, {
+              obj = new fab.Path(arrowPath, {
                 ...common,
                 fill: 'transparent',
                 stroke: fill || defaultColor,
@@ -493,7 +506,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 strokeLineJoin: 'round'
               });
             } else if (shapeType === 'LINE') {
-              obj = new window.fabric.Line([-width/2, 0, width/2, 0], {
+              obj = new fab.Line([-width/2, 0, width/2, 0], {
                 ...common,
                 stroke: fill || defaultColor,
                 strokeWidth: strokeWidth || 3,
@@ -504,7 +517,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
             if (obj && text) {
               const effectiveFontSize = fontSize || 18;
               const textWidth = Math.max(50, width - 20); // 10px padding on each side
-              const textObj = new window.fabric.Textbox(text, {
+              const textObj = new fab.Textbox(text, {
                 left: x,
                 top: y,
                 width: textWidth,
@@ -523,7 +536,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
               }
 
               // Group them so they move together
-              obj = new window.fabric.Group([obj, textObj], {
+              obj = new fab.Group([obj, textObj], {
                 left: x, top: y,
                 originX: 'center', originY: 'center',
                 id: shapeId
@@ -543,7 +556,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
           await execute(x, y, 'Writing...', () => {
             const defaultColor = useStore.getState().theme === 'dark' ? '#ffffff' : '#000000';
             const maxTextWidth = Math.min(400, (canvas.width || 800) - 40);
-            const obj = new window.fabric.Textbox(text, {
+            const obj = new fab.Textbox(text, {
               left: x, top: y,
               width: maxTextWidth,
               fontFamily: 'system-ui, sans-serif',
@@ -615,7 +628,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 ? `M ${sx} ${sy} Q ${sx + (tx - sx) / 2} ${sy - 80} ${tx} ${ty}`
                 : `M ${sx} ${sy} L ${tx} ${ty}`;
 
-              const path = new window.fabric.Path(pathStr, {
+              const path = new fab.Path(pathStr, {
                 fill: 'transparent',
                 stroke: effectiveColor,
                 strokeWidth: effectiveWidth,
@@ -632,7 +645,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 const ay1 = ty - aLen * Math.sin(angle - 0.45);
                 const ax2 = tx - aLen * Math.cos(angle + 0.45);
                 const ay2 = ty - aLen * Math.sin(angle + 0.45);
-                const head = new window.fabric.Polygon(
+                const head = new fab.Polygon(
                   [{ x: tx, y: ty }, { x: ax1, y: ay1 }, { x: ax2, y: ay2 }],
                   { fill: effectiveColor, stroke: 'transparent', strokeWidth: 0, id: `arrow_${Date.now()}`, selectable: false, evented: false }
                 );
@@ -643,7 +656,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
             });
           } else if (pathSvg) {
             await execute(x || canvas.width / 2, y || canvas.height / 2, 'Sketching...', () => {
-              const path = new window.fabric.Path(pathSvg);
+              const path = new fab.Path(pathSvg);
               path.set({
                 left: x || canvas.width / 2,
                 top: y || canvas.height / 2,
@@ -665,17 +678,9 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
           const { html, x, y, width, height, componentType, config } = action.payload;
           await execute(x, y, 'Compiling App...', () => {
             const id = `web_${Date.now()}`;
-            const rect = new window.fabric.Rect({
-              left: x, top: y, width: width, height: height,
-              fill: 'rgba(255,255,255,0.01)',
-              stroke: '#00f0ff', strokeWidth: 1,
-              originX: 'center', originY: 'center',
-              id: id,
-              isDomPlaceholder: true
-            });
-            canvas.add(rect);
+            // The widget lives in the store; the reconciler derives (and we then select) its placeholder.
             updateDomElement(id, { id, html, x, y, width, height, scaleX: 1, scaleY: 1, rotation: 0, zIndex: 10, componentType, config });
-            canvas.setActiveObject(rect);
+            selectPlaceholder(canvas, id);
             canvas.requestRenderAll();
           });
           break;
@@ -684,9 +689,9 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
         case 'CREATE_SVG': {
           const { svgXml, x, y } = action.payload;
           await execute(x, y, 'Drawing Vector...', () => {
-            window.fabric.loadSVGFromString(svgXml, (objs: any[], opts: any) => {
+            fab.loadSVGFromString(svgXml, (objs: any[], opts: any) => {
               if(!objs?.length) return;
-              const grp = window.fabric.util.groupSVGElements(objs, opts);
+              const grp = fab.util.groupSVGElements(objs, opts);
               grp.set({ left: x, top: y, originX: 'center', originY: 'center', id: `svg_${Date.now()}` });
               canvas.add(grp);
               canvas.requestRenderAll();
@@ -698,7 +703,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
         case 'CREATE_IMAGE': {
           const { base64, x, y, width } = action.payload;
           await execute(x, y, 'Placing Asset...', () => {
-            window.fabric.Image.fromURL(base64, (img: any) => {
+            fab.Image.fromURL(base64, (img: any) => {
               if (width) img.scaleToWidth(width);
               img.set({ left: x, top: y, originX: 'center', originY: 'center', id: `img_${Date.now()}` });
               canvas.add(img);
@@ -819,9 +824,12 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
               const curX = startX + (toX - startX) * ease;
               const curY = startY + (toY - startY) * ease;
               
-              target.set({ left: curX, top: curY });
-              target.setCoords();
-              if (target.isDomPlaceholder) updateDomElement(target.id, { x: curX, y: curY });
+              if (isPlaceholder(target)) {
+                moveWidget(target.id, { x: curX, y: curY });
+              } else {
+                target.set({ left: curX, top: curY });
+                target.setCoords();
+              }
               
               setCursorPosition({ x: curX, y: curY });
               canvas.requestRenderAll();
@@ -855,7 +863,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                     const parent = updatedNodes.find(p => p.text.toLowerCase() === node.parentNodeText?.toLowerCase());
                     if (parent) {
                       const pathStr = `M ${parent.x} ${parent.y} L ${node.x} ${node.y}`;
-                      const path = new window.fabric.Path(pathStr, {
+                      const path = new fab.Path(pathStr, {
                         fill: 'transparent',
                         stroke: '#1550aa',
                         strokeWidth: 2.5,
@@ -880,9 +888,8 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
           const target = findTargetObject(objectId, elementText);
           if (target) {
             await execute(target.left, target.top, 'Resizing...', () => {
-              if (target.isDomPlaceholder) {
-                target.set({ width, height, scaleX: 1, scaleY: 1 });
-                updateDomElement(target.id, { width, height });
+              if (isPlaceholder(target)) {
+                moveWidget(target.id, { width, height, scaleX: 1, scaleY: 1 });
               } else {
                 target.set({ 
                   scaleX: width / (target.width || width), 
@@ -979,9 +986,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
            const target = findTargetObject(objectId, elementText);
            if (target) {
              await execute(target.left, target.top, 'Deleting...', () => {
-               canvas.remove(target);
-               if (target.isDomPlaceholder) removeDomElement(target.id);
-               canvas.requestRenderAll();
+               removeObjects(canvas, [target], deleteWidget);
              });
            }
            break;
@@ -1030,7 +1035,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                   const parent = laid.find(p => p.text.toLowerCase() === node.parentNodeText?.toLowerCase());
                   if (parent) {
                     const pathStr = `M ${parent.x} ${parent.y} L ${node.x} ${node.y}`;
-                    const path = new window.fabric.Path(pathStr, {
+                    const path = new fab.Path(pathStr, {
                       fill: 'transparent',
                       stroke: '#1550aa',
                       strokeWidth: 2.5,
@@ -1072,12 +1077,12 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                   if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
                     const shiftX = ((minDx - Math.abs(dx)) / 2) * (dx >= 0 ? 1 : -1);
                     const shiftY = ((minDy - Math.abs(dy)) / 2) * (dy >= 0 ? 1 : -1);
-                    o1.set({ left: o1.left - shiftX, top: o1.top - shiftY });
-                    o2.set({ left: o2.left + shiftX, top: o2.top + shiftY });
-                    o1.setCoords();
-                    o2.setCoords();
-                    if (o1.isDomPlaceholder) updateDomElement(o1.id, { x: o1.left, y: o1.top });
-                    if (o2.isDomPlaceholder) updateDomElement(o2.id, { x: o2.left, y: o2.top });
+                    const nudge = (o: any, nx: number, ny: number) => {
+                      if (isPlaceholder(o)) moveWidget(o.id, { x: nx, y: ny }); // reconciler moves the placeholder
+                      else { o.set({ left: nx, top: ny }); o.setCoords(); }
+                    };
+                    nudge(o1, o1.left - shiftX, o1.top - shiftY);
+                    nudge(o2, o2.left + shiftX, o2.top + shiftY);
                   }
                 }
               }

@@ -4,6 +4,8 @@ import { useStore } from '../store';
 import { CONFIG } from '../constants';
 import { CanvasJson, ClientToServerEvents, DomElementState, ServerToClientEvents } from '../types';
 import { createLogger } from '../utils/logger';
+import { getFabric } from '../utils/fabricRuntime';
+import { applyRemoteCanvas, withoutEvents, isPlaceholder } from '../utils/scene';
 import { toast } from '../utils/toast';
 import { useQuizResultsStore } from '../stores/quizResultsStore';
 import {
@@ -125,9 +127,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       const canvas = canvasRef.current;
       if (canvas && initialDataRef.current) {
         try {
-          canvas.loadFromJSON(initialDataRef.current, () => {
-            canvas.renderAll();
-          });
+          applyRemoteCanvas(canvas, initialDataRef.current);
           initialDataRef.current = null;
           clearInterval(interval);
         } catch (e) {
@@ -284,9 +284,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       if (isViewerRef.current && data) {
          if (canvasRef.current) {
              try {
-               canvasRef.current.loadFromJSON(data, () => {
-                 canvasRef.current.renderAll();
-               });
+               applyRemoteCanvas(canvasRef.current, data);
              } catch(e) {
                logger.debug('Failed to apply canvas init', e);
              }
@@ -300,9 +298,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       const data = toFabricJson(raw);
       if (isViewerRef.current && canvasRef.current && data) {
          try {
-           canvasRef.current.loadFromJSON(data, () => {
-             canvasRef.current.renderAll();
-           });
+           applyRemoteCanvas(canvasRef.current, data);
          } catch(e) {
            logger.debug('Failed to apply canvas update', e);
          }
@@ -313,27 +309,30 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       if (isViewerRef.current && canvasRef.current && delta) {
          const canvas = canvasRef.current;
          try {
+           // Widgets are synced through `dom-elements-*` (store + reconciler); placeholder deltas from older hosts are ignored.
+           if (delta.objectData?.isDomPlaceholder) return;
            if (delta.action === 'remove') {
              const toRemove = canvas.getObjects().find((o: any) => o.id === delta.objectId);
-             if (toRemove) {
-               canvas.remove(toRemove);
+             if (toRemove && !isPlaceholder(toRemove)) {
+               withoutEvents(canvas, () => canvas.remove(toRemove));
                canvas.requestRenderAll();
              }
            } else if (delta.action === 'add' || delta.action === 'modify') {
              const existing = canvas.getObjects().find((o: any) => o.id === delta.objectId);
              if (existing) {
+               if (isPlaceholder(existing)) return;
                existing.set(delta.objectData);
                existing.setCoords();
                canvas.requestRenderAll();
              } else {
-               window.fabric.util.enlivenObjects([delta.objectData], (objects: any[]) => {
+               getFabric().util.enlivenObjects([delta.objectData], (objects: any[]) => {
                  if (objects && objects[0]) {
                    const obj = objects[0];
                    obj.id = delta.objectId;
-                   canvas.add(obj);
+                   withoutEvents(canvas, () => canvas.add(obj));
                    canvas.requestRenderAll();
                  }
-               });
+               }, '');
              }
            }
          } catch(e) {
@@ -434,6 +433,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
 
      const emitDelta = (action: 'add' | 'modify' | 'remove', obj: any) => {
        if (!obj || obj.id === 'agent_cursor' || obj.id === 'spatial_indicator') return;
+       if (obj.isDomPlaceholder) return; // derived from the widgets, which sync via dom-elements-update
        if (!socket.connected || roleRef.current !== 'host') return;
 
        if (!obj.id) {

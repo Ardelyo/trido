@@ -3,6 +3,8 @@ import type React from 'react';
 import { toPng } from 'html-to-image';
 import { useStore } from '../store';
 import { toast } from '../utils/toast';
+import { getFabric, hasFabric } from '../utils/fabricRuntime';
+import { serializeCanvas } from '../utils/scene';
 import {
   exportSafeCompositePNG,
   copyImageToClipboard,
@@ -214,7 +216,8 @@ export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: 
   const handleExportJSON = () => {
     if (!canvasRef.current) return;
     const canvas = canvasRef.current;
-    const currentCanvasJson = canvas.toJSON(['id', 'zIndex', 'isDomPlaceholder']);
+    // Placeholders are derived from `dom`, never exported (legacy files that contain them still import fine).
+    const currentCanvasJson = serializeCanvas(canvas);
 
     const updatedPages = [...pages];
     updatedPages[currentPageIndex] = {
@@ -314,7 +317,7 @@ export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: 
   // ── 7. INSERT IMAGE DIRECTLY ONTO CANVAS ─────────────────────────────────
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !canvasRef.current || !window.fabric) return;
+    if (!file || !canvasRef.current || !hasFabric()) return;
 
     const canvas = canvasRef.current;
     const reader = new FileReader();
@@ -323,7 +326,7 @@ export function useBoardExport(isOpen: boolean, onClose: () => void, canvasRef: 
       const dataUrl = event.target?.result as string;
       if (!dataUrl) return;
 
-      window.fabric.Image.fromURL(dataUrl, (img: any) => {
+      getFabric().Image.fromURL(dataUrl, (img: any) => {
         if (!img) {
           toast.error('Gagal memuat gambar.');
           return;

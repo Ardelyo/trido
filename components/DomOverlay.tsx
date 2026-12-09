@@ -256,13 +256,13 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
         const width = Math.max(260, cur.width + dx * step);
         const height = Math.max(180, cur.height + dy * step);
         useStore.getState().updateDomElement(el.id, { width, height });
-        window.dispatchEvent(new CustomEvent('resizeCanvasPlaceholder', { detail: { id: el.id, width, height } }));
+        useStore.getState().commitHistory();
         announce(`${a11y.widgetResized}: ${width} × ${height}`);
       } else {
         const x = cur.x + dx * step;
         const y = cur.y + dy * step;
         useStore.getState().updateDomElement(el.id, { x, y });
-        window.dispatchEvent(new CustomEvent('moveCanvasPlaceholder', { detail: { id: el.id, x, y } }));
+        useStore.getState().commitHistory();
         announce(`${a11y.widgetMoved}: ${x}, ${y}`);
       }
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -499,7 +499,7 @@ export const DomOverlay: React.FC = () => {
   const domElements = useStore(state => state.domElements);
   const viewportTransform = useStore(state => state.viewportTransform);
   const isActing = useStore(state => state.isActing);
-  const removeDomElement = useStore(state => state.removeDomElement);
+  const deleteWidget = useStore(state => state.deleteWidget);
 
   const a11yLabels = useA11yLabels();
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -556,7 +556,6 @@ export const DomOverlay: React.FC = () => {
           const newY = Math.round(draggingWidget.startElY + deltaY);
 
           useStore.getState().updateDomElement(draggingWidget.id, { x: newX, y: newY });
-          window.dispatchEvent(new CustomEvent('moveCanvasPlaceholder', { detail: { id: draggingWidget.id, x: newX, y: newY } }));
         } else if (resizingWidget) {
           const deltaX = (clientX - resizingWidget.startMouseX) / scale;
           const deltaY = (clientY - resizingWidget.startMouseY) / scale;
@@ -565,7 +564,6 @@ export const DomOverlay: React.FC = () => {
           const newH = Math.max(180, Math.round(resizingWidget.startHeight + deltaY));
 
           useStore.getState().updateDomElement(resizingWidget.id, { width: newW, height: newH });
-          window.dispatchEvent(new CustomEvent('resizeCanvasPlaceholder', { detail: { id: resizingWidget.id, width: newW, height: newH } }));
         }
       });
     };
@@ -577,6 +575,7 @@ export const DomOverlay: React.FC = () => {
       }
       setDraggingWidget(null);
       setResizingWidget(null);
+      useStore.getState().commitHistory(); // one undo entry per drag / resize
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
@@ -616,9 +615,8 @@ export const DomOverlay: React.FC = () => {
     e?.stopPropagation();
     e?.preventDefault();
     if (fullscreenWidgetId === id) setFullscreenWidgetId(null);
-    removeDomElement(id);
-    const event = new CustomEvent('removeCanvasObject', { detail: { id } });
-    window.dispatchEvent(event);
+    // One store action; the reconciler removes the fabric placeholder.
+    deleteWidget(id);
   };
 
   const handlePrint = (el: DomElementState, e: React.MouseEvent) => {

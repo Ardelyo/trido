@@ -1,0 +1,30 @@
+{
+  "app": "trido",
+  "version": "1.0.0",
+  "exportedAt": 1765000000000,
+  "title": "Papan Lama (format sebelum model scene)",
+  "currentPageIndex": 0,
+  "pages": [
+    {
+      "canvas": {
+        "version": "5.3.1",
+        "objects": [
+          { "type": "rect", "version": "5.3.1", "originX": "center", "originY": "center", "left": 700, "top": 400, "width": 120, "height": 80, "fill": "#ff0000", "stroke": "transparent", "strokeWidth": 0, "scaleX": 1, "scaleY": 1, "angle": 0, "id": "shape_1" },
+          { "type": "rect", "version": "5.3.1", "originX": "center", "originY": "center", "left": 300, "top": 250, "width": 320, "height": 200, "fill": "rgba(255,255,255,0.01)", "stroke": "#00f0ff", "strokeWidth": 1, "scaleX": 1, "scaleY": 1, "angle": 0, "id": "web_1", "isDomPlaceholder": true },
+          { "type": "rect", "version": "5.3.1", "originX": "center", "originY": "center", "left": 960, "top": 540, "width": 440, "height": 360, "fill": "rgba(255,255,255,0.01)", "stroke": "#1550aa", "strokeWidth": 1, "scaleX": 1, "scaleY": 1, "angle": 0, "id": "note_1", "isDomPlaceholder": true },
+          { "type": "rect", "version": "5.3.1", "originX": "center", "originY": "center", "left": 100, "top": 100, "width": 250, "height": 160, "fill": "rgba(255,255,255,0.01)", "stroke": "#1550aa", "strokeWidth": 1, "scaleX": 1, "scaleY": 1, "angle": 0, "id": "ghost_1", "isDomPlaceholder": true }
+        ],
+        "background": "transparent"
+      },
+      "dom": {
+        "web_1": { "id": "web_1", "html": "<h3 id=\"legacy-widget\">Widget lama</h3>", "componentType": "CUSTOM", "x": 300, "y": 250, "width": 320, "height": 200, "scaleX": 1, "scaleY": 1, "rotation": 0, "zIndex": 10 },
+        "note_1": { "id": "note_1", "html": "<div>Catatan</div>", "componentType": "MARKDOWN_NOTE", "config": { "title": "Catatan Guru", "markdown": "isi" }, "x": 960, "y": 540, "width": 440, "height": 360, "scaleX": 1, "scaleY": 1, "rotation": 0, "zIndex": 12 },
+        "no_placeholder_1": { "id": "no_placeholder_1", "html": "<div>Tanpa placeholder</div>", "componentType": "TIMER", "config": { "seconds": 60 }, "x": 500, "y": 600, "width": 320, "height": 380, "scaleX": 1, "scaleY": 1, "rotation": 0, "zIndex": 10 }
+      },
+      "previewDataUrl": "",
+      "mindmapNodes": []
+    }
+  ],
+  "messages": [{ "role": "model", "text": "Halo" }],
+  "lessonPlan": null
+}

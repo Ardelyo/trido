@@ -21,6 +21,15 @@ export default tseslint.config(
       '@typescript-eslint/no-empty-object-type': 'warn',
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-console': 'off',
+      // fabric is a vendored global: only utils/fabricRuntime.ts may read it (keeps a v6 migration to one module).
+      'no-restricted-syntax': ['error', {
+        selector: "MemberExpression[property.name='fabric']",
+        message: 'Do not access window.fabric directly: use getFabric() / hasFabric() from utils/fabricRuntime.ts.',
+      }],
     },
+  },
+  {
+    files: ['utils/fabricRuntime.ts', 'e2e/**', 'tests/**', 'scripts/**'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
 );

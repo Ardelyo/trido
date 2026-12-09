@@ -22,7 +22,7 @@ export const openBoard = async (page: Page, search = ''): Promise<void> => {
 export interface BoardState {
   /** ids of widgets (domElements) on the current page */
   widgets: string[];
-  /** ids of every fabric object on the live canvas (placeholders included) */
+  /** ids of the persisted (drawn) fabric objects of the current page; widget placeholders are not persisted */
   objects: string[];
   /** ids of fabric objects that are widget placeholders */
   placeholders: string[];
@@ -49,7 +49,8 @@ export const boardState = (page: Page): Promise<BoardState> =>
     return {
       widgets: Object.keys(s.domElements),
       objects: objs.map((o) => o.id),
-      placeholders: objs.filter((o) => o.isDomPlaceholder).map((o) => o.id),
+      // Placeholders are derived state (never persisted): read them from the LIVE canvas.
+      placeholders: ((window as any).__sceneState?.().placeholders ?? []).map((p: any) => p.id),
       currentPageIndex: s.currentPageIndex,
       pageCount: s.pages.length,
       pageWidgets,
