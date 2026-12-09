@@ -1,5 +1,6 @@
 import { checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from './boardValidation';
 import { layoutRows, placeBlock } from './lessonLayout';
+import { boardCanvas, setBoardCanvas } from './boardCanvas';
 import { useStore } from '../store';
 import type { AgentAction, DomElementState } from '../types';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
@@ -46,12 +47,11 @@ const READABLE_TYPE: Record<string, string> = {
 
 const WAIT_LIMIT_MS = 45_000;
 
-let canvasRef: { current: any } | null = null;
 let version = 0;
 
 /** Called by App once the fabric canvas exists. */
 export function installAgenticBoard(ref: { current: any }): void {
-  canvasRef = ref;
+  setBoardCanvas(ref);
   for (const name of ['addNote', 'addLesson', 'addDiagram', 'addImage', 'addQuiz', 'addClassroomTool'] as const) {
     const original = (TridoBoard as any)[name].bind(TridoBoard);
     (TridoBoard as any)[name] = (args: unknown) => writeOnce(name, args, () => original(args));
@@ -68,9 +68,7 @@ export function installAgenticBoard(ref: { current: any }): void {
   });
 }
 
-function canvas(): any {
-  return canvasRef?.current || null;
-}
+const canvas = boardCanvas;
 
 /** Set when the teacher presses Hentikan: the agents may still be running, but may not change the board. */
 let stoppedByTeacher = false;
