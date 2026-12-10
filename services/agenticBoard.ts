@@ -395,6 +395,14 @@ export const TridoBoard = {
 
     const stillBusy = boardReady();
     if (stillBusy) return { ok: false, reason: stillBusy };
+    // One page is one lesson: a page that already holds something keeps it, the lesson gets a clean one.
+    const drawn = (canvas()?.getObjects?.() ?? []).some((o: any) => !o.isDomPlaceholder);
+    const newPage = drawn || Object.keys(useStore.getState().domElements).length > 0;
+    if (newPage) {
+      useStore.getState().addPage();
+      // Let the canvas swap to the empty page before anything is drawn on it.
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const cards: Array<{ type: string; config: Record<string, any> }> = lesson.phases.map((p) => ({
       type: 'MARKDOWN_NOTE',
       config: {
@@ -413,11 +421,7 @@ export const TridoBoard = {
     const origin0 = gridPos('CENTER');
     const payloads = cards.map((c) => buildComponentPayload(c.type, c.config, origin0));
     const block = layoutRows(payloads.map((p) => ({ w: p.width, h: p.height })), 3);
-    const existing = Object.values(useStore.getState().domElements).map((el) => ({
-      x: el.x - (el.width * (el.scaleX || 1)) / 2, y: el.y - (el.height * (el.scaleY || 1)) / 2,
-      w: el.width * (el.scaleX || 1), h: el.height * (el.scaleY || 1),
-    }));
-    const start = placeBlock({ w: block.width, h: block.height }, existing, visibleRect());
+    const start = placeBlock({ w: block.width, h: block.height }, [], visibleRect());
     payloads.forEach((p, i) => {
       p.x = Math.round(start.x + block.corners[i].x + p.width / 2);
       p.y = Math.round(start.y + block.corners[i].y + p.height / 2);
@@ -430,6 +434,7 @@ export const TridoBoard = {
     return {
       ok: true,
       added: added.map(itemReceipt),
+      ...(newPage ? { page: useStore.getState().currentPageIndex + 1, pageNote: 'The lesson is on its own new page; the earlier work is still on the previous page.' } : {}),
       ...(added.length < payloads.length ? { partial: true, note: `Only ${added.length} of ${payloads.length} cards were added. Tell the teacher to check the board.` } : {}),
       ...(flagged.length ? { unverified: flagged.map((p) => p.label), hint: 'These cards are marked "belum diverifikasi" because they have no source. Tell the teacher to check them.' } : {}),
       version,

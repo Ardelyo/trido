@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accrue, forStudents, hasCards, outlineOf, planPrompt } from '../services/lesson';
+import { accrue, forStudents, hasCards, inkShows, outlineOf, planPrompt } from '../services/lesson';
 
 const card = (id: string, x: number, config: Record<string, unknown>, componentType = 'MARKDOWN_NOTE') =>
   ({ id, x, y: 100, width: 300, height: 200, scaleX: 1, scaleY: 1, rotation: 0, zIndex: 1, html: '', componentType, config }) as any;
@@ -18,11 +18,25 @@ describe('lesson outline', () => {
     expect(sections[2].phase).toBe('kuis');
   });
 
-  it('keeps a page without cards as one section, across pages', () => {
-    const sections = outlineOf([{ canvas: {}, dom: {} }, { canvas: {}, dom: { b: dom.b } }], 0, {});
-    expect(sections.map((s) => s.key)).toEqual(['page:0', 'b']);
+  it('teaches one lesson per page, never the old one with the new one', () => {
+    const pages = [{ canvas: {}, dom: { b: dom.b } }, { canvas: {}, dom: {} }];
+    expect(outlineOf(pages, 1, { a: dom.a }).map((s) => s.key)).toEqual(['a']);
+    expect(outlineOf(pages, 1, {}).map((s) => s.key)).toEqual(['page:1']);
+  });
+
+  it('walks through the pages of a hand-made deck', () => {
+    const plain = card('p', 100, { title: 'Gambar' });
+    const sections = outlineOf([{ canvas: {}, dom: {} }, { canvas: {}, dom: { p: plain } }], 0, {});
+    expect(sections.map((s) => s.key)).toEqual(['page:0', 'p']);
     expect(hasCards(sections)).toBe(true);
     expect(hasCards(outlineOf([{ canvas: {}, dom: {} }], 0, {}))).toBe(false);
+  });
+
+  it('hides ink written on other cards while one is taught', () => {
+    const cards = { a: card('a', 100, {}), b: card('b', 600, {}) };
+    expect(inkShows({ x: 120, y: 100 }, cards, 'a')).toBe(true);
+    expect(inkShows({ x: 600, y: 100 }, cards, 'a')).toBe(false);
+    expect(inkShows({ x: 2000, y: 900 }, cards, 'a')).toBe(true);
   });
 
   it('never sends the teacher note or reflection to students', () => {

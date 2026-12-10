@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { useStore } from '../store';
 import { useDensity, useDensityForNow as sizeFor, type Density } from './density';
 import { boardCanvas } from './boardCanvas';
-import { accrue, outlineOf, type Section } from './lesson';
+import { accrue, inkShows, outlineOf, type Section } from './lesson';
 import { computeFitTransform } from '../utils/canvasView';
 import { getBoardContentBoundingBox } from '../utils/smartExport';
 
@@ -64,6 +64,27 @@ export function currentSections(): Section[] {
   return outlineOf(s.pages, s.currentPageIndex, s.domElements);
 }
 
+let inkFocus: string | null = null;
+
+/**
+ * Hide the ink of other cards while one is taught. Only what is painted changes: the strokes
+ * themselves are untouched, so nothing hidden can end up saved that way.
+ */
+function focusInk(canvas: any, cardId: string | null): void {
+  inkFocus = cardId;
+  if (!canvas.__tridoInk && canvas._chooseObjectsToRender) {
+    const all = canvas._chooseObjectsToRender;
+    canvas._chooseObjectsToRender = function chooseForTeaching() {
+      const list = all.call(this);
+      if (!inkFocus) return list;
+      const cards = useStore.getState().domElements;
+      return list.filter((o: any) => o.isDomPlaceholder || inkShows(o.getCenterPoint(), cards, inkFocus!));
+    };
+    canvas.__tridoInk = true;
+  }
+  canvas.requestRenderAll?.();
+}
+
 /** Bring one section to the middle of the screen, as large as it can be read. */
 export function showSection(section: Section): void {
   const canvas = boardCanvas();
@@ -72,6 +93,7 @@ export function showSection(section: Section): void {
   const width = canvas.getWidth();
   const height = canvas.getHeight();
   const card = section.cardId ? store.domElements[section.cardId] : null;
+  focusInk(canvas, useTeaching.getState().phase === 'mengajar' ? card?.id ?? null : null);
 
   if (!card) {
     const drawn = canvas.getObjects().length > 0;
@@ -111,6 +133,8 @@ export const useTeaching = create<TeachingState>((set, get) => {
     const before = get().before;
     const store = useStore.getState();
     store.setActiveTool('SELECT');
+    const canvas = boardCanvas();
+    if (canvas) focusInk(canvas, null);
     if (before) {
       sizeFor(before.density);
       store.setBrushColor(before.color);

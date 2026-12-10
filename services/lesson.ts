@@ -55,12 +55,20 @@ function ofCard(c: DomElementState, page: number): Section {
   };
 }
 
+const isLesson = (cards: Record<string, DomElementState>): boolean => Object.values(cards).some((c) => c.config?.phase);
+
 /**
+ * One page is one lesson. On a lesson page the sections are that page's cards only; on any other
+ * page they run through all the pages that are not lessons, so a hand-made deck still works.
+ *
  * :param pages: All pages. The current one's cards live in `current`, not in `pages`.
  */
 export function outlineOf(pages: PageState[], currentPageIndex: number, current: Record<string, DomElementState>): Section[] {
+  const onLesson = isLesson(current);
   return pages.flatMap((page, i) => {
-    const cards = Object.values((i === currentPageIndex ? current : page.dom) || {});
+    const dom = (i === currentPageIndex ? current : page.dom) || {};
+    if (onLesson ? i !== currentPageIndex : isLesson(dom)) return [];
+    const cards = Object.values(dom);
     if (!cards.length) {
       return [{
         key: `page:${i}`, page: i, cardId: null, title: `Halaman ${i + 1}`, phase: null, label: 'Halaman',
@@ -82,6 +90,18 @@ export function accrue(spent: Record<string, number>, key: string | null, since:
 
 /** The eraser's brush colour. A wide stroke of it removes ink (see CanvasManager). */
 export const ERASER_INK = '#ffffff';
+
+/**
+ * Whether a drawn stroke belongs on screen while one card is being taught: strokes on that card
+ * and on empty board do, strokes written on other cards do not.
+ */
+export function inkShows(point: { x: number; y: number }, cards: Record<string, DomElementState>, teaching: string): boolean {
+  const on = (c: DomElementState) => Math.abs(point.x - c.x) <= (c.width * (c.scaleX || 1)) / 2 + 16
+    && Math.abs(point.y - c.y) <= (c.height * (c.scaleY || 1)) / 2 + 16;
+  const current = cards[teaching];
+  if (!current || on(current)) return true;
+  return !Object.values(cards).some(on);
+}
 
 /** Teacher-only fields are removed before cards are shared with students. */
 export function forStudents(cards: Record<string, DomElementState>): Record<string, DomElementState> {

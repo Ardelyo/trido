@@ -53,15 +53,14 @@ const PlanForm: React.FC<{ onRun: (prompt: string) => void }> = ({ onRun }) => {
   const [topic, setTopic] = useState('');
   const [grade, setGrade] = useState('Kelas 5');
   const [minutes, setMinutes] = useState(70);
-  function chips<T extends string | number>(label: string, values: T[], value: T, set: React.Dispatch<React.SetStateAction<any>>, text: (v: T) => string) {
-    return (
-    <div role="group" aria-label={label} className="mt-3 flex flex-wrap items-center gap-1.5">
-      {values.map((v) => (
-        <Button key={v} variant={v === value ? 'primary' : 'secondary'} pressed={v === value} onClick={() => set(v)}>{text(v)}</Button>
-      ))}
-    </div>
-    );
-  }
+  const pick = (label: string, value: string, set: (v: string) => void, options: Array<[string, string]>) => (
+    <label className="flex-1 min-w-[8rem] text-sm font-semibold text-ink/65">
+      {label}
+      <select value={value} onChange={(e) => set(e.target.value)} className="mt-1.5 block min-h-(--hit) w-full rounded-control border border-ink/20 bg-white px-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-sun">
+        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+    </label>
+  );
   return (
     <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (topic.trim()) onRun(planPrompt(topic, grade, minutes)); }}>
       <label htmlFor="plan-topic" className="block text-sm font-semibold text-ink/65">Topik pelajaran</label>
@@ -73,8 +72,10 @@ const PlanForm: React.FC<{ onRun: (prompt: string) => void }> = ({ onRun }) => {
         autoComplete="off"
         className="mt-1.5 min-h-(--hit) w-full rounded-control border border-ink/20 px-4 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-sun"
       />
-      {chips('Kelas', GRADES, grade, setGrade, (v) => v)}
-      {chips('Lama pelajaran', DURATIONS, minutes, setMinutes, (v) => `${v} menit`)}
+      <div className="mt-3 flex flex-wrap gap-3">
+        {pick('Kelas', grade, setGrade, GRADES.map((g) => [g, g]))}
+        {pick('Lama pelajaran', String(minutes), (v) => setMinutes(Number(v)), DURATIONS.map((d) => [String(d), `${d} menit`]))}
+      </div>
       <Button type="submit" variant={topic.trim() ? 'primary' : 'secondary'} disabled={!topic.trim()} className="mt-4 w-full">Siapkan dengan Trido</Button>
     </form>
   );
@@ -91,6 +92,9 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
   const drawerOpen = useStore((s) => s.isAiDrawerOpen);
   const kelas = useDensity((s) => s.density === 'kelas');
   const [closed, setClosed] = useState(false);
+  // Closing it is for this page only: a new empty page offers to plan again.
+  const page = useStore((s) => s.currentPageIndex);
+  useEffect(() => { setClosed(false); }, [page]);
   // In Kelas mode there is no room for this card beside the Asisten drawer, which greets the teacher itself.
   if (!empty || closed || thinking || (kelas && drawerOpen)) return null;
 
@@ -100,7 +104,7 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
     >
       <section
         aria-labelledby="board-welcome-title"
-        className="pointer-events-auto relative w-full max-w-2xl max-h-full overflow-y-auto rounded-sheet bg-white border border-ink/10 shadow-float p-6 sm:p-8"
+        className="pointer-events-auto relative w-full max-w-2xl max-h-full overflow-y-auto rounded-sheet bg-white border border-ink/10 shadow-float p-5 sm:p-6"
       >
         <IconButton label="Tutup sambutan" icon={<X className="size-5" />} onClick={() => setClosed(true)} className="absolute right-3 top-3" />
         <h2 id="board-welcome-title" className="font-display text-2xl sm:text-3xl font-bold text-ink leading-tight pr-10">
@@ -113,15 +117,14 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
         {status.ready ? (
           <>
             <PlanForm onRun={onRun} />
-            <p className="mt-5 text-sm font-semibold text-ink/65">Atau coba salah satu:</p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <p className="mt-4 text-sm font-semibold text-ink/65">Atau coba salah satu:</p>
+            <div className="mt-1 flex flex-wrap gap-x-1">
               {WELCOME_EXAMPLES.map((ex) => (
                 <Button key={ex.label} variant="ghost" onClick={() => onRun(ex.prompt)} className="text-trido">
                   {ex.label}
                 </Button>
               ))}
             </div>
-            <Button variant="ghost" onClick={() => setClosed(true)} className="mt-1">Langsung ke papan kosong</Button>
           </>
         ) : (
           <div className="mt-6 flex flex-wrap items-center gap-3">

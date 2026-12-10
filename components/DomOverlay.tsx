@@ -249,6 +249,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
     <>
       <div
         data-widget-root=""
+        data-card={el.id}
         onPointerDownCapture={() => touchCard(el.id)}
         className={`absolute flex flex-col overflow-hidden rounded-sheet bg-white border-2 will-change-transform select-none ${
           isActing ? 'opacity-50' : 'opacity-100'
