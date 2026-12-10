@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Mic, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { planPrompt } from '../services/lesson';
 import { useStore } from '../store';
 import { useDensity } from '../services/density';
 import { useAiStatusView } from '../services/aiStatus';
@@ -44,9 +45,44 @@ function useBoardIsEmpty(canvasRef: React.MutableRefObject<any>): boolean {
   return cards === 0 && drawn === 0;
 }
 
+const GRADES = ['Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6', 'Kelas 7', 'Kelas 8'];
+const DURATIONS = [40, 70, 80, 120];
+
+/** Step 1, Rencanakan: topic, grade and length; Trido's agents do the rest on this board. */
+const PlanForm: React.FC<{ onRun: (prompt: string) => void }> = ({ onRun }) => {
+  const [topic, setTopic] = useState('');
+  const [grade, setGrade] = useState('Kelas 5');
+  const [minutes, setMinutes] = useState(70);
+  function chips<T extends string | number>(label: string, values: T[], value: T, set: React.Dispatch<React.SetStateAction<any>>, text: (v: T) => string) {
+    return (
+    <div role="group" aria-label={label} className="mt-3 flex flex-wrap items-center gap-1.5">
+      {values.map((v) => (
+        <Button key={v} variant={v === value ? 'primary' : 'secondary'} pressed={v === value} onClick={() => set(v)}>{text(v)}</Button>
+      ))}
+    </div>
+    );
+  }
+  return (
+    <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (topic.trim()) onRun(planPrompt(topic, grade, minutes)); }}>
+      <label htmlFor="plan-topic" className="block text-sm font-semibold text-ink/65">Topik pelajaran</label>
+      <input
+        id="plan-topic"
+        value={topic}
+        onChange={(e) => setTopic(e.target.value.slice(0, 120))}
+        placeholder="Contoh: siklus air"
+        autoComplete="off"
+        className="mt-1.5 min-h-(--hit) w-full rounded-control border border-ink/20 px-4 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-sun"
+      />
+      {chips('Kelas', GRADES, grade, setGrade, (v) => v)}
+      {chips('Lama pelajaran', DURATIONS, minutes, setMinutes, (v) => `${v} menit`)}
+      <Button type="submit" variant={topic.trim() ? 'primary' : 'secondary'} disabled={!topic.trim()} className="mt-4 w-full">Siapkan dengan Trido</Button>
+    </form>
+  );
+};
+
 /**
- * The first thing on an empty board: what Trido is, three requests that run in one click, and the
- * microphone. It goes away as soon as anything is on the board, or when closed.
+ * The first thing on an empty board: plan a lesson, or run an example in one click.
+ * It goes away as soon as anything is on the board, or when closed.
  */
 export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings }) => {
   const empty = useBoardIsEmpty(canvasRef);
@@ -64,34 +100,28 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
     >
       <section
         aria-labelledby="board-welcome-title"
-        className="pointer-events-auto relative w-full max-w-xl max-h-full overflow-y-auto rounded-sheet bg-white border border-ink/10 shadow-float p-6 sm:p-8"
+        className="pointer-events-auto relative w-full max-w-2xl max-h-full overflow-y-auto rounded-sheet bg-white border border-ink/10 shadow-float p-6 sm:p-8"
       >
         <IconButton label="Tutup sambutan" icon={<X className="size-5" />} onClick={() => setClosed(true)} className="absolute right-3 top-3" />
         <h2 id="board-welcome-title" className="font-display text-2xl sm:text-3xl font-bold text-ink leading-tight pr-10">
           Papan siap. <span className="bg-sun px-1.5 rounded-control box-decoration-clone">Mau mengajar apa hari ini?</span>
         </h2>
         <p className="mt-3 text-base text-ink/75 leading-relaxed">
-          Ketik atau ucapkan permintaan Anda. Tim agen Trido menyusun materinya di papan, dengan sumber yang bisa dicek,
-          dan setiap perubahan bisa dibatalkan.
-        </p>
-        <p className="mt-2 text-sm text-ink/75">
-          Tanpa mengetik: tekan <strong>Hey Trido</strong> di bawah, lalu ucapkan “Trido, lingkari …”, “Trido, lanjut”, atau “Trido, buka pengaturan”.
+          Tim agen Trido menyusun pelajarannya di papan, dengan sumber yang bisa dicek. Anda periksa, lalu mengajar di papan yang sama.
         </p>
 
         {status.ready ? (
           <>
-            <p className="mt-6 text-sm font-semibold text-ink/65">Coba salah satu:</p>
-            <div className="mt-2 flex flex-col gap-2">
+            <PlanForm onRun={onRun} />
+            <p className="mt-5 text-sm font-semibold text-ink/65">Atau coba salah satu:</p>
+            <div className="mt-2 flex flex-wrap gap-2">
               {WELCOME_EXAMPLES.map((ex) => (
-                <Button key={ex.label} variant="secondary" onClick={() => onRun(ex.prompt)} className="justify-start text-left w-full rounded-surface">
+                <Button key={ex.label} variant="ghost" onClick={() => onRun(ex.prompt)} className="text-trido">
                   {ex.label}
                 </Button>
               ))}
             </div>
-            <p className="mt-5 flex items-center gap-2 text-sm text-ink/65">
-              <Mic className="size-4 text-trido shrink-0" aria-hidden />
-              Atau tekan tombol mikrofon di bawah dan bicara.
-            </p>
+            <Button variant="ghost" onClick={() => setClosed(true)} className="mt-1">Langsung ke papan kosong</Button>
           </>
         ) : (
           <div className="mt-6 flex flex-wrap items-center gap-3">

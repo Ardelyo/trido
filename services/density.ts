@@ -38,5 +38,11 @@ export const useDensity = create<DensityState>((set, get) => ({
   toggleDensity: () => get().setDensity(get().density === 'kelas' ? 'siapkan' : 'kelas'),
 }));
 
+/** Change the size for now only (teaching): a reload comes back to the teacher's own choice. */
+export function useDensityForNow(density: Density): void {
+  applyDensity(density);
+  useDensity.setState({ density });
+}
+
 // Apply the saved choice as soon as the module loads, before the first paint of the board.
 applyDensity(useDensity.getState().density);

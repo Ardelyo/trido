@@ -305,6 +305,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
             </button>
             <button
               onClick={(e) => onDelete(el.id, e)}
+              data-card-delete=""
               className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-ink/60 hover:text-rose-600 transition cursor-pointer"
               title="Tutup Komponen"
             >

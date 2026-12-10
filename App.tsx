@@ -1,5 +1,11 @@
 import { AiResultBar } from './components/AiResultBar';
 import { BoardWelcome } from './components/BoardWelcome';
+import { Stepper } from './components/lesson/Stepper';
+import { LessonOutline, useOutline } from './components/lesson/LessonOutline';
+import { TeachChrome } from './components/lesson/TeachChrome';
+import { LessonSummary } from './components/lesson/LessonSummary';
+import { useTeaching } from './services/teaching';
+import { hasCards } from './services/lesson';
 import { AiSuggestionChips } from './components/AiSuggestionChips';
 import { isElectronEnv, getElectron } from './utils/electron';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
@@ -27,7 +33,7 @@ import {
   Image as ImageIcon, File, History, Settings, Mic, Monitor, Share, Download, Sparkles,
   CheckCircle2, ChevronDown, ChevronRight, Keyboard, Menu,
   Clock, CheckSquare, PencilRuler, ShieldCheck, HelpCircle, User,
-  MoreHorizontal, Plus, X, Check, Pencil, Send, Trash2, Archive, Database, Network, Presentation
+  MoreHorizontal, Plus, X, Check, Pencil, Send, Trash2, Archive, Database, Network, Presentation, Play
 } from 'lucide-react';
 import { SidebarItem } from './components/SidebarItem';
 import { AiStatusBadge } from './components/AiStatusBadge';
@@ -94,7 +100,7 @@ const App: React.FC = () => {
     attachedDocument,
     userName, setUserName,
     pages, currentPageIndex, switchPage, addPage, isThinking, isActing,
-    abortTask, isVoiceListening, interimInputText
+    abortTask, isVoiceListening, interimInputText, activeTool
   } = useStore(useShallow((s) => ({
     messages: s.messages, isAiDrawerOpen: s.isAiDrawerOpen, toggleAiDrawer: s.toggleAiDrawer,
     language: s.language, chatInputText: s.chatInputText, setChatInputText: s.setChatInputText,
@@ -104,6 +110,7 @@ const App: React.FC = () => {
     pages: s.pages, currentPageIndex: s.currentPageIndex, switchPage: s.switchPage, addPage: s.addPage,
     isThinking: s.isThinking, isActing: s.isActing,
     abortTask: s.abortTask, isVoiceListening: s.isVoiceListening, interimInputText: s.interimInputText,
+    activeTool: s.activeTool,
   })));
 
   // Desktop (.exe): announce auto-updates downloaded in the background
@@ -155,6 +162,25 @@ const App: React.FC = () => {
   }, [isAiDrawerOpen]);
 
   const { processUserPrompt } = useGeminiBrain();
+
+  // Siapkan, Mengajar, Ringkasan: one board, three sets of controls.
+  const teachPhase = useTeaching((s) => s.phase);
+  const lessonRunning = useTeaching((s) => s.running);
+  const startTeaching = useTeaching((s) => s.start);
+  const teaching = teachPhase === 'mengajar' && !isViewer;
+  const sections = useOutline();
+  const lessonReady = hasCards(sections);
+  const lessonTopic = useStore((s) => s.lessonPlan?.topic);
+  const sessionTitle = useStore((s) => s.sessions.find((x) => x.id === s.currentSessionId)?.title);
+  const lessonTitle = sections.find((s) => s.lesson)?.lesson || lessonTopic || sessionTitle || sections.find((s) => s.cardId)?.title || t('whiteboard', 'Papan Tulis');
+  const step = teachPhase === 'ringkasan' ? 3 : teachPhase === 'mengajar' ? 2 : lessonReady ? 1 : 0;
+
+  const askAssistant = async (prompt: string) => {
+    if (!useStore.getState().isAiDrawerOpen) toggleAiDrawer();
+    if (useStore.getState().isThinking) { setChatInputText(prompt); return; }
+    useStore.getState().addMessage({ role: 'user', text: prompt });
+    await processUserPrompt(prompt, canvasRef);
+  };
   const aiStatus = useAiStatus();
   const [isBrowserOnline, setIsBrowserOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -293,8 +319,8 @@ const App: React.FC = () => {
       ) : (
         /* TEACHER MODE (FULL SUITE) */
         <>
-          {/* 1. TOP BAR (HEADER) */}
-          <motion.header
+          {/* 1. TOP BAR (HEADER) — leaves the screen while teaching */}
+          {!teaching && <motion.header
             initial={{ y: -20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
@@ -318,18 +344,24 @@ const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Centre (lg and up; below that the bottom bar says it): which AI answers. Hidden while the Asisten drawer is open, which says it itself. */}
-            <div className="hidden lg:flex flex-1 items-center justify-center px-2 min-w-0">
-              {!isAiDrawerOpen && <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => openScreen('settings')} />}
+            {/* Centre (xl and up): the four steps, or why no AI can answer. */}
+            <div className="hidden xl:flex flex-1 items-center justify-center px-2 min-w-0">
+              {statusConfig.ready || isAiDrawerOpen
+                ? <Stepper current={step} />
+                : <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => openScreen('settings')} />}
             </div>
 
-            {/* Right: one filled action (Asisten), two quiet ones, and you */}
+            {/* Right: one filled action (teach, once there is a lesson), the quiet ones, and you */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 z-10">
-              <Button variant="primary" pressed={isAiDrawerOpen} onClick={toggleAiDrawer} icon={<Sparkles size={16} />}>
+              <Button pressed={isAiDrawerOpen} onClick={toggleAiDrawer} icon={<Sparkles size={16} />} className={isAiDrawerOpen ? 'border-trido text-trido' : ''}>
                 <span className="hidden sm:inline">{t('assistant', 'Asisten')}</span>
               </Button>
 
-              <Button variant="ghost" onClick={() => openScreen('share')} icon={<Share2 size={16} />} className="hidden sm:inline-flex">
+              <Button variant={lessonReady ? 'primary' : 'secondary'} onClick={startTeaching} icon={<Play size={16} />} className="hidden sm:inline-flex">
+                {lessonRunning ? 'Lanjut mengajar' : 'Mulai mengajar'}
+              </Button>
+
+              <Button variant="ghost" onClick={() => openScreen('share')} icon={<Share2 size={16} />} className="hidden md:inline-flex">
                 {t('share', 'Bagikan')}
               </Button>
 
@@ -342,10 +374,10 @@ const App: React.FC = () => {
                 icon={<span className="font-semibold text-trido text-base">{userName.charAt(0).toUpperCase()}</span>}
               />
             </div>
-          </motion.header>
+          </motion.header>}
 
           {/* LOWER SECTION */}
-          <div className="flex-1 flex min-h-0 relative bg-transparent p-2 lg:p-4 pt-0 gap-4 overflow-hidden">
+          <div className={`flex-1 flex min-h-0 relative bg-transparent overflow-hidden ${teaching ? '' : 'p-2 lg:p-4 pt-0 gap-4'}`}>
 
             {/* Modals & Overlays */}
             <GsapInteractionEffects />
@@ -365,7 +397,7 @@ const App: React.FC = () => {
 
             {/* Mobile Sidebar Overlay */}
             <AnimatePresence>
-              {isSidebarOpen && isMobileLayout && (
+              {isSidebarOpen && isMobileLayout && !teaching && (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -378,7 +410,7 @@ const App: React.FC = () => {
 
             {/* 2. LEFT SIDEBAR (NAVIGATION) */}
             <AnimatePresence initial={false}>
-              {isSidebarOpen && (
+              {isSidebarOpen && !teaching && (
                 <motion.aside
                   initial={{ width: 0, opacity: 0, x: -20 }}
                   animate={{ width: '16.25rem', opacity: 1, x: 0 }}
@@ -387,9 +419,11 @@ const App: React.FC = () => {
                   className="absolute lg:relative left-2 top-0 bottom-2 lg:left-0 lg:bottom-0 max-h-full bg-white/95 backdrop-blur-xl rounded-4xl flex flex-col z-40 lg:z-10 shrink-0 border border-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden"
                 >
                   <div className="w-65 h-full flex flex-col">
+                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                    <LessonOutline onAsk={askAssistant} onTeach={startTeaching} />
                     <nav
                       onClick={() => { if (isMobileLayout) setIsSidebarOpen(false); }}
-                      className="flex-1 overflow-y-auto px-4 py-6 space-y-1.5 custom-scrollbar"
+                      className="px-4 py-5 space-y-1.5"
                     >
                       {/* 1. Whiteboard Core */}
                       <SidebarItem icon={Square} label={t('whiteboard', 'Papan Tulis')} active={openedScreen === null} onClick={closeScreen} />
@@ -430,6 +464,7 @@ const App: React.FC = () => {
                         />
                       )}
                     </nav>
+                    </div>
 
                     <div className="p-5 border-t border-slate-100/80 space-y-4 bg-slate-50/50">
                       <div className="flex items-center gap-3 px-2 py-2 rounded-2xl hover:bg-white hover:shadow-sm transition-all cursor-pointer group">
@@ -471,7 +506,7 @@ const App: React.FC = () => {
             </AnimatePresence>
 
             {/* 3 & 4. CANVAS AREA & VERTICAL TOOLBAR */}
-            <main className="@container flex-1 min-w-0 relative h-full bg-white rounded-sheet lg:rounded-[2.5rem] border-2 border-trido/15 shadow-[0_16px_48px_rgba(10,26,58,0.08)] overflow-hidden flex flex-col">
+            <main className={`@container flex-1 min-w-0 relative h-full bg-white overflow-hidden flex flex-col ${teaching ? '' : 'rounded-sheet lg:rounded-[2.5rem] border-2 border-trido/15 shadow-float'}`}>
 
                {/* Dot Grid Background */}
                <div
@@ -483,12 +518,12 @@ const App: React.FC = () => {
                />
 
                {/* Canvas Container */}
-               <div data-board-root className="absolute inset-0 z-0 flex rounded-4xl overflow-hidden">
+               <div data-board-root data-teaching={teaching || undefined} data-drawing={activeTool !== 'SELECT' || undefined} className={`absolute inset-0 z-0 flex overflow-hidden ${teaching ? '' : 'rounded-4xl'}`}>
                    <CanvasManager onCanvasReady={handleCanvasReady} />
                </div>
 
                {/* Page Navigation Indicator */}
-               <div className="absolute top-[4.75rem] right-3 @4xl:top-auto @4xl:right-auto @4xl:bottom-6 @4xl:left-6 z-10 flex items-center gap-1.5 p-1.5 max-w-[70%] overflow-x-auto @4xl:max-w-none @4xl:overflow-visible bg-white/95 backdrop-blur-xl rounded-full shadow-lg border-2 border-trido/15">
+               {!teaching && <div className="absolute top-[4.75rem] right-3 @4xl:top-auto @4xl:right-auto @4xl:bottom-6 @4xl:left-6 z-10 flex items-center gap-1.5 p-1.5 max-w-[70%] overflow-x-auto @4xl:max-w-none @4xl:overflow-visible bg-white/95 backdrop-blur-xl rounded-full shadow-lg border-2 border-trido/15">
                 {pages.map((_, idx) => (
                   <button
                     key={idx}
@@ -516,23 +551,18 @@ const App: React.FC = () => {
                 >
                   <Plus size={16} strokeWidth={2.5} />
                 </button>
-              </div>
+              </div>}
 
                {/* UI Overlay for Toolbar/Controls (mapped in ChatInterface) */}
                {canvasRef.current && (
                  <>
                  <ChatInterface canvasRef={canvasRef} />
-                 <BoardWelcome
-                   canvasRef={canvasRef}
-                   onOpenSettings={() => openScreen('settings')}
-                   onRun={async (prompt) => {
-                     if (!useStore.getState().isAiDrawerOpen) toggleAiDrawer();
-                     useStore.getState().addMessage({ role: 'user', text: prompt });
-                     await processUserPrompt(prompt, canvasRef);
-                   }}
-                 />
+                 {!teaching && <BoardWelcome canvasRef={canvasRef} onOpenSettings={() => openScreen('settings')} onRun={askAssistant} />}
                  </>
                )}
+
+               {teaching && <TeachChrome title={lessonTitle} onAsk={askAssistant} />}
+               {teachPhase === 'ringkasan' && <LessonSummary title={lessonTitle} onAsk={askAssistant} />}
 
                {openedScreen === 'history' && <HistoryView onClose={closeScreen} />}
                {openedScreen === 'settings' && <SettingsView onClose={closeScreen} />}
@@ -565,7 +595,7 @@ const App: React.FC = () => {
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: '100%', opacity: 0 }}
                   transition={spring.smooth}
-                  className={`absolute right-4 lg:right-8 top-4 lg:top-8 bottom-4 lg:bottom-8 w-[calc(100%-2rem)] sm:w-95 bg-white rounded-sheet border border-ink/10 flex flex-col z-50 shadow-float overflow-hidden`}
+                  className={`absolute right-4 lg:right-8 ${teaching ? 'top-4 bottom-28' : 'top-4 lg:top-8 bottom-4 lg:bottom-8'} w-[calc(100%-2rem)] sm:w-95 bg-white rounded-sheet border border-ink/10 flex flex-col z-50 shadow-float overflow-hidden`}
                 >
                   {/* Header */}
                   <div className="h-16 lg:h-18 border-b border-ink/10 flex items-center justify-between px-5 font-sans bg-white/70">

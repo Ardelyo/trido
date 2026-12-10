@@ -1,3 +1,4 @@
+import { useTeaching } from './teaching';
 import { create } from 'zustand';
 import { useStore } from '../store';
 import { sounds } from '../utils/sounds';
@@ -87,6 +88,12 @@ let offerUntil = 0;
 const OFFER_MS = 8000;
 
 export function nextLessonStep(dir: 'next' | 'prev' = 'next'): Result {
+  // While teaching, "lanjut" turns the same sections as the arrows on the dock, across pages.
+  if (useTeaching.getState().phase === 'mengajar') {
+    const moved = useTeaching.getState().step(dir);
+    announce(moved.say);
+    return moved;
+  }
   const result = lessonStep(dir);
   offerUntil = result.say.includes('sekali lagi') ? Date.now() + OFFER_MS : 0;
   if (result.ask) sendToAssistant(result.ask, result.ask);

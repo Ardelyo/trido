@@ -3,6 +3,7 @@ import { ChevronRight, Ear } from 'lucide-react';
 import { useStore } from '../store';
 import { useAmbientListener } from '../hooks/useAmbientListener';
 import { upcomingStep } from '../services/boardCommands';
+import { useTeaching } from '../services/teaching';
 import { useScreens } from '../services/screens';
 import { announce, cancelSend, nextLessonStep, useVoice } from '../services/voice';
 import { Button } from './ui/Button';
@@ -23,7 +24,9 @@ export const VoiceHost: React.FC = () => {
   // Re-read the lesson hint whenever the cards or the page change.
   useStore((s) => s.domElements);
   useStore((s) => s.currentPageIndex);
-  const next = screen ? null : upcomingStep();
+  // While teaching the dock has the arrows, and the caption sits above the dock, off the card's title.
+  const teaching = useTeaching((s) => s.phase === 'mengajar');
+  const next = screen || teaching || !isAmbientActive ? null : upcomingStep();
 
   useEffect(() => {
     useVoice.setState({ active: isAmbientActive, heard: interimCaption, toggle: toggleAmbient });
@@ -38,7 +41,7 @@ export const VoiceHost: React.FC = () => {
   const text = interimCaption || say || (isAmbientActive ? 'Mendengarkan. Mulai dengan "Trido".' : '');
 
   return (
-    <div className="fixed top-24 inset-x-0 z-[110] flex flex-col items-center gap-2 px-4 pointer-events-none font-sans">
+    <div className={`fixed ${teaching ? 'bottom-32' : 'top-24'} inset-x-0 z-[110] flex flex-col items-center gap-2 px-4 pointer-events-none font-sans`}>
       <div role="status" aria-live="polite">
         {text && (
           <div className="pointer-events-auto flex items-center gap-3 max-w-[min(92vw,36rem)] pl-4 pr-1.5 py-1.5 bg-ink text-white rounded-full shadow-float">

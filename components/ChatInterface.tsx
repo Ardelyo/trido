@@ -22,6 +22,7 @@ import { AudioVisualizer } from './AudioVisualizer';
 import { FileUploadButton } from './FileUploadButton';
 import { AttachedDocumentBadge } from './AttachedDocumentBadge';
 import { DrawingToolbar } from './DrawingToolbar';
+import { useTeaching } from '../services/teaching';
 import { sounds } from '../utils/sounds';
 import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
@@ -93,6 +94,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     transcribeMode, selectedVertexModel, selectedGeminiModel, selectedOllamaModel, geminiApiKey, voiceConfig,
     aiPreference
   } = useStore();
+  const teaching = useTeaching((s) => s.phase === 'mengajar');
 
   const progress = useActionProgress();
   const currentActionLabel = useStore(s => s.currentAction);
@@ -795,17 +797,19 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
 
-      {/* Left Drawing Toolbar */}
-      <DrawingToolbar
-        canvasRef={canvasRef}
-        onImageUpload={() => document.getElementById('canvas-upload')?.click()}
-        onDeleteSelection={handleDeleteSelection}
-        onZoom={handleZoom}
-      />
+      {/* Left Drawing Toolbar (kept mounted while teaching: it owns the tool keyboard shortcuts) */}
+      <div className={teaching ? 'hidden' : 'contents'}>
+        <DrawingToolbar
+          canvasRef={canvasRef}
+          onImageUpload={() => document.getElementById('canvas-upload')?.click()}
+          onDeleteSelection={handleDeleteSelection}
+          onZoom={handleZoom}
+        />
+      </div>
       <input id="canvas-upload" type="file" className="hidden" accept="image/*" onChange={handleCanvasImageUpload} />
 
       {/* Mobile canvas controls (undo/redo/delete/zoom) — desktop uses the bottom-right cards */}
-      <div className="@4xl:hidden pointer-events-auto absolute top-3 right-3 z-40 flex items-center gap-0.5 p-1 bg-white/95 backdrop-blur-xl rounded-full border-2 border-trido/15 shadow-lg">
+      <div className={`${teaching ? 'hidden' : ''} @4xl:hidden pointer-events-auto absolute top-3 right-3 z-40 flex items-center gap-0.5 p-1 bg-white/95 backdrop-blur-xl rounded-full border-2 border-trido/15 shadow-lg`}>
         <button onClick={() => undoCanvas()} aria-label="Undo" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Undo2 size={18} /></button>
         <button onClick={() => redoCanvas()} aria-label="Redo" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Redo2 size={18} /></button>
         <button onClick={handleDeleteSelection} aria-label="Delete" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-rose-50 active:text-rose-600"><Trash2 size={18} /></button>
@@ -816,7 +820,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       </div>
 
       {/* ====== BOTTOM CONTROLS ====== */}
-      <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] lg:bottom-6 left-3 lg:left-6 right-3 lg:right-6 pointer-events-none flex flex-col @4xl:flex-row items-center @4xl:items-end @4xl:justify-between z-40 gap-4">
+      <div className={`absolute ${teaching ? 'bottom-32' : 'bottom-[max(1rem,env(safe-area-inset-bottom))] lg:bottom-6'} left-3 lg:left-6 right-3 lg:right-6 pointer-events-none flex flex-col @4xl:flex-row items-center @4xl:items-end @4xl:justify-between z-40 gap-4`}>
 
         {/* Left: Empty for flex space */}
         <div className="flex-1 hidden @4xl:block"></div>
@@ -898,11 +902,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
           </AnimatePresence>
 
           {/* What the AI just changed (+ undo) — sits right above the island */}
-          {!isAiDrawerOpen && <AiResultBar />}
+          {!isAiDrawerOpen && !teaching && <AiResultBar />}
 
           {/* Voice island bar — stays compact, never stretches sideways */}
           <AnimatePresence>
-            {!isAiDrawerOpen && (
+            {!isAiDrawerOpen && !teaching && (
               <motion.div
                  initial={{ opacity: 0, y: 20, scale: 0.95 }}
                  animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -997,7 +1001,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         </div>
 
         {/* Right: Zoom Controls & History Controls */}
-        <div className="pointer-events-auto flex-1 hidden @4xl:flex justify-end gap-3">
+        <div className={`pointer-events-auto flex-1 hidden justify-end gap-3 ${teaching ? '' : '@4xl:flex'}`}>
            {/* Sleek History & Action Card */}
            <motion.div
              initial={{ opacity: 0, y: 20 }}

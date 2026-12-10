@@ -399,6 +399,7 @@ export const TridoBoard = {
       type: 'MARKDOWN_NOTE',
       config: {
         title: p.title,
+        lessonTitle: lesson.title,
         markdown: p.markdown,
         phase: p.phase,
         phaseLabel: p.label,

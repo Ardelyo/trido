@@ -7,6 +7,7 @@ import { useAgentProcessor } from '../hooks/useAgentProcessor';
 import { useCanvasDrop } from '../hooks/useCanvasDrop';
 import { wheelZoomFactor, clampZoom, ZOOM_STEP, canScrollInDirection, computeFitTransform } from '../utils/canvasView';
 import { getBoardContentBoundingBox } from '../utils/smartExport';
+import { ERASER_INK } from '../services/lesson';
 import { AgentCursor } from './AgentCursor';
 import { DomOverlay } from './DomOverlay';
 import { motion, AnimatePresence } from 'motion/react';
@@ -643,9 +644,23 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       if (obj && obj.isDomPlaceholder) removeDomElement(obj.id);
     });
     
+    // Ink lives above the cards, so the eraser must remove ink, not paint white over a card.
+    // Also fixes strokes saved before this, which were white and at least 20 px wide.
+    canvas.on('object:added', (e: any) => {
+      const o = e.target;
+      if (o?.type === 'path' && o.stroke === ERASER_INK && o.strokeWidth >= 20) o.set('globalCompositeOperation', 'destination-out');
+      if (o?.isDomPlaceholder) o.set({ stroke: 'transparent' });
+    });
+
     canvas.on('path:created', (e: any) => {
       const path = e.path;
       path.set({ id: `draw_${Date.now()}`, zIndex: 1 });
+      const erasing = useStore.getState().activeTool === 'ERASER';
+      if (erasing) {
+        path.set({ globalCompositeOperation: 'destination-out', selectable: false, evented: false });
+        canvas.requestRenderAll();
+        return;
+      }
 
       const exp = useStore.getState().experimentalConfig;
       if (exp?.enabled && exp?.smoothInkingEnabled && path.path && path.path.length >= 4) {
@@ -880,7 +895,7 @@ export const CanvasManager: React.FC<CanvasManagerProps> = ({ onCanvasReady }) =
       canvas.defaultCursor = 'cell';
       canvas.freeDrawingBrush = new window.fabric.PencilBrush(canvas);
       // Eraser uses white/background color at large width
-      canvas.freeDrawingBrush.color = '#ffffff';
+      canvas.freeDrawingBrush.color = ERASER_INK;
       canvas.freeDrawingBrush.width = Math.max(brushWidth * 4, 20);
       canvas.freeDrawingBrush.decimate = 2.0; // ⚡ Real-time point simplification for eraser
       canvas.discardActiveObject();

@@ -1,3 +1,4 @@
+import { forStudents } from '../services/lesson';
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useStore } from '../store';
@@ -410,7 +411,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
         if (canEmit()) socket.emit('viewport-update', { roomId, viewport });
       });
       const domEmitter = createTrailingEmitter<Record<string, DomElementState>>(DOM_EMIT_MS, (domElements) => {
-        if (canEmit()) socket.emit('dom-elements-update', { roomId, domElements });
+        if (canEmit()) socket.emit('dom-elements-update', { roomId, domElements: forStudents(domElements) });
       });
 
       const unsubscribe = useStore.subscribe((state, prevState) => {
