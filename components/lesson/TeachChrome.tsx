@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Calculator, Check, ChevronLeft, ChevronRight, Dices, Ear, Eraser, FileText, Files, Hand, Highlighter,
-  LayoutGrid, List, Menu, Pencil, Redo2, Send, Timer, Trophy, Undo2, Users, X, ArrowLeftRight, HelpCircle, Lightbulb, Wand2, Circle,
+  Check, ChevronLeft, ChevronRight, Ear, Eraser, FileText, Files, Hand, Highlighter,
+  LayoutGrid, List, Menu, Pencil, Redo2, Send, Undo2, X, ArrowLeftRight, HelpCircle, Lightbulb, Wand2, Circle,
 } from 'lucide-react';
 import { useStore } from '../../store';
 import { useScreens } from '../../services/screens';
@@ -9,6 +9,7 @@ import { useAiStatusView } from '../../services/aiStatus';
 import { dockToolOf, patchCard, PEN_COLORS, PEN_WIDTHS, useTeaching, type DockTool } from '../../services/teaching';
 import { announce, useVoice } from '../../services/voice';
 import { Button, IconButton } from '../ui/Button';
+import { ToolGrid } from '../ToolGrid';
 import { SectionRow, useOutline } from './LessonOutline';
 
 type Pop = 'pens' | 'ask' | 'tools' | 'menu' | 'pages' | 'notes' | null;
@@ -209,13 +210,9 @@ export const TeachChrome: React.FC<Props> = ({ title, onAsk }) => {
       )}
 
       {pop === 'tools' && (
-        <div role="dialog" aria-label="Alat kelas" className={`${POPOVER} bottom-28 grid w-72 gap-1 ${swapped ? 'left-4' : 'right-4'}`}>
-          <Button className={ROW} icon={<Dices size={18} />} onClick={open(() => store().toggleSpinWheel())}>Pilih siswa acak</Button>
-          <Button className={ROW} icon={<Timer size={18} />} onClick={open(() => store().toggleTimer())}>Timer</Button>
-          <Button className={ROW} icon={<Trophy size={18} />} onClick={open(() => store().toggleScoreboard())}>Papan skor</Button>
-          <Button className={ROW} icon={<Users size={18} />} onClick={open(() => store().toggleAttendance())}>Presensi</Button>
-          <Button className={ROW} icon={<Calculator size={18} />} onClick={open(() => store().toggleCalculator())}>Kalkulator</Button>
-          <Button className={ROW} icon={<Redo2 size={18} />} onClick={() => store().redoCanvas()}>Ulangi coretan</Button>
+        <div role="dialog" aria-label="Alat kelas" className={`${POPOVER} bottom-28 w-[22rem] max-w-[calc(100%-1rem)] max-h-[calc(100%-9rem)] overflow-y-auto ${swapped ? 'left-4' : 'right-4'}`}>
+          <ToolGrid onPick={() => setPop(null)} />
+          <Button className={`${ROW} mt-2`} icon={<Redo2 size={18} />} onClick={() => store().redoCanvas()}>Ulangi coretan</Button>
         </div>
       )}
 

@@ -11,7 +11,7 @@ import { TodoListTool } from './TodoListTool';
 import { BoardSettingsTool } from './BoardSettingsTool';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
-import { Clock, PencilRuler, FileText, HelpCircle, Activity, Network, Users, CheckSquare, Settings } from 'lucide-react';
+import { Clock, Calculator, FileText, HelpCircle, Activity, Network, Users, CheckSquare, Settings } from 'lucide-react';
 
 // Module-level constant: an inline `config={{...}}` is a new object every render and used to reset the timer.
 const FLOATING_TIMER_CONFIG = { mode: 'TIMER', seconds: 300 };
@@ -44,12 +44,12 @@ export const ToolOverlay: React.FC = () => {
   return (
     <React.Fragment>
       <FloatingToolContainer 
-        title="Timer & Waktu" 
+        title="Timer" 
         isOpen={isTimerOpen} 
         onClose={toggleTimer} 
         icon={Clock}
         defaultPosition={{ x: 100, y: 100 }}
-        height={400}
+        height={520}
       >
         <TimerTool config={FLOATING_TIMER_CONFIG} />
       </FloatingToolContainer>
@@ -58,10 +58,10 @@ export const ToolOverlay: React.FC = () => {
         title="Kalkulator" 
         isOpen={isCalculatorOpen} 
         onClose={toggleCalculator} 
-        icon={PencilRuler}
+        icon={Calculator}
         defaultPosition={{ x: 450, y: 100 }}
         width={320}
-        height={430}
+        height={560}
       >
         <CalculatorTool />
       </FloatingToolContainer>
@@ -79,7 +79,7 @@ export const ToolOverlay: React.FC = () => {
       </FloatingToolContainer>
 
       <FloatingToolContainer 
-        title="Kuis Hub" 
+        title="Kuis" 
         isOpen={isQuizOpen} 
         onClose={toggleQuiz} 
         icon={HelpCircle}
@@ -115,13 +115,13 @@ export const ToolOverlay: React.FC = () => {
       </FloatingToolContainer>
 
       <FloatingToolContainer 
-        title="Pencatat Kehadiran" 
+        title="Presensi" 
         isOpen={isAttendanceOpen} 
         onClose={toggleAttendance} 
         icon={Users}
         defaultPosition={{ x: 250, y: 100 }}
-        width={360}
-        height={460}
+        width={420}
+        height={560}
       >
         <AttendanceTool />
       </FloatingToolContainer>

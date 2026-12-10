@@ -140,6 +140,19 @@ export function showSection(section: Section): void {
   store.setViewport(zoom, [...transform]);
 }
 
+/** On a free board, something just added off screen is brought into view without hiding the rest. */
+export function bringIntoView(cardId: string): void {
+  const canvas = boardCanvas();
+  const card = useStore.getState().domElements[cardId];
+  if (!canvas || !card) return;
+  const [zoom, , , , x, y] = canvas.viewportTransform ?? [1, 0, 0, 1, 0, 0];
+  const halfW = (card.width * (card.scaleX || 1)) / 2;
+  const halfH = (card.height * (card.scaleY || 1)) / 2;
+  const seen = (card.x - halfW) * zoom + x >= 0 && (card.x + halfW) * zoom + x <= canvas.getWidth()
+    && (card.y - halfH) * zoom + y >= 0 && (card.y + halfH) * zoom + y <= canvas.getHeight();
+  if (!seen) useTeaching.getState().showAll();
+}
+
 /** Show a section, switching page first when it lives on another one. */
 function reveal(section: Section, delay = 0): void {
   const store = useStore.getState();

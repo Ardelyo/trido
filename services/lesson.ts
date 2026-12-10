@@ -55,6 +55,9 @@ function ofCard(c: DomElementState, page: number): Section {
   };
 }
 
+/** Whether the sections of a page are a prepared lesson, not just things put on the board. */
+export const isLessonPage = (sections: Section[], page: number): boolean => sections.some((s) => s.page === page && s.phase);
+
 const isLesson = (cards: Record<string, DomElementState>): boolean => Object.values(cards).some((c) => c.config?.phase);
 
 /**

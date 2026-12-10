@@ -6,24 +6,44 @@ export interface GuideStep {
   say?: string;
   /** A request the teacher can send to the Asisten with one tap. */
   tryPrompt?: string;
+  /** The same picture as the button being explained. */
+  icon?: 'pen' | 'highlight' | 'erase' | 'select' | 'ask' | 'arrows' | 'undo' | 'tools' | 'voice' | 'menu';
 }
 
 export interface GuideSection {
-  id: 'mulai' | 'suara' | 'papan' | 'alat' | 'akses';
+  id: 'alur' | 'ajar' | 'suara' | 'papan' | 'akses';
   title: string;
+  /** The steps happen in this order. */
+  ordered?: boolean;
   steps: GuideStep[];
 }
 
 export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
   id: [
     {
-      id: 'mulai',
-      title: 'Mulai mengajar',
+      id: 'alur',
+      title: 'Alur mengajar',
+      ordered: true,
       steps: [
-        { task: 'Siapkan satu pelajaran', how: 'Buka Asisten, tulis topik dan kelasnya. Trido menaruh kartu pelajaran di papan.', tryPrompt: 'Siapkan pelajaran fotosintesis untuk kelas 7' },
-        { task: 'Buat peta konsep', how: 'Minta Asisten membuat peta konsep dari topik Anda.', tryPrompt: 'Buatkan peta konsep sistem tata surya' },
-        { task: 'Buat kuis cepat', how: 'Minta kuis pilihan ganda, lalu kerjakan bersama di papan.', tryPrompt: 'Buat kuis 5 soal tentang pecahan' },
-        { task: 'Batalkan hasil Trido', how: 'Tekan "Batalkan" pada pemberitahuan yang muncul setelah Trido mengubah papan.' },
+        { task: 'Rencanakan', how: 'Tulis topik, kelas, dan lama pelajaran, lalu tekan "Siapkan dengan Trido". Panah di kiri atas membawa Anda kembali ke sini.', tryPrompt: 'Siapkan pelajaran fotosintesis untuk kelas 7' },
+        { task: 'Siapkan', how: 'Periksa tiap bagian di kolom kiri. Tulis catatan guru di bawah papan, lalu tandai yang sudah diperiksa. Minta perubahan lewat Asisten.' },
+        { task: 'Mengajar', how: 'Tekan "Mulai mengajar". Papan memenuhi layar dan menampilkan satu bagian tiap kali.' },
+        { task: 'Ringkasan', how: 'Setelah "Selesai mengajar", lihat waktu yang terpakai, tulis catatan untuk pertemuan berikutnya, lalu simpan.' },
+      ],
+    },
+    {
+      id: 'ajar',
+      title: 'Saat mengajar',
+      steps: [
+        { task: 'Pena', how: 'Tulis di atas papan atau kartu. Tekan sekali lagi untuk memilih warna dan tebal.', icon: 'pen' },
+        { task: 'Stabilo', how: 'Sorot kata penting.', icon: 'highlight' },
+        { task: 'Hapus', how: 'Menghapus coretan saja. Kartu tetap ada.', icon: 'erase' },
+        { task: 'Pilih', how: 'Untuk menjawab kuis, menggeser, dan menekan tombol di kartu.', icon: 'select' },
+        { task: 'Panah kiri dan kanan', how: 'Pindah bagian. Remote presentasi dan tombol panah papan ketik juga bisa.', icon: 'arrows' },
+        { task: 'Tanya Trido', how: 'Minta penjelasan lebih sederhana atau contoh lain tanpa keluar dari kelas.', icon: 'ask' },
+        { task: 'Urungkan', how: 'Membatalkan coretan terakhir.', icon: 'undo' },
+        { task: 'Alat', how: 'Timer, presensi, roda acak, papan skor, dan alat lain.', icon: 'tools' },
+        { task: 'Menu', how: 'Semua bagian, catatan guru, tukar sisi alat, kembali ke Siapkan, atau selesai.', icon: 'menu' },
       ],
     },
     {
@@ -44,23 +64,14 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
     },
     {
       id: 'papan',
-      title: 'Mengatur papan',
+      title: 'Papan dan alat',
       steps: [
+        { task: 'Menulis dan menghapus', how: 'Pena dan penghapus ada di bar bawah papan (tombol P dan E). Teks dengan tombol T.' },
         { task: 'Memilih dan memindahkan', how: 'Pakai alat Pilih (tombol V). Kartu digeser dengan menahan judulnya.' },
-        { task: 'Menulis dan menghapus', how: 'Pena dan penghapus ada di bilah kiri (tombol P dan E). Teks dengan tombol T.' },
-        { task: 'Melihat lebih dekat', how: 'Cubit dengan dua jari, atau tekan Ctrl + dan Ctrl -. Ctrl 0 kembali ke ukuran awal.' },
-        { task: 'Memperbesar satu kartu', how: 'Tekan ikon layar penuh di judul kartu.' },
-        { task: 'Menyimpan', how: 'Papan tersimpan otomatis di perangkat. Buka lagi lewat Riwayat Sesi, atau kirim lewat Bagikan.' },
-      ],
-    },
-    {
-      id: 'alat',
-      title: 'Alat kelas',
-      steps: [
-        { task: 'Mengatur waktu', how: 'Buka Alat & Aplikasi di bilah kiri, pilih Timer.' },
-        { task: 'Memilih siswa secara acak', how: 'Roda giliran memilih satu nama.' },
-        { task: 'Mencatat kehadiran', how: 'Daftar hadir menyimpan tanda hadir untuk sesi ini.' },
-        { task: 'Menghitung', how: 'Kalkulator sains dan grafik ada di Alat & Aplikasi.' },
+        { task: 'Melihat seluruh papan', how: 'Tekan "Lihat seluruh papan" di kolom kiri, atau ikon paskan di bar bawah. Cubit dua jari untuk memperbesar.' },
+        { task: 'Halaman baru', how: 'Tekan + di bawah kolom kiri. Satu halaman untuk satu pelajaran.' },
+        { task: 'Alat kelas', how: 'Tekan tiga titik di bar bawah: timer, presensi, roda acak, kalkulator, dan lainnya.' },
+        { task: 'Menyimpan dan membagikan', how: 'Tekan "Simpan" di kanan atas. Riwayat, Ekspor, dan Bagikan ada di menu tiga titik.' },
       ],
     },
     {
@@ -76,13 +87,29 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
   ],
   en: [
     {
-      id: 'mulai',
-      title: 'Start teaching',
+      id: 'alur',
+      title: 'Lesson flow',
+      ordered: true,
       steps: [
-        { task: 'Prepare a lesson', how: 'Open the Assistant and type the topic and grade. Trido puts lesson cards on the board.', tryPrompt: 'Prepare a photosynthesis lesson for grade 7' },
-        { task: 'Make a concept map', how: 'Ask the Assistant for a concept map of your topic.', tryPrompt: 'Make a concept map of the solar system' },
-        { task: 'Make a quick quiz', how: 'Ask for multiple choice questions and answer them together on the board.', tryPrompt: 'Make a 5 question quiz about fractions' },
-        { task: 'Undo what Trido did', how: 'Press "Batalkan" on the notice that appears after Trido changes the board.' },
+        { task: 'Plan', how: 'Type the topic, grade and length, then press "Siapkan dengan Trido". The arrow at the top left brings you back here.', tryPrompt: 'Prepare a photosynthesis lesson for grade 7' },
+        { task: 'Prepare', how: 'Check each part in the left column. Write teacher notes under the board and mark what you have checked. Ask the Assistant for changes.' },
+        { task: 'Teach', how: 'Press "Mulai mengajar". The board fills the screen and shows one part at a time.' },
+        { task: 'Summary', how: 'After you finish, see the time used, note something for next time, and save.' },
+      ],
+    },
+    {
+      id: 'ajar',
+      title: 'While teaching',
+      steps: [
+        { task: 'Pen', how: 'Write on the board or a card. Press again to choose colour and width.', icon: 'pen' },
+        { task: 'Highlighter', how: 'Mark the important words.', icon: 'highlight' },
+        { task: 'Eraser', how: 'Removes ink only. Cards stay.', icon: 'erase' },
+        { task: 'Select', how: 'Answer a quiz, move things and press buttons on cards.', icon: 'select' },
+        { task: 'Left and right arrows', how: 'Move between parts. A presentation remote or the arrow keys work too.', icon: 'arrows' },
+        { task: 'Tanya Trido', how: 'Ask for a simpler explanation or another example without leaving the class.', icon: 'ask' },
+        { task: 'Undo', how: 'Takes back the last stroke.', icon: 'undo' },
+        { task: 'Tools', how: 'Timer, attendance, spin wheel, scoreboard and more.', icon: 'tools' },
+        { task: 'Menu', how: 'All parts, teacher notes, swap the tool sides, go back to preparing, or finish.', icon: 'menu' },
       ],
     },
     {
@@ -103,23 +130,14 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
     },
     {
       id: 'papan',
-      title: 'Arrange the board',
+      title: 'Board and tools',
       steps: [
+        { task: 'Write and erase', how: 'Pen and eraser are on the bar under the board (P and E). Text is T.' },
         { task: 'Select and move', how: 'Use the Select tool (V). Drag a card by its title.' },
-        { task: 'Write and erase', how: 'Pen and eraser are on the left bar (P and E). Text is T.' },
-        { task: 'Look closer', how: 'Pinch with two fingers, or Ctrl + and Ctrl -. Ctrl 0 resets.' },
-        { task: 'Enlarge one card', how: 'Press the full screen icon on the card title.' },
-        { task: 'Save', how: 'The board saves on this device. Reopen it from Session History, or send it with Share.' },
-      ],
-    },
-    {
-      id: 'alat',
-      title: 'Classroom tools',
-      steps: [
-        { task: 'Time an activity', how: 'Open Tools & Apps on the left bar and choose Timer.' },
-        { task: 'Pick a student at random', how: 'The spin wheel picks one name.' },
-        { task: 'Take attendance', how: 'The attendance list keeps marks for this session.' },
-        { task: 'Calculate', how: 'Scientific and graphing calculators are in Tools & Apps.' },
+        { task: 'See the whole board', how: 'Press "Lihat seluruh papan" in the left column, or the fit icon on the bar. Pinch to zoom.' },
+        { task: 'New page', how: 'Press + under the left column. One page is one lesson.' },
+        { task: 'Classroom tools', how: 'Press the three dots on the bar: timer, attendance, spin wheel, calculator and more.' },
+        { task: 'Save and share', how: 'Press "Simpan" at the top right. History, Export and Share are in the three-dot menu.' },
       ],
     },
     {

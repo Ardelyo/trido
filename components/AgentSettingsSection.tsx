@@ -1,18 +1,11 @@
 import React, { useState } from 'react';
-import { Network, Eye, EyeOff, ExternalLink, Trash2, CheckCircle2, AlertCircle, Loader2, GraduationCap, ClipboardCheck, HeartHandshake, Sparkles } from 'lucide-react';
-import { AGENT_PROVIDERS, resolveAgentSetup, testAgentConnection, useAgentConfig } from '../services/agentConfig';
+import { AlertCircle, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, Trash2 } from 'lucide-react';
+import { AGENT_PROVIDERS, resolveAgentSetup, testAgentConnection, useAgentConfig, type AgentProviderId } from '../services/agentConfig';
 import { useStore } from '../store';
+import { Button, IconButton } from './ui/Button';
+import { Choice, Field, Group, inputClass } from './ui/Form';
 
-const AGENTS = [
-  { icon: <Sparkles size={14} />, name: 'Asisten Trido', role: 'Mengerjakan papan dan membagi tugas', tint: 'bg-trido text-white' },
-  { icon: <GraduationCap size={14} />, name: 'Perancang Pelajaran', role: 'Alur pelajaran Kurikulum Merdeka', tint: 'bg-sun/30 text-ink' },
-  { icon: <ClipboardCheck size={14} />, name: 'Perancang Asesmen', role: 'Kuis per level Bloom', tint: 'bg-trido/10 text-trido' },
-  { icon: <HeartHandshake size={14} />, name: 'Pendamping Inklusi', role: 'Diferensiasi dan aksesibilitas', tint: 'bg-rose-50 text-rose-600' },
-];
-
-const inputCls = 'w-full bg-ink/3 border border-ink/15 rounded-xl py-2.5 px-3.5 text-sm font-semibold text-ink placeholder:text-ink/60 focus:outline-none focus:border-trido focus:ring-4 focus:ring-trido/10 transition-all';
-
-/** Settings for the open agentic web agent team: provider, the teacher's own key, web sources. */
+/** The teacher's own AI key, and how the agents behave while preparing a lesson. */
 export const AgentSettingsSection: React.FC = () => {
   const cfg = useAgentConfig();
   const geminiKey = useStore((s) => s.geminiApiKey);
@@ -21,12 +14,7 @@ export const AgentSettingsSection: React.FC = () => {
   const preset = AGENT_PROVIDERS.find((p) => p.id === cfg.provider) || AGENT_PROVIDERS[0];
   const setup = resolveAgentSetup(cfg);
   const reusesGeminiKey = cfg.provider === 'gemini' && !cfg.apiKey.trim() && !!geminiKey.trim();
-
-  const status = !cfg.enabled
-    ? { tone: 'bg-ink/5 text-ink/65', text: 'Nonaktif: Asisten memakai AI server' }
-    : setup
-      ? { tone: 'bg-emerald-50 text-emerald-700', text: setup.isDefault ? 'Siap · AI Trido (tanpa kunci)' : `Siap · ${setup.providerName}` }
-      : { tone: 'bg-sun/25 text-ink', text: 'Butuh kunci AI' };
+  const edit = (patch: Parameters<typeof cfg.setConfig>[0]) => { cfg.setConfig(patch); setTest({ state: 'idle' }); };
 
   const runTest = async () => {
     if (!setup) return;
@@ -36,157 +24,63 @@ export const AgentSettingsSection: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-sheet border border-trido/20 shadow-xs overflow-hidden">
-      <div className="px-6 py-4 border-b border-ink/10 bg-gradient-to-r from-trido/[0.06] to-transparent flex items-start gap-3">
-        <span className="w-9 h-9 rounded-xl bg-trido text-white flex items-center justify-center shrink-0"><Network size={18} /></span>
-        <div className="flex-1 min-w-0">
-          <h3 className="font-display font-extrabold text-ink text-sm tracking-tight">Agen Kelas · Open Agentic Web</h3>
-          <p className="text-xs text-ink/65 font-medium mt-0.5">Tim agen Trido berjalan di browser Anda. Tanpa kunci, AI Trido yang menjawab (ada batas harian). Dengan kunci Anda sendiri, kunci itu hanya dikirim ke penyedia yang Anda pilih, tidak ke server Trido.</p>
-        </div>
-        <span className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${status.tone}`}>{status.text}</span>
-      </div>
-
-      <div className="p-6 space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {AGENTS.map((a) => (
-            <div key={a.name} className="flex items-center gap-2.5 p-2.5 rounded-xl border border-ink/10 bg-slate-50/60">
-              <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${a.tint}`}>{a.icon}</span>
-              <span className="min-w-0">
-                <span className="block text-xs font-bold text-ink truncate">{a.name}</span>
-                <span className="block text-xs text-ink/65 font-medium truncate">{a.role}</span>
-              </span>
+    <>
+      <Group title="Kunci AI Anda" hint="Boleh dikosongkan di situs Trido: AI Trido yang menjawab, gratis dengan batas harian. Kunci Anda hanya tersimpan di browser ini dan hanya dikirim ke penyedia yang Anda pilih.">
+        <Field label="Penyedia" hint={preset.note}>
+          {(id) => (
+            <select id={id} className={inputClass} value={cfg.provider} onChange={(e) => edit({ provider: e.target.value as AgentProviderId, model: '', router: '' })}>
+              {AGENT_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Kunci">
+          {(id) => (
+            <div className="flex items-center gap-1">
+              <input
+                id={id}
+                type={showKey ? 'text' : 'password'}
+                autoComplete="off"
+                spellCheck={false}
+                value={cfg.apiKey}
+                placeholder={reusesGeminiKey ? 'Memakai kunci Gemini dari bagian Lanjutan' : preset.keyHint || 'Tempel kunci di sini'}
+                onChange={(e) => edit({ apiKey: e.target.value })}
+                className={`${inputClass} font-mono`}
+              />
+              <IconButton label={showKey ? 'Sembunyikan kunci' : 'Tampilkan kunci'} icon={showKey ? <EyeOff size={18} /> : <Eye size={18} />} onClick={() => setShowKey((v) => !v)} />
+              {cfg.apiKey && <IconButton label="Hapus kunci dari browser ini" icon={<Trash2 size={18} />} onClick={() => edit({ apiKey: '' })} />}
             </div>
-          ))}
-        </div>
-
-        <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-ink/15 cursor-pointer">
-          <span>
-            <span className="block text-sm font-bold text-ink">Pakai Agen Kelas di Asisten</span>
-            <span className="block text-xs text-ink/65 font-medium">Kalau mati, Asisten memakai AI server Trido seperti biasa.</span>
-          </span>
-          <input type="checkbox" className="w-5 h-5 accent-[#1550aa]" checked={cfg.enabled} onChange={(e) => cfg.setConfig({ enabled: e.target.checked })} />
-        </label>
-
-        <div className="space-y-1.5">
-          <div className="text-xs font-extrabold text-ink/65 ">Penyedia AI</div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Penyedia AI">
-            {AGENT_PROVIDERS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={cfg.provider === p.id}
-                onClick={() => { cfg.setConfig({ provider: p.id, model: '', router: '' }); setTest({ state: 'idle' }); }}
-                className={`text-left p-2.5 rounded-xl border transition-all ${cfg.provider === p.id ? 'border-trido bg-trido/[0.05] ring-2 ring-trido/15' : 'border-ink/15 hover:border-ink/20'}`}
-              >
-                <span className="block text-sm font-bold text-ink">{p.name}</span>
-                <span className="block text-xs text-ink/65 font-medium leading-snug">{p.note}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-ink/65 ">Kunci API {preset.name} <span className="normal-case tracking-normal font-semibold text-ink/60">(opsional)</span></span>
-            {preset.keyUrl && (
-              <a href={preset.keyUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-trido inline-flex items-center gap-1 hover:underline">
-                Buat kunci <ExternalLink size={11} />
-              </a>
-            )}
-          </div>
-          <div className="relative">
-            <input
-              type={showKey ? 'text' : 'password'}
-              autoComplete="off"
-              spellCheck={false}
-              value={cfg.apiKey}
-              placeholder={reusesGeminiKey ? 'Memakai kunci Gemini dari pengaturan AI di bawah' : preset.keyHint || 'Kunci API'}
-              onChange={(e) => { cfg.setConfig({ apiKey: e.target.value }); setTest({ state: 'idle' }); }}
-              className={`${inputCls} pr-20 font-mono`}
-            />
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <button type="button" onClick={() => setShowKey((v) => !v)} className="p-1.5 rounded-lg text-ink/60 hover:text-ink/75 hover:bg-ink/5" aria-label={showKey ? 'Sembunyikan kunci' : 'Tampilkan kunci'}>
-                {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
-              {cfg.apiKey && (
-                <button type="button" onClick={() => { cfg.setConfig({ apiKey: '' }); setTest({ state: 'idle' }); }} className="p-1.5 rounded-lg text-ink/60 hover:text-rose-600 hover:bg-rose-50" aria-label="Hapus kunci dari browser ini">
-                  <Trash2 size={15} />
-                </button>
-              )}
-            </div>
-          </div>
-          <p className="text-xs text-ink/60 font-medium leading-relaxed">Kosongkan untuk memakai AI Trido (gratis, ada batas harian). Kunci Anda tersimpan di browser ini saja dan bisa dihapus dengan tombol tempat sampah. Pakai kunci dengan batas belanja rendah.</p>
-        </div>
-
-        <details className="group rounded-xl border border-ink/15 px-3.5 py-2.5">
-          <summary className="cursor-pointer text-xs font-bold text-ink/75 select-none">Model dan alamat penyedia (lanjutan)</summary>
-          <div className="grid sm:grid-cols-2 gap-3 mt-3">
-            <label className="space-y-1">
-              <span className="text-xs font-extrabold text-ink/65 ">Model</span>
-              <input className={inputCls} value={cfg.model} placeholder={preset.model || 'nama-model'} onChange={(e) => cfg.setConfig({ model: e.target.value })} />
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs font-extrabold text-ink/65 ">Alamat (base URL)</span>
-              <input className={inputCls} value={cfg.router} placeholder={preset.router || 'https://…/v1'} onChange={(e) => cfg.setConfig({ router: e.target.value })} />
-            </label>
-          </div>
-        </details>
-
-        <div className="space-y-1.5">
-          <div className="text-xs font-extrabold text-ink/65 ">Sumber web untuk fakta (Wikipedia)</div>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Sumber web">
-            {([['ask', 'Tanya dulu'], ['always', 'Selalu izinkan'], ['off', 'Matikan']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={cfg.webSearch === value}
-                onClick={() => cfg.setConfig({ webSearch: value })}
-                className={`py-2 rounded-xl border text-xs font-bold transition-all ${cfg.webSearch === value ? 'border-trido bg-trido/[0.05] text-trido' : 'border-ink/15 text-ink/75 hover:border-ink/20'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-ink/60 font-medium leading-relaxed">Agen mencari fakta di id.wikipedia.org dan en.wikipedia.org, lalu mencantumkan sumbernya. Yang dikirim hanya kata kunci pencarian.</p>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="text-xs font-extrabold text-ink/65 ">Pratinjau pelajaran</div>
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Pratinjau pelajaran">
-            {([['ask', 'Tampilkan dulu'], ['always', 'Langsung pasang']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={cfg.lessonPreview === value}
-                onClick={() => cfg.setConfig({ lessonPreview: value })}
-                className={`py-2 rounded-xl border text-xs font-bold transition-all ${cfg.lessonPreview === value ? 'border-trido bg-trido/[0.05] text-trido' : 'border-ink/15 text-ink/75 hover:border-ink/20'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-ink/60 font-medium leading-relaxed">Sebelum satu pelajaran penuh (Memahami, Mengaplikasi, Merefleksi, dan kuis) dipasang di papan, Anda melihat ringkasannya dulu.</p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={!setup || test.state === 'running'}
-            onClick={runTest}
-            className="px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-trido hover:bg-trido-deep disabled:opacity-40 disabled:pointer-events-none inline-flex items-center gap-2"
-          >
-            {test.state === 'running' && <Loader2 size={14} className="animate-spin" />} Uji koneksi
-          </button>
+          )}
+        </Field>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!setup || test.state === 'running'} onClick={runTest} icon={test.state === 'running' ? <Loader2 size={16} className="animate-spin" /> : undefined}>Uji koneksi</Button>
+          {preset.keyUrl && (
+            <a href={preset.keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-(--hit) items-center gap-1.5 text-sm font-semibold text-trido hover:underline">
+              Cara mendapat kunci <ExternalLink size={14} />
+            </a>
+          )}
           {test.message && (
-            <span className={`text-xs font-semibold inline-flex items-center gap-1.5 ${test.state === 'ok' ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {test.state === 'ok' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />} {test.message}
+            <span role="status" className={`inline-flex items-center gap-1.5 text-sm font-semibold ${test.state === 'ok' ? 'text-emerald-800' : 'text-rose-700'}`}>
+              {test.state === 'ok' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />} {test.message}
             </span>
           )}
         </div>
-      </div>
-    </div>
+      </Group>
+
+      <Group title="Saat menyiapkan pelajaran">
+        <Choice
+          label="Mencari fakta di Wikipedia"
+          hint="Yang dikirim hanya kata kunci pencarian, dan sumbernya dicantumkan di kartu."
+          value={cfg.webSearch}
+          options={[['ask', 'Tanya dulu'], ['always', 'Selalu boleh'], ['off', 'Jangan']]}
+          onChange={(webSearch) => cfg.setConfig({ webSearch })}
+        />
+        <Choice
+          label="Sebelum pelajaran dipasang di papan"
+          value={cfg.lessonPreview}
+          options={[['ask', 'Tunjukkan ringkasannya dulu'], ['always', 'Langsung pasang']]}
+          onChange={(lessonPreview) => cfg.setConfig({ lessonPreview })}
+        />
+      </Group>
+    </>
   );
 };

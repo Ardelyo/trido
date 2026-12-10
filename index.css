@@ -285,3 +285,7 @@
 
 /* No accidental delete in front of a class. */
 [data-board-root][data-teaching] [data-card-delete] { display: none; }
+
+/* Classroom tool panels are used standing up, with a finger: nothing in them is smaller than a hit target. */
+[data-tool-panel] :is(button, select, input[type="text"], input[type="number"], input:not([type])) { min-height: var(--hit); }
+[data-tool-panel] button { min-width: var(--hit); }

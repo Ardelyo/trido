@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../../store';
 import { useScreens } from '../../services/screens';
-import type { Section } from '../../services/lesson';
-import { showSection, useTeaching } from '../../services/teaching';
+import { isLessonPage, type Section } from '../../services/lesson';
+import { bringIntoView, currentSections, showSection, useTeaching } from '../../services/teaching';
 
 /**
  * Keeps one section on the board, the same way while preparing and while teaching.
@@ -20,7 +20,8 @@ export function useSectionFocus(sections: Section[], enabled: boolean): string |
   const cardIds = useStore(useShallow((s) => Object.keys(s.domElements)));
   const drawerOpen = useStore((s) => s.isAiDrawerOpen);
   const screen = useScreens((s) => s.screen);
-  const focused = enabled ? sections.find((s) => s.key === at && s.page === page) : undefined;
+  const steered = enabled && (phase === 'mengajar' || isLessonPage(sections, page));
+  const focused = steered ? sections.find((s) => s.key === at && s.page === page) : undefined;
   const lessonKey = `${generation}:${page}:${sections.some((s) => s.page === page && s.phase)}`;
 
   // Cards added just now (a new lesson, an answer during class) come to the front, first one first.
@@ -38,7 +39,10 @@ export function useSectionFocus(sections: Section[], enabled: boolean): string |
     const later = setTimeout(() => {
       const first = arrived.current[0];
       arrived.current = [];
-      if (first) useTeaching.getState().goTo(first);
+      const teaching = useTeaching.getState().phase === 'mengajar';
+      if (!first) return;
+      if (teaching || isLessonPage(currentSections(), useStore.getState().currentPageIndex)) useTeaching.getState().goTo(first);
+      else bringIntoView(first);
     }, 250);
     return () => clearTimeout(later);
   }, [page, generation, cardIds, acting, enabled]);

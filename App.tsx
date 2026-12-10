@@ -6,7 +6,7 @@ import { useSectionFocus } from './components/lesson/useSectionFocus';
 import { TeachChrome } from './components/lesson/TeachChrome';
 import { LessonSummary } from './components/lesson/LessonSummary';
 import { useTeaching } from './services/teaching';
-import { hasCards } from './services/lesson';
+import { isLessonPage, hasCards } from './services/lesson';
 import { AiSuggestionChips } from './components/AiSuggestionChips';
 import { isElectronEnv, getElectron } from './utils/electron';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
@@ -160,6 +160,7 @@ const App: React.FC = () => {
   const sections = useOutline();
   const focusedCard = useSectionFocus(sections, !isViewer);
   const lessonReady = hasCards(sections);
+  const onLesson = useStore((s) => isLessonPage(sections, s.currentPageIndex));
   const lessonTopic = useStore((s) => s.lessonPlan?.topic);
   const sessionTitle = useStore((s) => s.sessions.find((x) => x.id === s.currentSessionId)?.title);
   const lessonTitle = sections.find((s) => s.lesson)?.lesson || lessonTopic || sessionTitle || sections.find((s) => s.cardId)?.title || t('whiteboard', 'Papan Tulis');
@@ -167,10 +168,10 @@ const App: React.FC = () => {
   // A prepared lesson opens with the Asisten beside it, once. A blank board stays just a board.
   const offeredAssistant = useRef(false);
   useEffect(() => {
-    if (teachPhase !== 'siapkan' || isViewer || !lessonReady || offeredAssistant.current) return;
+    if (teachPhase !== 'siapkan' || isViewer || !onLesson || offeredAssistant.current) return;
     offeredAssistant.current = true;
     if (window.innerWidth >= 1200 && !useStore.getState().isAiDrawerOpen) toggleAiDrawer();
-  }, [teachPhase, isViewer, lessonReady]);
+  }, [teachPhase, isViewer, onLesson]);
 
   const askAssistant = async (prompt: string) => {
     if (useTeaching.getState().phase === 'rencanakan') openEditor();
@@ -320,7 +321,7 @@ const App: React.FC = () => {
           {!teaching && !planning && (
             <AppHeader
               title={lessonTitle}
-              lessonReady={lessonReady}
+              lessonReady={onLesson}
               onTogglePanel={() => setPanelOpen(!isPanelOpen)}
               onLanding={isWeb ? navigateToLanding : undefined}
             />

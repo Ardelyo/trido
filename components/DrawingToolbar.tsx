@@ -9,6 +9,7 @@ import {
   FlaskConical, Users, CheckSquare, Bold, Dices, Trophy, FunctionSquare
 } from 'lucide-react';
 import { useStore } from '../store';
+import { ToolGrid } from './ToolGrid';
 import { useScreens } from '../services/screens';
 import { CreatorTool, FontFamily } from '../types';
 import { useTranslation } from '../utils/translations';
@@ -43,24 +44,11 @@ const ALL_SHAPES: { tool: CreatorTool; icon: any; label: string; tKey: string }[
   { tool: 'SPEECH_BUBBLE',icon: MessageSquare, label: 'Balon Kata', tKey: 'shape_SPEECH_BUBBLE' },
 ];
 
-const APPS = [
-  { label: 'Kalkulator', icon: Calculator,  key: 'toggleCalculator' as const, tKey: 'app_Calculator' },
-  { label: 'Timer',      icon: Clock,       key: 'toggleTimer' as const, tKey: 'app_Timer' },
-  { label: 'Catatan',    icon: FileText,    key: 'toggleNotes' as const, tKey: 'app_Notes' },
-  { label: 'Kuis AI',   icon: HelpCircle,  key: 'toggleQuiz' as const, tKey: 'app_Quiz' },
-  { label: 'Konversi',   icon: Activity,    key: 'toggleUnitConverter' as const, tKey: 'app_Conversion' },
-  { label: 'Periodik',   icon: FlaskConical,key: 'togglePeriodicTable' as const, tKey: 'app_Periodic' },
-  { label: 'Presensi',   icon: Users,       key: 'toggleAttendance' as const, tKey: 'app_Attendance' },
-  { label: 'To-Do',      icon: CheckSquare, key: 'toggleTodoList' as const, tKey: 'app_Todo' },
-  { label: 'Roda Acak',  icon: Dices,       key: 'toggleSpinWheel' as const, tKey: 'app_SpinWheel' },
-  { label: 'Papan Skor', icon: Trophy,      key: 'toggleScoreboard' as const, tKey: 'app_Scoreboard' },
-  { label: 'Grafik MTK', icon: FunctionSquare, key: 'toggleMathGraph' as const, tKey: 'app_MathGraph' },
-];
 
 type PanelId = 'draw' | 'shapes' | 'text' | 'apps';
 
-interface FlyoutProps { open: boolean; children: React.ReactNode; }
-const Flyout: React.FC<FlyoutProps> = ({ open, children }) => {
+interface FlyoutProps { open: boolean; children: React.ReactNode; className?: string; }
+const Flyout: React.FC<FlyoutProps> = ({ open, children, className = 'w-56' }) => {
   return (
     <AnimatePresence>
       {open && (
@@ -69,7 +57,7 @@ const Flyout: React.FC<FlyoutProps> = ({ open, children }) => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={spring.snappy}
-          className="absolute bottom-full left-0 mb-4 z-50 max-h-[55vh] overflow-y-auto bg-white border border-ink/10 shadow-float rounded-sheet p-3.5 w-56"
+          className={`absolute bottom-full left-0 mb-4 z-50 max-h-[60vh] overflow-y-auto bg-white border border-ink/10 shadow-float rounded-sheet p-3.5 ${className}`}
         >
           {children}
         </motion.div>
@@ -127,11 +115,6 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   const activeShape = ALL_SHAPES.find(s => s.tool === activeTool);
   const ShapeIcon = activeShape?.icon ?? Square;
 
-  const appActions: Record<string, () => void> = {
-    toggleCalculator, toggleTimer, toggleNotes, toggleQuiz,
-    toggleUnitConverter, togglePeriodicTable, toggleAttendance, toggleTodoList,
-    toggleSpinWheel, toggleScoreboard, toggleMathGraph,
-  };
 
   const isDrawingMode = activeTool === 'PENCIL' || activeTool === 'ERASER';
 
@@ -349,20 +332,8 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         {/* 6. APPS & WIDGETS */}
         <div className="relative">
           <Btn icon={MoreHorizontal} active={openPanel === 'apps'} title={t('toolsAndApps', 'Alat & Aplikasi')} onClick={() => toggle('apps')} />
-          <Flyout open={openPanel === 'apps'}>
-            <div className="text-xs font-bold text-ink/60 mb-2">{t('classToolsAndWidgets', 'Alat Kelas & Widget')}</div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {APPS.map(app => (
-                <button
-                  key={app.key}
-                  onClick={() => { appActions[app.key](); close(); }}
-                  className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-trido/5 text-ink/75 hover:text-trido transition-colors text-xs font-bold touch-manipulation"
-                >
-                  <app.icon size={16} />
-                  {t(app.tKey, app.label)}
-                </button>
-              ))}
-            </div>
+          <Flyout open={openPanel === 'apps'} className="w-80">
+            <ToolGrid onPick={close} />
           </Flyout>
         </div>
 

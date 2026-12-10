@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Check, LayoutGrid, Plus, Wand2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../../store';
-import { hasCards, outlineOf, type Section } from '../../services/lesson';
+import { hasCards, isLessonPage, outlineOf, type Section } from '../../services/lesson';
 import { patchCard, useTeaching } from '../../services/teaching';
 import { Button, IconButton } from '../ui/Button';
 
@@ -46,7 +46,8 @@ export const LessonPanel: React.FC<{ onPick?: () => void }> = ({ onPick }) => {
   const { pages, currentPageIndex, switchPage, addPage, busy } = useStore(useShallow((s) => ({
     pages: s.pages, currentPageIndex: s.currentPageIndex, switchPage: s.switchPage, addPage: s.addPage, busy: s.isThinking || s.isActing,
   })));
-  const lesson = hasCards(sections);
+  const listed = hasCards(sections);
+  const lesson = isLessonPage(sections, currentPageIndex);
   const cards = sections.filter((s) => s.cardId);
   const reviewed = cards.filter((s) => s.reviewed).length;
   const minutes = cards.reduce((sum, s) => sum + (s.minutes || 0), 0);
@@ -54,12 +55,12 @@ export const LessonPanel: React.FC<{ onPick?: () => void }> = ({ onPick }) => {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <h2 className="flex items-baseline justify-between px-4 pt-4 font-display text-base font-bold text-ink">
-        Alur pelajaran
+        {lesson || !listed ? 'Alur pelajaran' : 'Isi papan'}
         {minutes > 0 && <span className="font-sans text-xs font-medium text-ink/65">{minutes} menit</span>}
       </h2>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 custom-scrollbar">
-        {lesson ? (
+        {listed ? (
           <>
             <ol className="space-y-1.5">
               {sections.map((s, i) => (
@@ -102,8 +103,9 @@ export const SectionBar: React.FC<{ onAsk: (prompt: string) => void }> = ({ onAs
   const sections = useOutline();
   const at = useTeaching((s) => s.at);
   const busy = useStore((s) => s.isThinking || s.isActing);
+  const page = useStore((x) => x.currentPageIndex);
   const s = sections.find((x) => x.key === at);
-  if (!s?.cardId) return null;
+  if (!s?.cardId || !isLessonPage(sections, page)) return null;
   const id = s.cardId;
 
   return (

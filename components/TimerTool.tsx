@@ -4,6 +4,7 @@ import { Play, Pause, RotateCcw, Clock, Timer as TimerIcon, StopCircle, Bell, Ey
 import { toast } from '../utils/toast';
 import { useTranslation } from '../utils/translations';
 import { useStore } from '../store';
+import { Button, IconButton } from './ui/Button';
 import { parseTimerConfig, computeTimeLeft, hasExpired, computeElapsedSeconds, type TimerMode } from '../utils/timerMath';
 
 interface TimerToolProps {
@@ -262,61 +263,19 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
                   </div>
                 )}
 
-                <div className="mt-3 flex items-center gap-3">
-                  <button
-                    onClick={() => setIsVisualPie(!isVisualPie)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
-                      isVisualPie
-                        ? 'bg-trido/5 border-trido/20 text-trido'
-                        : 'bg-white border-ink/15 text-ink/65 hover:text-ink/85'
-                    }`}
-                    title="Beralih Mode Visual Lingkaran"
-                  >
-                    <Eye size={12} /> {isVisualPie ? 'Mode Visual' : 'Mode Angka'}
-                  </button>
+                {/* Start sits right under the time: it is the button used most. */}
+                <div className="mt-3 flex items-center gap-2">
+                  <Button variant="primary" onClick={() => setIsActive(!isActive)} icon={isActive ? <Pause size={18} /> : <Play size={18} />} className="px-6">
+                    {isActive ? 'Jeda' : 'Mulai'}
+                  </Button>
+                  <IconButton label="Ulang dari awal" variant="secondary" onClick={reset} icon={<RotateCcw size={18} />} />
+                  <IconButton label={isVisualPie ? 'Tampilkan angka saja' : 'Tampilkan lingkaran'} variant="secondary" pressed={isVisualPie} onClick={() => setIsVisualPie(!isVisualPie)} icon={<Eye size={18} />} />
                 </div>
 
-                {/* Classroom Presets */}
-                <div className="flex flex-wrap items-center justify-center gap-1 mt-2.5">
-                  <button
-                    onClick={() => { setIsActive(false); setTotalSeconds(1500); setTimeLeft(1500); }}
-                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
-                  >
-                    🍅 25m
-                  </button>
-                  <button
-                    onClick={() => { setIsActive(false); setTotalSeconds(600); setTimeLeft(600); }}
-                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
-                  >
-                    🗣️ 10m
-                  </button>
-                  <button
-                    onClick={() => { setIsActive(false); setTotalSeconds(300); setTimeLeft(300); }}
-                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
-                  >
-                    🎤 5m
-                  </button>
-                  <button
-                    onClick={() => { setIsActive(false); setTotalSeconds(180); setTimeLeft(180); }}
-                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
-                  >
-                    ⚖️ 3m
-                  </button>
-                  <button
-                    onClick={() => { setIsActive(false); setTotalSeconds(60); setTimeLeft(60); }}
-                    className="px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-trido/5 hover:text-trido text-xs font-bold text-ink/75 transition cursor-pointer"
-                  >
-                    ⚡ 1m
-                  </button>
-                </div>
-
-                <div className="mt-5 flex gap-4">
-                  <button onClick={() => setIsActive(!isActive)} className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 ${isActive ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600'} text-white`}>
-                    {isActive ? <Pause size={20} /> : <Play size={20} className="ml-1" />}
-                  </button>
-                  <button onClick={reset} className="w-12 h-12 rounded-full flex items-center justify-center bg-ink/10 hover:bg-ink/20 text-ink/75 shadow-lg transition-all active:scale-90">
-                    <RotateCcw size={20} />
-                  </button>
+                <div role="group" aria-label="Lama waktu" className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                  {[1, 3, 5, 10, 25].map((m) => (
+                    <Button key={m} onClick={() => { setIsActive(false); setTotalSeconds(m * 60); setTimeLeft(m * 60); }} className="px-3">{m} mnt</Button>
+                  ))}
                 </div>
               </div>
             )}
