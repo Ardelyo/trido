@@ -48,14 +48,14 @@ export const AiSuggestionChips: React.FC<Props> = ({ language, disabled, onSend,
   const doms = useStore(s => s.domElements);
   const suggestions = useMemo(() => buildSuggestions(doms, language), [doms, language]);
   return (
-    <div className={`flex flex-wrap gap-2 ${className}`} aria-label="Saran">
+    <div className={`flex gap-2 overflow-x-auto no-scrollbar ${className}`} aria-label="Saran">
       {suggestions.map(s => (
         <button
           key={s.label}
           type="button"
           disabled={disabled}
           onClick={() => (s.send ? onSend(s.prompt) : onFill(s.prompt))}
-          className="flex items-center min-h-(--hit) px-4 rounded-full bg-white hover:bg-trido/5 text-trido border border-trido/20 text-sm font-semibold transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
+          className="flex shrink-0 whitespace-nowrap items-center min-h-(--hit) px-4 rounded-full bg-white hover:bg-trido/5 text-trido border border-trido/20 text-sm font-semibold transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
         >
           {s.label}
         </button>

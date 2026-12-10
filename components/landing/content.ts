@@ -26,7 +26,7 @@ const en = {
     try: "Try it — pick a lesson",
   },
   demo: {
-    classroom: "Digital Classroom",
+    classroom: "AI Smartboard Classroom",
     cloud: "Cloud Mode",
     assistant: "Assistant",
     share: "Share",
@@ -252,7 +252,7 @@ const id: Dict = {
     try: "Coba — pilih satu pelajaran",
   },
   demo: {
-    classroom: "Digital Classroom",
+    classroom: "AI Smartboard Classroom",
     cloud: "Mode Cloud",
     assistant: "Asisten",
     share: "Bagikan",

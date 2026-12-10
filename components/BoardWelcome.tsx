@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mic, X } from 'lucide-react';
 import { useStore } from '../store';
+import { useDensity } from '../services/density';
 import { useAiStatusView } from '../services/aiStatus';
 import { Button, IconButton } from './ui/Button';
 
@@ -52,12 +53,14 @@ export const BoardWelcome: React.FC<Props> = ({ canvasRef, onRun, onOpenSettings
   const status = useAiStatusView((s) => s.status);
   const thinking = useStore((s) => s.isThinking);
   const drawerOpen = useStore((s) => s.isAiDrawerOpen);
+  const kelas = useDensity((s) => s.density === 'kelas');
   const [closed, setClosed] = useState(false);
-  if (!empty || closed || thinking) return null;
+  // In Kelas mode there is no room for this card beside the Asisten drawer, which greets the teacher itself.
+  if (!empty || closed || thinking || (kelas && drawerOpen)) return null;
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center pl-24 pr-6 pb-28 pt-4 ${drawerOpen ? 'sm:pr-[26rem]' : ''}`}
+      className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center pl-24 pr-6 pb-28 pt-20 @4xl:pt-4 ${drawerOpen ? 'sm:pr-[26rem]' : ''}`}
     >
       <section
         aria-labelledby="board-welcome-title"

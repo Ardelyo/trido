@@ -59,15 +59,27 @@ export function sendToAssistant(prompt: string, chatText: string): void {
   }, SEND_DELAY_MS);
 }
 
+/** Counts model questions; raising it drops the answer of one still on its way. */
+let turn = 0;
+let asking = false;
+
+/** Stops a request that is waiting to be sent, or still being worked out by the model. */
 export function cancelSend(): boolean {
-  if (!sending) return false;
-  clearTimeout(sending);
+  if (!sending && !asking) return false;
+  if (sending) clearTimeout(sending);
   sending = null;
+  turn++;
+  asking = false;
   useVoice.setState({ pending: false });
   useStore.getState().setChatInputText('');
   announce('Dibatalkan.');
   return true;
 }
+
+// Switching "Hey Trido" off (its button, or starting dictation) also drops what was waiting.
+useStore.subscribe((state, prev) => {
+  if (prev.isHandsFreeListening && !state.isHandsFreeListening) cancelSend();
+});
 
 // ── Lesson follow-up ────────────────────────────────────────────────────────
 
@@ -101,10 +113,10 @@ export function answerWaiting(text: string): boolean {
 /** Everything a teacher can change on the board, without the hidden placeholders under cards. */
 function boardPrint(): string {
   const cards = Object.values(useStore.getState().domElements)
-    .map((c) => [c.id, Math.round(c.x), Math.round(c.y), c.config, c.marks ?? []]);
+    .map((c) => [c.id, Math.round(c.x), Math.round(c.y), c.width, c.height, c.scaleX, c.scaleY, c.rotation, c.config, c.marks ?? []]);
   const ink = (boardCanvas()?.getObjects() ?? [])
     .filter((o: any) => !o.isDomPlaceholder)
-    .map((o: any) => [o.type, Math.round(o.left), Math.round(o.top), o.width, o.height, o.angle, o.text]);
+    .map((o: any) => [o.type, Math.round(o.left), Math.round(o.top), o.width, o.height, o.scaleX, o.scaleY, o.angle, o.fill, o.stroke, o.text]);
   return JSON.stringify([cards, ink]);
 }
 
@@ -213,7 +225,11 @@ export function runAppCommand(command: AmbientCommand): string | null {
 export async function interpretAndRun(prompt: string, chatText: string, run: (c: AmbientCommand) => void): Promise<void> {
   announce('Sebentar…');
   const cards = Object.values(useStore.getState().domElements).map((el) => String(el.config?.title || el.componentType || ''));
+  const mine = ++turn;
+  asking = true;
   const meant = await interpretCommand(chatText, cards).catch(() => null);
+  if (mine !== turn) return;
+  asking = false;
   if (!meant) announce(`Saya belum mengerti "${chatText}".`);
   else if (meant.kind === 'content') sendToAssistant(prompt, chatText);
   else if (meant.kind === 'ignore') useVoice.setState({ say: '' });

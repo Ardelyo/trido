@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { matchAndExecuteHandsFreeCommand as say } from '../hooks/useAmbientListener';
 import { markBoard, otherTarget, resetBoardCommands } from '../services/boardCommands';
 import { findRange, touchCard } from '../services/boardTargets';
-import { useVoice } from '../services/voice';
+import { interpretAndRun, useVoice } from '../services/voice';
 import type { DomElementState } from '../types';
 
 const card = (id: string, config: Record<string, unknown>, x = 0): DomElementState => ({
@@ -26,6 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.runOnlyPendingTimers(); vi.useRealTimers(); });
 
+vi.mock('../services/voiceInterpret', () => ({ interpretCommand: vi.fn(async () => ({ kind: 'arrange' })) }));
+
 describe('"Trido, batalkan" never throws away later work', () => {
   it('takes back Trido\'s change while the board is still as Trido left it', () => {
     say('Trido, lingkari klorofil');
@@ -39,6 +41,25 @@ describe('"Trido, batalkan" never throws away later work', () => {
     say('Trido, batalkan');
     expect(revert).not.toHaveBeenCalled();
     expect(undoInk).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cancelling', () => {
+  it('"batalkan" after the teacher resized a card does not restore Trido\'s older snapshot', () => {
+    say('Trido, lingkari klorofil');
+    board({ ...els().a, width: 700 });
+    say('Trido, batalkan');
+    expect(revert).not.toHaveBeenCalled();
+  });
+
+  it('a request the model is still working out is dropped when listening stops', async () => {
+    const run = vi.fn();
+    const asked = interpretAndRun('geser itu', 'geser itu', run);
+    useStore.getState().setHandsFreeListening(false);
+    await vi.runAllTimersAsync();
+    await asked;
+    expect(run).not.toHaveBeenCalled();
+    expect(useVoice.getState().pending).toBe(false);
   });
 });
 

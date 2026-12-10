@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
-import { Copy, Check, Volume2, VolumeX, Sparkles, User, Terminal, ThumbsUp, ThumbsDown, Zap, Pin, Pencil } from 'lucide-react';
+import { Copy, Check, Volume2, VolumeX, Sparkles, User, Terminal, ThumbsUp, ThumbsDown, Pin, Pencil } from 'lucide-react';
 import { ChatMessage } from '../types';
 import { toast } from '../utils/toast';
 import { submitLogFeedback } from '../services/aiService';
@@ -235,18 +235,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <path d="M7 4.5v15l4.2-4.1 2.9 5.1 2.4-1.3-2.9-5H19L7 4.5Z" fill="#fff" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" />
             </svg>
           </div>
-          <span className="text-xs font-bold text-ink">{t('assistant', 'Asisten')}</span>
-          {message.tokens && (
-            <span className="text-xs font-mono text-ink/60 flex items-center gap-0.5" title={`Model: ${displayModel}`}>
-              <Zap size={10} className="text-amber-500" /> {message.tokens} tok
-              {message.latencyMs && ` • ${(message.latencyMs / 1000).toFixed(1)}s`}
-            </span>
-          )}
-          {isStreaming && (
-            <span className="text-xs text-emerald-600 font-semibold animate-pulse flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> realtime
-            </span>
-          )}
+          <span className="text-xs font-bold text-ink" title={message.tokens ? `${displayModel} · ${message.tokens} token` : undefined}>{t('assistant', 'Asisten')}</span>
         </div>
 
         {/* Action icons */}
@@ -341,7 +330,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         </div>
       </div>
 
-      <div className="bg-white text-ink border border-slate-200/80 shadow-[0_4px_24px_rgba(0,0,0,0.04)] rounded-sheet rounded-tl-sm p-4 lg:p-5 max-w-[95%] w-full overflow-hidden transition-all select-text">
+      <div className="bg-white text-ink border border-ink/10 rounded-sheet rounded-tl-sm p-4 lg:p-5 max-w-[95%] w-full overflow-hidden transition-all select-text">
         {message.agentRun && <AgentActivity run={message.agentRun} />}
         {message.agentRun?.status === 'running' && !fullText ? null : (
         <div className="chat-markdown prose prose-slate max-w-none text-base leading-relaxed">
@@ -391,7 +380,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 const isInline = inline || (!className && !String(children).includes('\n'));
                 if (isInline) {
                   return (
-                    <code className="bg-ink/5 text-trido-deep px-1.5 py-0.5 rounded-md font-mono text-sm font-semibold border border-slate-200/60" {...props}>
+                    <code className="bg-ink/5 text-trido-deep px-1.5 py-0.5 rounded-md font-mono text-sm font-semibold border border-ink/10" {...props}>
                       {children}
                     </code>
                   );
@@ -400,7 +389,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 const lang = match ? match[1] : '';
                 return (
                   <div className="my-3 rounded-2xl overflow-hidden bg-ink border border-ink/70 shadow-md">
-                    <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-800/80 border-b border-slate-700/60 text-ink/60 text-xs font-mono">
+                    <div className="flex items-center justify-between px-3.5 py-1.5 bg-white/10 border-b border-white/10 text-white/75 text-xs font-mono">
                       <div className="flex items-center gap-1.5">
                         <Terminal size={12} className="text-trido/70" />
                         <span>{lang || 'code'}</span>
@@ -412,12 +401,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                           navigator.clipboard.writeText(String(children).replace(/\n$/, ''));
                           toast.success('Kode disalin!');
                         }}
-                        className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer px-1.5 py-0.5 rounded bg-slate-700/60 hover:bg-ink/80 text-xs"
+                        className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-xs"
                       >
                         <Copy size={11} /> Salin
                       </button>
                     </div>
-                    <pre className="p-3.5 overflow-x-auto text-xs font-mono text-trido/20 leading-relaxed">
+                    <pre className="p-3.5 overflow-x-auto text-xs font-mono text-white/90 leading-relaxed">
                       <code className={className} {...props}>
                         {children}
                       </code>

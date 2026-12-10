@@ -56,28 +56,37 @@ export function unionBox(boxes: Box[]): Box | null {
   return { left: l, top: t, width: r - l, height: btm - t };
 }
 
+/** The top-most card, and the left-most of those that share its row. */
+function readingFirst(boxes: Box[]): Box {
+  const top = Math.min(...boxes.map((b) => b.top));
+  // Cards of one row are centred on each other, so their tops differ by less than half a card.
+  const row = boxes.filter((b) => b.top < top + b.height / 2);
+  return row.reduce((a, b) => (b.left < a.left ? b : a));
+}
+
 /**
  * The view that shows `all` in the uncovered area, or, when that would go below the readable zoom,
- * the newest cards (`fresh`), and if even they do not fit, the newest card from its top.
+ * the newest cards (`fresh`), and if even they do not fit, the first of them in reading order, so a
+ * new lesson opens on its first phase and not on its closing quiz.
  */
 export function readableFit(
   all: Box[], fresh: Box[], viewW: number, viewH: number, ins: Insets, kelas: boolean,
-): { zoom: number; transform: [number, number, number, number, number, number]; shown: 'all' | 'fresh' | 'last' } | null {
+): { zoom: number; transform: [number, number, number, number, number, number]; shown: 'all' | 'fresh' | 'first' } | null {
   const availW = Math.max(1, viewW - ins.left - ins.right);
   const availH = Math.max(1, viewH - ins.top - ins.bottom);
   const minZ = minReadableZoom(kelas);
   const maxZ = kelas ? 1.25 : 1;
   const zoomFor = (b: Box) => Math.min(maxZ, availW / Math.max(1, b.width), availH / Math.max(1, b.height));
 
-  const candidates: Array<['all' | 'fresh' | 'last', Box | null]> = [
+  const candidates: Array<['all' | 'fresh' | 'first', Box | null]> = [
     ['all', unionBox(all)],
     ['fresh', unionBox(fresh)],
-    ['last', fresh.length ? fresh[fresh.length - 1] : all.length ? all[all.length - 1] : null],
+    ['first', fresh.length ? readingFirst(fresh) : all.length ? all[all.length - 1] : null],
   ];
   for (const [shown, box] of candidates) {
     if (!box) continue;
     const z = zoomFor(box);
-    if (z >= minZ || shown === 'last') {
+    if (z >= minZ || shown === 'first') {
       const zoom = Math.max(z, minZ);
       const cx = box.left + box.width / 2;
       let tx = ins.left + availW / 2 - cx * zoom;

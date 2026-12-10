@@ -314,7 +314,7 @@ const App: React.FC = () => {
                 title={isWeb ? (language === 'id' ? 'Kembali ke Beranda' : 'Return to Landing Page') : undefined}
               >
                 <Logo />
-                <span className="hidden xl:inline ml-1 font-semibold text-sm pl-2.5 border-l border-ink/15 text-ink/70">Digital <span className="font-medium text-ink/50">Classroom</span></span>
+                <span className="hidden xl:inline ml-1 font-semibold text-sm pl-2.5 border-l border-ink/15 text-ink/70">AI Smartboard <span className="font-medium text-ink/60">Classroom</span></span>
               </div>
             </div>
 
@@ -565,7 +565,7 @@ const App: React.FC = () => {
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: '100%', opacity: 0 }}
                   transition={spring.smooth}
-                  className={`absolute right-4 lg:right-8 top-4 lg:top-8 bottom-4 lg:bottom-8 w-[calc(100%-2rem)] sm:w-95 bg-white/95 backdrop-blur-2xl rounded-4xl border border-white flex flex-col z-50 shadow-[0_20px_60px_rgba(0,0,0,0.12)] overflow-hidden`}
+                  className={`absolute right-4 lg:right-8 top-4 lg:top-8 bottom-4 lg:bottom-8 w-[calc(100%-2rem)] sm:w-95 bg-white rounded-sheet border border-ink/10 flex flex-col z-50 shadow-float overflow-hidden`}
                 >
                   {/* Header */}
                   <div className="h-16 lg:h-18 border-b border-ink/10 flex items-center justify-between px-5 font-sans bg-white/70">
@@ -647,7 +647,7 @@ const App: React.FC = () => {
                   </div>
 
                   {/* Input Bar */}
-                  <div className="p-4 lg:p-5 border-t border-ink/10 bg-white/90 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.03)] z-10 font-sans relative shrink-0">
+                  <div className="p-3 border-t border-ink/10 bg-white z-10 font-sans relative shrink-0">
                     <AttachedDocumentBadge className="mb-2" />
 
                     {/* Live Voice Mode Synchronization Banner inside Studio Drawer */}
@@ -661,13 +661,9 @@ const App: React.FC = () => {
                               : t('voiceListeningActive', 'Mode Suara Aktif — Silakan bicara...')}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => window.dispatchEvent(new Event('toggle-mic'))}
-                          className="px-2.5 py-0.5 rounded-full bg-sun text-ink text-[10px] font-black shrink-0 cursor-pointer"
-                        >
+                        <Button onClick={() => window.dispatchEvent(new Event('toggle-mic'))} className="shrink-0 border-0 bg-sun text-ink hover:bg-sun-soft">
                           {t('doneBtn', 'Selesai')}
-                        </button>
+                        </Button>
                       </div>
                     )}
 
@@ -689,9 +685,9 @@ const App: React.FC = () => {
 
                     {/* Quick Document Action Pills (Only when document is attached) */}
                     {attachedDocument && !isThinking && (
-                      <div className="flex flex-wrap gap-1.5 mb-2.5">
-                        <button
-                          type="button"
+                      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-2.5">
+                        <Button
+                          className="shrink-0 text-trido border-trido/20"
                           onClick={async () => {
                             const prompt = language === 'id'
                               ? `Tolong buatkan peta konsep (mindmap) terstruktur dan lengkap dari dokumen "${attachedDocument.name}" ini di whiteboard.`
@@ -699,13 +695,12 @@ const App: React.FC = () => {
                             useStore.getState().addMessage({ role: 'user', text: prompt });
                             await processUserPrompt(prompt, canvasRef);
                           }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-trido/5 hover:bg-trido/10 text-trido border border-trido/16 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-2xs"
                         >
-                          <Network size={12} />
-                          <span>{t('createMindmapBtn', '🌳 Buat Peta Konsep')}</span>
-                        </button>
-                        <button
-                          type="button"
+                          <Network size={16} />
+                          <span>{t('createMindmapBtn', 'Buat Peta Konsep')}</span>
+                        </Button>
+                        <Button
+                          className="shrink-0 text-trido border-trido/20"
                           onClick={async () => {
                             const prompt = language === 'id'
                               ? `Tolong buatkan ringkasan materi akademik lengkap dari dokumen "${attachedDocument.name}" ini dan tampilkan sebagai catatan di whiteboard.`
@@ -713,13 +708,12 @@ const App: React.FC = () => {
                             useStore.getState().addMessage({ role: 'user', text: prompt });
                             await processUserPrompt(prompt, canvasRef);
                           }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-trido/5 hover:bg-trido/10 text-trido-deep border border-trido/16 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-2xs"
                         >
-                          <FileText size={12} />
-                          <span>{t('summarizeDocBtn', '📝 Ringkas Materi')}</span>
-                        </button>
-                        <button
-                          type="button"
+                          <FileText size={16} />
+                          <span>{t('summarizeDocBtn', 'Ringkas Materi')}</span>
+                        </Button>
+                        <Button
+                          className="shrink-0 text-trido border-trido/20"
                           onClick={async () => {
                             const prompt = language === 'id'
                               ? `Tolong buatkan 5 soal kuis evaluasi pemahaman siswa berdasarkan isi dokumen "${attachedDocument.name}" ini.`
@@ -727,11 +721,10 @@ const App: React.FC = () => {
                             useStore.getState().addMessage({ role: 'user', text: prompt });
                             await processUserPrompt(prompt, canvasRef);
                           }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-2xs"
                         >
-                          <HelpCircle size={12} />
-                          <span>{t('createQuizBtn', '❓ Buat Kuis Interaktif')}</span>
-                        </button>
+                          <HelpCircle size={16} />
+                          <span>{t('createQuizBtn', 'Buat Kuis Interaktif')}</span>
+                        </Button>
                       </div>
                     )}
 
@@ -750,30 +743,23 @@ const App: React.FC = () => {
                         useStore.getState().addMessage({ role: 'user', text });
                         await processUserPrompt(text, canvasRef);
                       }}
-                      className="flex items-end gap-2 w-full border-[1.5px] border-ink/15 rounded-sheet p-1.5 bg-slate-50/50 focus-within:bg-white focus-within:ring-4 focus-within:ring-trido/50/10 focus-within:border-trido/70 transition-all shadow-inner"
+                      className="flex items-end gap-1 w-full border border-ink/15 rounded-sheet p-1.5 bg-white focus-within:ring-2 focus-within:ring-sun focus-within:border-trido transition-colors"
                     >
-                        <div className="flex items-center pb-0.5">
+                        <div className="flex items-center">
                           <FileUploadButton
-                            className="text-ink/60 hover:text-trido transition-colors p-2.5 rounded-[1.1rem] hover:bg-trido/5 ml-0.5 active:scale-95"
+                            className="grid place-items-center size-(--hit) rounded-full text-ink/65 hover:text-trido hover:bg-trido/5 transition-colors"
                             icon={<Plus size={20} />}
                             title={t('uploadFileOrImage', 'Unggah file / dokumen / gambar')}
                             disabled={isThinking}
                           />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              window.dispatchEvent(new Event('toggle-mic'));
-                            }}
+                          <IconButton
+                            label={isVoiceListening ? 'Hentikan & Kirim Suara' : t('switchToVoice', 'Bicara dengan Suara (Sinkron dengan Smartboard)')}
+                            pressed={isVoiceListening}
                             disabled={isThinking}
-                            className={`transition-all p-2.5 rounded-full active:scale-95 cursor-pointer ${
-                              isVoiceListening
-                                ? 'bg-red-500 text-white animate-pulse shadow-sm'
-                                : 'text-ink/60 hover:text-trido hover:bg-trido/5'
-                            } ${isThinking ? 'opacity-40 pointer-events-none' : ''}`}
-                            title={isVoiceListening ? 'Hentikan & Kirim Suara' : t('switchToVoice', 'Bicara dengan Suara (Sinkron dengan Smartboard)')}
-                          >
-                            <Mic size={20} />
-                          </button>
+                            onClick={() => window.dispatchEvent(new Event('toggle-mic'))}
+                            className={isVoiceListening ? 'bg-rose-600 text-white hover:bg-rose-700 hover:text-white' : 'text-ink/65'}
+                            icon={<Mic size={20} />}
+                          />
                         </div>
                         <textarea
                           value={chatInputText}
@@ -797,24 +783,24 @@ const App: React.FC = () => {
                                     ? 'Tanya tentang PDF ini...' 
                                     : 'Tanya tentang dokumen ini...') 
                                 : t('askSomething', 'Tanya sesuatu atau masukkan instruksi lengkap...'))}
-                          className="flex-1 w-full bg-transparent border-none outline-none text-base text-ink placeholder-ink/60 px-2 py-2 resize-none max-h-40 min-h-(--hit) leading-relaxed disabled:opacity-50 disabled:cursor-not-allowed overflow-y-auto"
+                          className="flex-1 w-full bg-transparent border-none outline-none text-base text-ink placeholder-ink/60 px-2 py-[calc((var(--hit)-1.625rem)/2)] resize-none placeholder:truncate max-h-40 min-h-(--hit) leading-relaxed disabled:opacity-50 disabled:cursor-not-allowed overflow-y-auto"
                         />
-                         <div className="pb-0.5">
+                         <div>
                            {isThinking ? (
                              <IconButton
                                label="Hentikan"
                                onClick={abortTask}
                                icon={<Square size={16} className="fill-current" />}
-                               className="bg-ink text-white hover:bg-ink/85 hover:text-white mr-0.5"
+                               className="bg-ink text-white hover:bg-ink/85 hover:text-white"
                              />
                            ) : (
-                           <button
+                           <IconButton
                              type="submit"
-                             disabled={isThinking || (!chatInputText.trim() && !attachedDocument && !lastUploadedImage)}
-                             className={`p-3 rounded-[1.2rem] transition-all duration-200 mr-0.5 ${isThinking ? 'bg-ink/5 text-ink/60 scale-95 pointer-events-none opacity-50' : (chatInputText.trim() || attachedDocument || lastUploadedImage ? 'bg-trido text-white shadow-lg shadow-trido/30 active:scale-90 scale-100' : 'bg-ink/5 text-ink/60 scale-95 pointer-events-none')}`}
-                           >
-                             <Send size={18} />
-                           </button>
+                             variant="primary"
+                             label={language === 'id' ? 'Kirim' : 'Send'}
+                             disabled={!chatInputText.trim() && !attachedDocument && !lastUploadedImage}
+                             icon={<Send size={18} />}
+                           />
                            )}
                          </div>
                     </form>
