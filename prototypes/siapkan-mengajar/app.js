@@ -182,7 +182,7 @@ function renderMulai() {
           <div class="choices" role="group" aria-labelledby="m-l">${mins.map((m) => `<button type="button" class="choice" data-act="mins" data-v="${m}" aria-pressed="${m === f.minutes}">${m} menit</button>`).join('')}</div>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button type="submit" class="btn btn-primary btn-lg">${sparkle(20)}Siapkan dengan Trido</button>
+          <button type="submit" class="btn btn-primary btn-lg">${ic('logo', 18)}Siapkan dengan Trido</button>
           <button type="button" class="btn btn-ghost btn-lg" data-act="blank">Langsung ke papan kosong</button>
         </div>
       </form>
@@ -216,6 +216,7 @@ function startPrepare() {
       ['Pendamping Inklusi', 'menyiapkan versi mudah dibaca'], ['Pencari Sumber', 'mengecek sumber'],
     ], done: 0 }];
   S.busy = true;
+  S.teaching = false;
   go('siapkan');
   const agents = S.log[1];
   let k = 0;
@@ -246,25 +247,6 @@ function pageArt(kind) {
   return `<svg viewBox="0 0 250 300" role="img" aria-label="Ilustrasi ide"><rect width="250" height="300" fill="#f2f6fd"/><circle cx="125" cy="130" r="56" fill="#ffcc00"/><rect x="104" y="196" width="42" height="34" rx="8" fill="#0a1a3a"/><g stroke="#1550aa" stroke-width="5" stroke-linecap="round"><path d="M125 46v-20M58 70L44 56M192 70l14-14M40 130H20M210 130h20"/></g></svg>`;
 }
 
-function pageHtml(s, i) {
-  if (!s) return `<div class="page empty-page"><div>${ic('wand', 36)}<p>Tim agen sedang menyusun bagian ini…</p></div></div>`;
-  if (s.phase === 'kuis') {
-    return `<div class="page" style="flex-direction:column;gap:6px"><div style="display:flex;gap:10px;align-items:center"><span class="phase ph-kuis">Kuis</span><span class="muted" style="font-size:13px">${s.questions.length} soal pilihan ganda</span></div>
-      <h2 contenteditable="true" data-edit="title">${esc(s.title)}</h2>
-      <div style="overflow:auto">${s.questions.map((q, k) => `<div class="quizq"><b>${k + 1}. ${esc(q.q)}</b><span>Jawaban: ${esc(q.options[q.answer])} · pilihan lain: ${q.options.filter((_, j) => j !== q.answer).map(esc).join(', ')}</span></div>`).join('')}</div></div>`;
-  }
-  const pts = s.isSimple ? s.simple : s.points;
-  return `<div class="page">
-    <div class="col">
-      <div style="display:flex;gap:10px;align-items:center"><span class="phase ph-${s.phase}">${i + 1} · ${PHASES[s.phase]}</span><span class="muted" style="font-size:13px">${s.minutes} menit</span>${s.isSimple ? '<span class="phase" style="background:rgba(19,138,90,.12);color:#0d5a3b">Versi mudah dibaca</span>' : ''}</div>
-      <h2 contenteditable="true" data-edit="title" aria-label="Judul bagian">${esc(s.title)}</h2>
-      <ol>${pts.map((p, k) => `<li contenteditable="true" data-edit="point" data-k="${k}">${esc(p)}</li>`).join('')}</ol>
-      <span class="src">${s.source ? 'Sumber: <a href="https://id.wikipedia.org/wiki/Siklus_air" target="_blank" rel="noopener">Wikipedia · Siklus air</a>' : '<span style="color:#8a5a00;font-weight:600">Belum ada sumber · periksa isinya dulu</span>'}</span>
-    </div>
-    <div class="art">${pageArt(s.art)}</div>
-  </div>`;
-}
-
 function renderLog() {
   return S.log.map((m) => {
     if (m.who === 'me') return `<p class="msg-me">${esc(m.text)}</p>`;
@@ -289,12 +271,11 @@ function renderSiapkan() {
   <div class="siapkan">
     <header class="appbar">
       <button class="icon-btn" data-act="home" aria-label="Kembali ke awal">${ic('left')}</button>
-      ${logo()}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-size:15px">${esc(L.title)}</b><span class="muted" style="font-size:12px">${esc(L.grade)} · ${L.minutes} menit · tersimpan otomatis</span></div>
       <div class="grow">${stepper()}</div>
       <button class="icon-btn" data-act="tour" aria-label="Cara pakai layar ini">${ic('help')}</button>
       <button class="btn btn-secondary" data-act="share">${ic('share', 18)}Bagikan</button>
-      <button id="btn-start" class="btn btn-primary" data-act="teach" ${S.busy ? 'disabled style="opacity:.5"' : ''}>${ic('play', 16)}Mulai mengajar</button>
+      <button id="btn-start" class="btn btn-primary" data-act="teach" ${S.busy ? 'disabled style="opacity:.5"' : ''}>${ic('play', 16)}${S.teaching ? 'Lanjut mengajar' : 'Mulai mengajar'}</button>
     </header>
     <div class="studio">
       <aside class="outline" aria-label="Alur pelajaran">
@@ -311,10 +292,10 @@ function renderSiapkan() {
       </aside>
       <section class="stage" aria-label="Halaman papan">
         <div class="stage-tools">
-          ${cur ? `<button class="btn ${cur.checked ? 'btn-secondary' : 'btn-primary'}" data-act="check">${ic('check', 18, 2.6)}${cur.checked ? 'Sudah diperiksa' : 'Tandai sudah diperiksa'}</button>
+          ${cur ? `<button class="btn btn-secondary" data-act="check" aria-pressed="${cur.checked}" style="${cur.checked ? 'color:#0d5a3b' : ''}">${ic('check', 18, 2.6)}${cur.checked ? 'Sudah diperiksa' : 'Tandai sudah diperiksa'}</button>
           ${cur.phase !== 'kuis' ? `<button class="btn btn-secondary" data-act="simple">${ic('wand', 18)}${cur.isSimple ? 'Kembali ke versi biasa' : 'Buat lebih mudah dibaca'}</button>` : `<button class="btn btn-secondary" data-act="more-q">${ic('plus', 18)}Tambah soal</button>`}` : ''}
         </div>
-        ${pageHtml(cur, S.current)}
+        ${pageHtml(cur, S.current, 'edit')}
         <div class="thumbs" aria-label="Halaman">${secs.slice(0, S.shown).map((s, i) => `<button class="thumb-btn" data-act="sel" data-i="${i}" aria-current="${i === S.current}"><span>${s.phase === 'kuis' ? 'Kuis' : i + 1 + ' · ' + PHASES[s.phase]}</span><span style="font-weight:500;color:#5b6680">${esc(s.title).slice(0, 26)}</span></button>`).join('')}</div>
         ${cur ? `<div class="notes"><label for="notes">${ic('notes', 16)}Catatan guru · hanya tampil di layar Anda saat mengajar</label><textarea id="notes" data-edit="notes">${esc(cur.notes || '')}</textarea></div>` : ''}
       </section>
@@ -385,7 +366,8 @@ function startTeaching(blank) {
     if (!blank) S.lesson.sections.forEach((s) => { s.checked = true; });
   }
   S.current = 0;
-  S.stats = { start: Date.now(), visited: new Set([0]), reveals: 0, asks: 0 };
+  S.stats = { start: Date.now(), visited: new Set([0]), reveals: 0, asks: 0, spent: {}, enter: Date.now(), at: 0 };
+  S.teaching = true;
   S.quiz = { i: 0, picked: null, revealed: {} };
   S.extra = null;
   S.tool = 'pen';
@@ -431,74 +413,6 @@ function markText(text, sid) {
   return out;
 }
 
-function boardHtml() {
-  const s = S.lesson.sections[S.current];
-  if (s.phase === 'blank') return '';
-  if (s.phase === 'kuis') {
-    const q = s.questions[S.quiz.i];
-    const rev = S.quiz.revealed[S.quiz.i];
-    return `<article class="bcard main" style="max-width:860px">
-      <div class="head"><span class="phase ph-kuis">Kuis · soal ${S.quiz.i + 1} dari ${s.questions.length}</span></div>
-      <h2>${esc(q.q)}</h2>
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${q.options.map((o, k) => {
-        const cls = rev ? (k === q.answer ? 'right' : 'wrong') : '';
-        return `<button class="opt ${cls}" data-act="opt" data-k="${k}" aria-pressed="${S.quiz.picked === k}"><span class="l">${'ABCD'[k]}</span>${esc(o)}</button>`;
-      }).join('')}</div>
-      <div class="quiz-nav">
-        <button class="btn btn-secondary btn-lg" data-act="q-prev" ${S.quiz.i === 0 ? 'disabled style="opacity:.4"' : ''}>${ic('left', 20)}Soal sebelumnya</button>
-        ${rev ? `<button class="btn btn-secondary btn-lg" data-act="q-next" ${S.quiz.i === s.questions.length - 1 ? 'disabled style="opacity:.4"' : ''}>Soal berikutnya${ic('right', 20)}</button>`
-              : `<button class="btn btn-primary btn-lg" data-act="reveal">Tunjukkan jawaban</button>`}
-      </div>
-    </article>`;
-  }
-  const pts = s.isSimple ? s.simple : s.points;
-  return `<article class="bcard main">
-      <div class="head"><span class="phase ph-${s.phase}">${S.current + 1} · ${PHASES[s.phase]}</span><span>${s.minutes} menit</span></div>
-      <h2>${markText(s.title, s.id)}</h2>
-      <ol>${pts.map((p) => `<li>${markText(p, s.id)}</li>`).join('')}</ol>
-    </article>
-    ${S.extra ? `<aside class="bcard side"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(S.extra.title)}</b><button class="icon-btn" data-act="extra-x" aria-label="Tutup kartu">${ic('x', 20)}</button></div><p>${esc(S.extra.text)}</p></aside>` : ''}`;
-}
-
-function popHtml() {
-  const s = S.lesson.sections[S.current];
-  switch (S.pop) {
-    case 'pens': return `<div class="pop pens" role="dialog" aria-label="Warna dan tebal pena">
-      ${[['#0a1a3a', 'Hitam'], ['#1550aa', 'Biru'], ['#d4314b', 'Merah'], ['#138a5a', 'Hijau']].map(([c, n]) => `<button class="c" style="background:${c}" data-act="color" data-v="${c}" aria-label="${n}" aria-pressed="${S.color === c}"></button>`).join('')}
-      <span class="divider"></span>
-      ${[[3, 'Tipis', 2], [6, 'Sedang', 5], [12, 'Tebal', 9]].map(([w, n, h]) => `<button class="w" data-act="width" data-v="${w}" aria-label="${n}" aria-pressed="${S.width === w}"><i style="height:${h}px"></i></button>`).join('')}
-    </div>`;
-    case 'ask': return `<div class="pop sheet" role="dialog" aria-label="Tanya Trido">
-      <div style="display:flex;justify-content:space-between;align-items:center"><h3>Tanya Trido</h3><button class="icon-btn" data-act="close-pop" aria-label="Tutup">${ic('x')}</button></div>
-      <div class="grid">
-        <button class="big-chip" data-act="ai" data-v="mark">${ic('circle')}Lingkari kata kunci</button>
-        <button class="big-chip" data-act="ai" data-v="simple">${ic('wand')}${s.isSimple ? 'Kembali ke versi biasa' : 'Jelaskan lebih sederhana'}</button>
-        <button class="big-chip" data-act="ai" data-v="example">${ic('bulb')}Beri contoh lain</button>
-        <button class="big-chip" data-act="ai" data-v="quiz">${ic('list')}Langsung ke kuis</button>
-      </div>
-      <form class="ask-row" data-form="ask-teach"><label for="ask-t" class="sr">Minta Trido</label><input id="ask-t" placeholder="Atau ketik permintaan…" autocomplete="off"><button type="submit" class="send" aria-label="Kirim">${ic('send', 18)}</button></form>
-    </div>`;
-    case 'tools': return `<div class="pop tools-pop" role="dialog" aria-label="Alat kelas">
-      <button class="big-chip" data-act="pick">${ic('users')}Pilih siswa secara acak</button>
-      <button class="big-chip" data-act="timer5">${ic('timer')}Timer 5 menit</button>
-      <button class="big-chip" data-act="clear">${ic('erase')}Hapus semua coretan halaman ini</button>
-      <button class="big-chip" data-act="voice-help">${ic('ear')}Daftar perintah suara</button>
-    </div>`;
-    case 'pages': return `<aside class="panel panel-left" aria-label="Halaman"><h3>Halaman <button class="icon-btn" data-act="close-pop" aria-label="Tutup">${ic('x')}</button></h3>
-      ${S.lesson.sections.map((x, i) => `<button class="pg" data-act="goto" data-i="${i}" aria-current="${i === S.current}"><span class="num" style="${NUM_BG[x.phase] || 'background:#eee'}">${x.phase === 'kuis' ? ic('check', 16, 2.6) : i + 1}</span><span>${esc(x.title || 'Halaman kosong')}</span></button>`).join('')}
-    </aside>`;
-    case 'notes': return `<aside class="panel panel-right" aria-label="Catatan guru"><h3>Catatan guru <button class="icon-btn" data-act="close-pop" aria-label="Tutup">${ic('x')}</button></h3>
-      <p class="muted" style="margin:0;font-size:14px">Hanya untuk Anda. Siswa tidak melihat ini bila layar dibagikan.</p>
-      <label for="tnotes" class="sr">Catatan</label><textarea id="tnotes" data-edit="notes">${esc(s.notes || '')}</textarea>
-    </aside>`;
-    case 'pick': {
-      const names = ['Ayu', 'Bima', 'Citra', 'Dimas', 'Eka', 'Fajar', 'Gita', 'Hana', 'Indra', 'Joko'];
-      return `<div class="pick" role="dialog" aria-label="Siswa terpilih"><span class="muted">Giliran menjawab</span><b>${names[Math.floor(Math.random() * names.length)]}</b><div style="display:flex;gap:10px"><button class="btn btn-secondary btn-lg" data-act="pick">Pilih lagi</button><button class="btn btn-primary btn-lg" data-act="close-pop">Selesai</button></div></div>`;
-    }
-    default: return '';
-  }
-}
-
 function captionHtml() {
   const v = S.voice;
   if (!v.on && !v.text) return '';
@@ -509,56 +423,6 @@ function captionHtml() {
 function currentKeyword() {
   const s = S.lesson.sections[S.current];
   return (s && s.keyword) || 'kata';
-}
-
-function renderMengajar() {
-  const L = S.lesson;
-  const s = L.sections[S.current];
-  const last = L.sections.length - 1;
-  const tool = (id, icon, label, extra = '') => `<button class="tool" data-act="tool" data-v="${id}" aria-pressed="${S.tool === id}">${ic(icon, 28)}${label}${extra}</button>`;
-  const mode = $('.mengajar');
-  if (!mode) {
-    app.innerHTML = `<div class="mengajar">
-      <canvas id="ink" aria-label="Papan tulis untuk menulis"></canvas>
-      <div class="board" id="board"></div>
-      <div id="chrome"></div>
-    </div>`;
-    setupInk();
-  }
-  $('.mengajar').className = 'mengajar mode-' + S.tool;
-  $('#board').innerHTML = boardHtml();
-  $('#chrome').innerHTML = `
-    <div class="float where"><span style="display:grid;place-items:center;width:40px;height:40px;border-radius:999px;background:#1550aa">${ic('logo', 18)}</span><b>${esc(L.title)}</b>
-      ${L.sections.length > 1 ? `<span class="segs" aria-label="Bagian ${S.current + 1} dari ${L.sections.length}">${L.sections.map((_, i) => `<i class="${i <= S.current ? 'on' : ''}"></i>`).join('')}</span>` : ''}</div>
-    ${captionHtml()}
-    <div class="float topright">
-      <button class="timer" data-act="timer"><span class="ring"></span><b>--:--</b></button>
-      <button id="finish" class="btn" data-act="finish">${ic('exit', 20)}Selesai mengajar</button>
-    </div>
-    <button class="tab tab-left" data-act="pop" data-v="pages" aria-label="Buka daftar halaman">${ic('right', 20, 2.5)}</button>
-    <button class="tab tab-right" data-act="pop" data-v="notes" aria-label="Buka catatan guru">${ic('left', 20, 2.5)}</button>
-    ${popHtml()}
-    <nav class="dock" aria-label="Alat papan">
-      <div class="dock-side dock-left">
-        ${tool('pen', 'pen', 'Pena', `<span class="sw" style="background:${S.color}"></span>`)}
-        ${tool('hl', 'hl', 'Stabilo')}
-        ${tool('erase', 'erase', 'Hapus')}
-        ${tool('pilih', 'hand', 'Pilih')}
-      </div>
-      <div class="dock-mid">
-        <button class="nav nav-prev" data-act="prev" aria-label="Bagian sebelumnya" ${S.current === 0 ? 'disabled' : ''}>${ic('left', 28, 2.5)}</button>
-        <div class="askwrap"><button id="ask" data-act="pop" data-v="ask" aria-label="Tanya Trido">${sparkle(40)}</button><span>Tanya Trido</span></div>
-        <button class="nav nav-next" data-act="next" aria-label="Bagian berikutnya" ${S.current === last ? 'disabled' : ''}>${ic('right', 28, 2.5)}</button>
-      </div>
-      <div class="dock-side dock-right">
-        <button class="tool" data-act="undo">${ic('undo', 28)}Urungkan</button>
-        <button class="tool" data-act="redo">${ic('redo', 28)}Ulangi</button>
-        <button class="tool" data-act="pop" data-v="tools" aria-pressed="${S.pop === 'tools'}">${ic('grid', 28)}Alat</button>
-        <button class="tool voice" data-act="voice" aria-pressed="${S.voice.on}">${ic('ear', 28)}Hey Trido</button>
-      </div>
-    </nav>`;
-  paintTimer();
-  redraw();
 }
 
 // Ink: one stroke list per section, drawn on a full-screen canvas.
@@ -613,6 +477,7 @@ function goto(i) {
   S.current = i; S.extra = null; S.pop = null;
   S.quiz = { i: 0, picked: null, revealed: S.quiz.revealed };
   S.stats.visited.add(i);
+  track();
   // The quiz is answered by tapping, so the pen steps aside there.
   if (S.lesson.sections[i].phase === 'kuis' && S.tool !== 'pilih') { S.tool = 'pilih'; toast('Mode Pilih aktif supaya pilihan jawaban bisa diketuk.'); }
   setTimerFor(i);
@@ -707,39 +572,191 @@ function runVoice(raw) {
 }
 
 // ── 4 · Ringkasan ───────────────────────────────────────────────────────────
+function pageHtml(s, i, mode = 'edit') {
+  const edit = mode === 'edit';
+  const ce = (attrs) => (edit ? `contenteditable="true" ${attrs}` : '');
+  const txt = (t) => (edit ? esc(t) : markText(t, s.id));
+  if (!s) return `<div class="page empty-page"><div>${ic('wand', 36)}<p>Tim agen sedang menyusun bagian ini…</p></div></div>`;
+  if (s.phase === 'blank') return '';
+  if (s.phase === 'kuis') {
+    if (edit) {
+      return `<div class="page" style="flex-direction:column;gap:6px"><div style="display:flex;gap:10px;align-items:center"><span class="phase ph-kuis">Kuis</span><span class="meta">${s.questions.length} soal pilihan ganda</span></div>
+      <h2 ${ce('data-edit="title"')}>${esc(s.title)}</h2>
+      <div style="overflow:auto">${s.questions.map((q, k) => `<div class="quizq"><b>${k + 1}. ${esc(q.q)}</b><span>Jawaban: ${esc(q.options[q.answer])} · pilihan lain: ${q.options.filter((_, j) => j !== q.answer).map(esc).join(', ')}</span></div>`).join('')}</div></div>`;
+    }
+    const q = s.questions[S.quiz.i];
+    const rev = S.quiz.revealed[S.quiz.i];
+    return `<div class="page quiz">
+      <div style="display:flex;gap:12px;align-items:center"><span class="phase ph-kuis">Kuis · soal ${S.quiz.i + 1} dari ${s.questions.length}</span>${rev ? '' : '<span class="meta">Biarkan siswa memilih dulu</span>'}</div>
+      <h2>${esc(q.q)}</h2>
+      <div class="opts">${q.options.map((o, k) => {
+        const cls = rev ? (k === q.answer ? 'right' : 'wrong') : '';
+        return `<button class="opt ${cls}" data-act="opt" data-k="${k}" aria-pressed="${S.quiz.picked === k}"><span class="l">${'ABCD'[k]}</span>${esc(o)}${rev && k === q.answer ? `<span class="ok-ic" aria-label="jawaban benar">${ic('check', 26, 3)}</span>` : ''}</button>`;
+      }).join('')}</div>
+      <div class="quiz-nav">
+        <button class="btn btn-secondary btn-lg" data-act="q-prev" ${S.quiz.i === 0 ? 'disabled style="opacity:.4"' : ''}>${ic('left', 20)}Soal sebelumnya</button>
+        ${rev ? `<button class="btn btn-secondary btn-lg" data-act="q-next" ${S.quiz.i === s.questions.length - 1 ? 'disabled style="opacity:.4"' : ''}>Soal berikutnya${ic('right', 20)}</button>`
+              : `<button class="btn btn-primary btn-lg" data-act="reveal">Tunjukkan jawaban</button>`}
+      </div>
+    </div>`;
+  }
+  const pts = s.isSimple ? s.simple : s.points;
+  return `<div class="page">
+    <div class="col">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="phase ph-${s.phase}">${i + 1} · ${PHASES[s.phase]}</span><span class="meta">${s.minutes} menit</span>${s.isSimple ? '<span class="phase" style="background:rgba(19,138,90,.12);color:#0d5a3b">Mudah dibaca</span>' : ''}</div>
+      <h2 ${ce('data-edit="title" aria-label="Judul bagian"')}>${txt(s.title)}</h2>
+      <ol>${pts.map((p, k) => `<li ${ce(`data-edit="point" data-k="${k}"`)}>${txt(p)}</li>`).join('')}</ol>
+      <span class="src">${s.source ? 'Sumber: <a href="https://id.wikipedia.org/wiki/Siklus_air" target="_blank" rel="noopener">Wikipedia · Siklus air</a>' : '<span style="color:#8a5a00;font-weight:600">Belum ada sumber · periksa isinya</span>'}</span>
+    </div>
+    <div class="art">${pageArt(s.art)}</div>
+    ${!edit && S.extra ? `<aside class="note-extra"><b>${esc(S.extra.title)}<button class="icon-btn" data-act="extra-x" aria-label="Tutup catatan">${ic('x', 18)}</button></b><p>${esc(S.extra.text)}</p></aside>` : ''}
+  </div>`;
+}
+
+function boardHtml() {
+  return pageHtml(S.lesson.sections[S.current], S.current, 'show');
+}
+
+function popHtml() {
+  const s = S.lesson.sections[S.current];
+  switch (S.pop) {
+    case 'pens': return `<div class="pop pens" role="dialog" aria-label="Warna dan tebal pena">
+      ${[['#0a1a3a', 'Hitam'], ['#1550aa', 'Biru'], ['#d4314b', 'Merah'], ['#138a5a', 'Hijau']].map(([c, n]) => `<button class="c" style="background:${c}" data-act="color" data-v="${c}" aria-label="${n}" aria-pressed="${S.color === c}"></button>`).join('')}
+      <span class="divider"></span>
+      ${[[3, 'Tipis', 2], [6, 'Sedang', 5], [12, 'Tebal', 9]].map(([w, n, h]) => `<button class="w" data-act="width" data-v="${w}" aria-label="${n}" aria-pressed="${S.width === w}"><i style="height:${h}px"></i></button>`).join('')}
+    </div>`;
+    case 'ask': return `<div class="pop sheet" role="dialog" aria-label="Tanya Trido">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3>Tanya Trido</h3><button class="icon-btn" data-act="close-pop" aria-label="Tutup">${ic('x')}</button></div>
+      <div class="grid">
+        <button class="big-chip" data-act="ai" data-v="mark">${ic('circle')}Lingkari kata kunci</button>
+        <button class="big-chip" data-act="ai" data-v="simple">${ic('wand')}${s.isSimple ? 'Kembali ke versi biasa' : 'Jelaskan lebih sederhana'}</button>
+        <button class="big-chip" data-act="ai" data-v="example">${ic('bulb')}Beri contoh lain</button>
+        <button class="big-chip" data-act="ai" data-v="quiz">${ic('list')}Langsung ke kuis</button>
+      </div>
+      <form class="ask-row" data-form="ask-teach"><label for="ask-t" class="sr">Minta Trido</label><input id="ask-t" placeholder="Atau ketik permintaan…" autocomplete="off"><button type="submit" class="send" aria-label="Kirim">${ic('send', 18)}</button></form>
+    </div>`;
+    case 'tools': return `<div class="pop tools-pop" role="dialog" aria-label="Alat kelas">
+      <button class="big-chip" data-act="pick">${ic('users')}Pilih siswa secara acak</button>
+      <button class="big-chip" data-act="timer5">${ic('timer')}Timer 5 menit</button>
+      <button class="big-chip" data-act="redo">${ic('redo')}Ulangi coretan</button>
+      <button class="big-chip" data-act="clear">${ic('erase')}Hapus semua coretan halaman ini</button>
+    </div>`;
+    case 'menu': return `<div class="pop tools-pop" role="dialog" aria-label="Menu">
+      <button class="big-chip" data-act="pop" data-v="pages">${ic('pages')}Semua halaman</button>
+      <button class="big-chip" data-act="pop" data-v="notes">${ic('notes')}Catatan guru</button>
+      <button class="big-chip" data-act="swap">${ic('arrow')}Tukar sisi alat (kiri ↔ kanan)</button>
+      <button class="big-chip" data-act="voice-help">${ic('ear')}Daftar perintah suara</button>
+      <button class="big-chip" data-act="back-prep">${ic('left')}Kembali ke Siapkan</button>
+      <button class="big-chip" data-act="finish" style="background:rgba(19,138,90,.1);color:#0d5a3b;box-shadow:none">${ic('check')}Selesai mengajar</button>
+    </div>`;
+    case 'pages': return `<aside class="panel panel-left" aria-label="Halaman"><h3>Halaman <button class="icon-btn" data-act="close-pop" aria-label="Tutup">${ic('x')}</button></h3>
+      ${S.lesson.sections.map((x, i) => `<button class="pg" data-act="goto" data-i="${i}" aria-current="${i === S.current}"><span class="num" style="${NUM_BG[x.phase] || 'background:#eee'}">${x.phase === 'kuis' ? ic('check', 16, 2.6) : i + 1}</span><span>${esc(x.title || 'Halaman kosong')}</span></button>`).join('')}
+    </aside>`;
+    case 'notes': return `<aside class="panel panel-right" aria-label="Catatan guru"><h3>Catatan guru <button class="icon-btn" data-act="close-pop" aria-label="Tutup">${ic('x')}</button></h3>
+      <p class="muted" style="margin:0;font-size:14px">Hanya untuk Anda. Siswa tidak melihat ini bila layar dibagikan.</p>
+      <label for="tnotes" class="sr">Catatan</label><textarea id="tnotes" data-edit="notes">${esc(s.notes || '')}</textarea>
+    </aside>`;
+    case 'pick': {
+      const names = ['Ayu', 'Bima', 'Citra', 'Dimas', 'Eka', 'Fajar', 'Gita', 'Hana', 'Indra', 'Joko'];
+      return `<div class="pick" role="dialog" aria-label="Siswa terpilih"><span class="muted">Giliran menjawab</span><b>${names[Math.floor(Math.random() * names.length)]}</b><div style="display:flex;gap:10px"><button class="btn btn-secondary btn-lg" data-act="pick">Pilih lagi</button><button class="btn btn-primary btn-lg" data-act="close-pop">Selesai</button></div></div>`;
+    }
+    default: return '';
+  }
+}
+
+function renderMengajar() {
+  const L = S.lesson;
+  const s = L.sections[S.current];
+  const last = L.sections.length - 1;
+  const tool = (id, icon, label, extra = '') => `<button class="tool" data-act="tool" data-v="${id}" aria-pressed="${S.tool === id}">${ic(icon, 26)}${label}${extra}</button>`;
+  if (!$('.mengajar')) {
+    app.innerHTML = `<div class="mengajar">
+      <canvas id="ink" aria-label="Papan tulis untuk menulis"></canvas>
+      <div class="board" id="board"></div>
+      <div id="chrome"></div>
+    </div>`;
+    setupInk();
+  }
+  $('.mengajar').className = 'mengajar mode-' + S.tool;
+  $('#board').innerHTML = boardHtml();
+  const hasNotes = !!(s.notes && s.notes.trim());
+  $('#chrome').innerHTML = `
+    <div class="float where"><span style="display:grid;place-items:center;width:40px;height:40px;border-radius:999px;background:#1550aa">${ic('logo', 18)}</span><b>${esc(L.title)}</b>
+      ${L.sections.length > 1 ? `<span class="segs" aria-label="Bagian ${S.current + 1} dari ${L.sections.length}">${L.sections.map((_, i) => `<i class="${i <= S.current ? 'on' : ''}"></i>`).join('')}</span>` : ''}</div>
+    <div class="float topright"><button class="timer" data-act="timer"><span class="ring"></span><b>--:--</b></button></div>
+    <button class="tab tab-left" data-act="pop" data-v="pages" aria-label="Buka semua halaman">${ic('pages', 20)}</button>
+    <button class="tab tab-right" data-act="pop" data-v="notes" aria-label="Buka catatan guru${hasNotes ? ', ada catatan' : ''}">${ic('notes', 20)}${hasNotes ? '<span class="dot"></span>' : ''}</button>
+    <nav class="dock ${S.swapped ? 'swapped' : ''}" aria-label="Alat papan">
+      <div class="pod dock-left">
+        ${tool('pen', 'pen', 'Pena', `<span class="sw" style="background:${S.color}"></span>`)}
+        ${tool('hl', 'hl', 'Stabilo')}
+        ${tool('erase', 'erase', 'Hapus')}
+        ${tool('pilih', 'hand', 'Pilih')}
+      </div>
+      <div class="pod dock-mid">
+        <button class="nav nav-prev" data-act="prev" aria-label="Bagian sebelumnya" ${S.current === 0 ? 'disabled' : ''}>${ic('left', 28, 2.5)}</button>
+        <button id="ask" data-act="pop" data-v="ask" aria-expanded="${S.pop === 'ask'}"><span class="mk">${ic('logo', 22)}</span>Tanya Trido</button>
+        ${S.current === last
+          ? `<button class="nav finish" data-act="finish">${ic('check', 22, 2.6)}Selesai</button>`
+          : `<button class="nav nav-next" data-act="next" aria-label="Bagian berikutnya">${ic('right', 28, 2.5)}</button>`}
+      </div>
+      <div class="pod dock-right">
+        <button class="tool" data-act="undo">${ic('undo', 26)}Urungkan</button>
+        <button class="tool" data-act="pop" data-v="tools" aria-pressed="${S.pop === 'tools'}">${ic('grid', 26)}Alat</button>
+        <button class="tool voice" data-act="voice" aria-pressed="${S.voice.on}">${ic('ear', 26)}Hey Trido</button>
+        <button class="tool" data-act="pop" data-v="menu" aria-pressed="${S.pop === 'menu'}">${ic('list', 26)}Menu</button>
+      </div>
+    </nav>
+    ${captionHtml()}
+    ${popHtml()}`;
+  paintTimer();
+  redraw();
+}
+
+function track() {
+  const now = Date.now();
+  if (S.stats.enter != null) S.stats.spent[S.stats.at] = (S.stats.spent[S.stats.at] || 0) + (now - S.stats.enter);
+  S.stats.enter = now;
+  S.stats.at = S.current;
+}
+
 function renderRingkasan() {
   const L = S.lesson;
   const mins = Math.max(1, Math.round((Date.now() - S.stats.start) / 60000));
-  const parts = L.sections.filter((s) => s.phase !== 'kuis' && s.phase !== 'blank');
-  const ink = Object.values(S.strokes).reduce((a, x) => a + x.length, 0) + Object.values(S.marks).reduce((a, x) => a + x.length, 0);
+  const used = (i) => Math.round((S.stats.spent[i] || 0) / 60000);
   app.innerHTML = `
   <div class="ringkasan">
     <header class="appbar">${logo()}<span class="wordmark">Trido</span><div class="grow">${stepper()}</div><button class="btn btn-ghost" data-act="home">Ke awal</button></header>
     <main>
       <section class="done-hero">
-        <span class="badge">${ic('check', 44, 2.6)}</span>
-        <div><h1>Pelajaran selesai. Kerja bagus!</h1><p>${esc(L.title)}${L.grade ? ' · ' + esc(L.grade) : ''}. Papan dan coretan Anda sudah tersimpan di perangkat ini.</p></div>
+        <span class="badge">${ic('check', 40, 2.6)}</span>
+        <div><h1>Pelajaran selesai</h1><p>${esc(L.title)}${L.grade ? ' · ' + esc(L.grade) : ''} · ${mins} menit${L.minutes ? ` dari rencana ${L.minutes} menit` : ''}. Papan dan coretan tersimpan di perangkat ini.</p></div>
       </section>
-      <div class="stats">
-        <div class="stat"><b>${mins} mnt</b><span>lama mengajar${L.minutes ? ` (rencana ${L.minutes})` : ''}</span></div>
-        <div class="stat"><b>${[...S.stats.visited].filter((i) => L.sections[i] && L.sections[i].phase !== 'kuis').length}/${parts.length || 1}</b><span>bagian dibuka</span></div>
-        <div class="stat"><b>${S.stats.reveals}</b><span>jawaban kuis ditunjukkan</span></div>
-        <div class="stat"><b>${ink}</b><span>coretan dan tanda</span></div>
-      </div>
       <div class="two">
-        <section class="cardbox"><h2>Yang sudah diajarkan</h2>
-          ${L.sections.map((s, i) => { const seen = S.stats.visited.has(i); return `<div class="line"><span class="st" style="${seen ? 'background:#138a5a;color:#fff' : 'box-shadow:inset 0 0 0 2px rgba(10,26,58,.2)'}">${seen ? ic('check', 14, 3) : ''}</span><span>${esc(s.title || 'Halaman kosong')}${seen ? '' : ' <span class="muted">· belum dibuka</span>'}</span></div>`; }).join('')}
+        <section class="cardbox"><h2>Rencana dan kenyataan</h2>
+          <table class="plan"><thead><tr><th>Bagian</th><th>Rencana</th><th>Terpakai</th></tr></thead><tbody>
+          ${L.sections.map((s, i) => {
+            const seen = S.stats.visited.has(i);
+            const u = used(i);
+            const over = s.minutes && u > s.minutes;
+            return `<tr><td>${esc(s.title || 'Halaman kosong')}${seen ? '' : ' <span class="muted">· belum dibuka</span>'}</td><td class="n">${s.minutes ? s.minutes + ' mnt' : '–'}</td><td class="n ${over ? 'over' : ''}">${seen ? (u < 1 ? '< 1 mnt' : u + ' mnt') : '–'}</td></tr>`;
+          }).join('')}
+          </tbody></table>
+          ${S.stats.reveals ? `<p class="muted" style="margin:0;font-size:14px">${S.stats.reveals} jawaban kuis ditunjukkan di kelas.</p>` : ''}
         </section>
-        <section class="cardbox"><h2>Langkah berikutnya</h2>
+        <section class="cardbox reflect"><h2>Catatan untuk pertemuan berikutnya</h2>
+          <label for="reflect" class="sr">Catatan refleksi</label>
+          <textarea id="reflect" placeholder="Contoh: kelompok 3 belum paham pengembunan, ulangi di awal pertemuan.">${esc(S.reflect || '')}</textarea>
           <div class="actions">
-            <button class="btn btn-primary" data-act="toast" data-v="Tersimpan di Riwayat.">${ic('save', 18)}Simpan ke Riwayat</button>
+            <button class="btn btn-primary" data-act="toast" data-v="Tersimpan di Riwayat bersama catatan Anda.">${ic('save', 18)}Simpan ke Riwayat</button>
             <button class="btn btn-secondary" data-act="toast" data-v="Tautan untuk siswa disalin.">${ic('share', 18)}Bagikan ke siswa</button>
             <button class="btn btn-secondary" data-act="toast" data-v="Gambar papan diunduh.">${ic('image', 18)}Unduh gambar papan</button>
           </div>
-          <p class="muted" style="margin:6px 0 0;font-size:14px;line-height:1.5">Saran Trido untuk pertemuan berikutnya:</p>
-          <button class="recent-item" data-act="next-lesson"><span class="thumb">${sparkle(22)}</span><span><b style="display:block;font-size:15px">${/air/i.test(L.title) ? 'Awan dan cuaca' : 'Lanjutan ' + esc(L.title)}</b><span class="muted" style="font-size:13px">Siapkan dengan Trido ${ic('arrow', 14)}</span></span></button>
         </section>
       </div>
+      <section class="cardbox"><h2>Pertemuan berikutnya</h2>
+        <button class="recent-item" data-act="next-lesson"><span class="thumb">${ic('pages', 22)}</span><span style="flex:1"><b style="display:block;font-size:15px">${/air/i.test(L.title) ? 'Awan dan cuaca' : 'Lanjutan ' + esc(L.title)}</b><span class="muted" style="font-size:13px">Usulan Trido, menyambung pelajaran ini dan catatan Anda</span></span>${ic('arrow', 20)}</button>
+      </section>
     </main>
   </div>`;
 }
@@ -761,11 +778,10 @@ const TOURS = {
   ],
   mengajar: [
     ['.dock-left', 'Alat tangan kiri', 'Pena, stabilo, penghapus, dan Pilih (untuk menekan tombol di kartu). Ketuk Pena sekali lagi untuk ganti warna.'],
-    ['.dock-right', 'Alat tangan kanan', 'Urungkan, ulangi, alat kelas, dan Hey Trido. Dari sisi mana pun Anda berdiri, ada yang terjangkau.'],
-    ['.dock-mid', 'Pindah bagian dan Tanya Trido', 'Panah untuk bagian sebelum dan sesudahnya. Tombol biru besar untuk meminta bantuan Trido.'],
+    ['.dock-mid', 'Pindah bagian dan Tanya Trido', 'Panah untuk bagian sebelum dan sesudahnya. Di bagian terakhir, panah kanan berubah jadi “Selesai”.'],
+    ['.dock-right', 'Alat tangan kanan', 'Urungkan, alat kelas, Hey Trido, dan Menu. Di Menu ada “Tukar sisi alat” kalau Anda lebih sering berdiri di kanan.'],
     ['.timer', 'Timer otomatis', 'Berjalan sesuai lama tiap bagian. Ketuk untuk menjeda.'],
-    ['.tab-right', 'Catatan guru', 'Tarik dari tepi kanan untuk membaca catatan Anda. Tepi kiri untuk daftar halaman.'],
-    ['#finish', 'Selesai mengajar', 'Membuka ringkasan pelajaran.'],
+    ['.tab-right', 'Catatan guru', 'Tepi kanan membuka catatan Anda (titik kuning berarti ada catatan). Tepi kiri membuka semua halaman.'],
   ],
 };
 let tour = null;
@@ -823,7 +839,7 @@ document.addEventListener('click', (e) => {
     case 'grade': f.grade = v; renderMulai(); break;
     case 'mins': f.minutes = Number(v); renderMulai(); break;
     case 'blank': startTeaching(true); break;
-    case 'resume': f.topic = 'Siklus air'; f.grade = 'Kelas 5'; f.minutes = 70; S.lesson = buildLesson('Siklus air', 'Kelas 5', 70); S.lesson.sections.forEach((s) => { s.checked = true; }); S.shown = S.lesson.sections.length; S.busy = false; S.log = [{ who: 'ai', text: 'Selamat datang kembali. Semua bagian sudah Anda periksa minggu lalu.' }]; S.current = 0; go('siapkan'); break;
+    case 'resume': f.topic = 'Siklus air'; f.grade = 'Kelas 5'; f.minutes = 70; S.lesson = buildLesson('Siklus air', 'Kelas 5', 70); S.lesson.sections.forEach((s) => { s.checked = true; }); S.shown = S.lesson.sections.length; S.busy = false; S.teaching = false; S.log = [{ who: 'ai', text: 'Selamat datang kembali. Semua bagian sudah Anda periksa minggu lalu.' }]; S.current = 0; go('siapkan'); break;
     case 'home': endTour(); go('mulai'); break;
     case 'sel': S.current = Number(b.dataset.i); renderSiapkan(); break;
     case 'check': { const s = S.lesson.sections[S.current]; s.checked = !s.checked; if (s.checked && S.current < S.shown - 1) { S.current++; toast('Diperiksa. Lanjut ke bagian berikutnya.'); } renderSiapkan(); break; }
@@ -833,7 +849,9 @@ document.addEventListener('click', (e) => {
     case 'say': assistantSay(v); break;
     case 'ai-undo': if (S.aiUndo.length) { S.lesson = JSON.parse(S.aiUndo.pop()); S.log = S.log.filter((m) => m.who !== 'result'); S.log.push({ who: 'ai', text: 'Perubahan terakhir dibatalkan.' }); renderSiapkan(); } break;
     case 'share': toast('Tautan pratinjau untuk rekan guru disalin.'); break;
-    case 'teach': startTeaching(false); break;
+    case 'teach': if (S.teaching) { go('mengajar'); S.stats.enter = Date.now(); } else startTeaching(false); break;
+    case 'back-prep': track(); S.stats.enter = null; S.timer.running = false; go('siapkan'); toast('Pelajaran tetap berjalan. Tekan “Lanjut mengajar” untuk kembali.'); break;
+    case 'swap': S.swapped = !S.swapped; S.pop = null; renderMengajar(); toast(S.swapped ? 'Alat tulis sekarang di kanan.' : 'Alat tulis kembali di kiri.'); break;
     // teaching
     case 'tool': if (v === 'pen' && S.tool === 'pen') S.pop = S.pop === 'pens' ? null : 'pens'; else { S.tool = v; S.pop = null; } renderMengajar(); break;
     case 'color': S.color = v; S.tool = 'pen'; renderMengajar(); break;
@@ -858,7 +876,7 @@ document.addEventListener('click', (e) => {
     case 'reveal': S.quiz.revealed[S.quiz.i] = true; S.stats.reveals++; renderMengajar(); break;
     case 'q-next': S.quiz.i++; S.quiz.picked = null; renderMengajar(); break;
     case 'q-prev': S.quiz.i--; S.quiz.picked = null; renderMengajar(); break;
-    case 'finish': S.timer.running = false; stopVoice(); go('ringkasan'); break;
+    case 'finish': track(); S.teaching = false; S.timer.running = false; stopVoice(); go('ringkasan'); break;
     // summary
     case 'toast': toast(v); break;
     case 'next-lesson': f.topic = /air/i.test(S.lesson.title) ? 'Awan dan cuaca' : S.lesson.title; startPrepare(); break;
@@ -883,6 +901,7 @@ document.addEventListener('submit', (e) => {
 
 // Edits on the Siapkan page go straight into the lesson.
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'reflect') { S.reflect = e.target.value; return; }
   const el = e.target.closest('[data-edit]');
   if (!el || !S.lesson) return;
   const s = S.lesson.sections[S.current];
