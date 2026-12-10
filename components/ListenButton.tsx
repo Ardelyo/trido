@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { Button } from './ui/Button';
 
 /** Switches "Hey Trido" on and off. Visible to everyone, not only in Mode Asistif. */
-export const ListenButton: React.FC = () => {
+export const ListenButton: React.FC<{ iconOnly?: boolean }> = ({ iconOnly }) => {
   const active = useVoice((s) => s.active);
   const toggle = useVoice((s) => s.toggle);
   return (
@@ -17,9 +17,9 @@ export const ListenButton: React.FC = () => {
       onClick={() => (!active && useStore.getState().isVoiceListening ? announce('Selesaikan dikte dulu, lalu tekan Hey Trido lagi.') : toggle())}
       aria-label="Hey Trido: perintah suara"
       title='Dengarkan perintah suara. Mulai dengan "Trido".'
-      className="shrink-0"
+      className={iconOnly ? 'size-(--hit) shrink-0 px-0' : 'shrink-0'}
     >
-      <span className="hidden sm:inline">Hey Trido</span>
+      {!iconOnly && <span className="hidden sm:inline">Hey Trido</span>}
     </Button>
   );
 };

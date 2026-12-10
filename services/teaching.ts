@@ -1,5 +1,5 @@
 /**
- * The three moments of a lesson: preparing it (the normal app), teaching it (the board takes the
+ * The four moments of a lesson: planning it (its own page), preparing it, teaching it (the board takes the
  * whole screen with one dock) and looking back at it. Teaching moves the view from card to card on
  * the same board, so what was prepared is exactly what the class sees.
  */
@@ -25,7 +25,7 @@ export const PEN_WIDTHS = [
 const HIGHLIGHT = { color: 'rgba(255, 204, 0, 0.45)', width: 24 };
 
 export type DockTool = 'pen' | 'highlight' | 'erase' | 'select';
-export type TeachPhase = 'siapkan' | 'mengajar' | 'ringkasan';
+export type TeachPhase = 'rencanakan' | 'siapkan' | 'mengajar' | 'ringkasan';
 
 const SWAP_KEY = 'trido_dock_swapped';
 const readSwapped = (): boolean => {
@@ -48,6 +48,10 @@ interface TeachingState {
   pen: { color: string; width: number };
   before: Before | null;
 
+  openHome: () => void;
+  openEditor: () => void;
+  /** Let go of the section in focus and show the whole page. */
+  showAll: () => void;
   start: () => void;
   pause: () => void;
   finish: () => void;
@@ -66,22 +70,35 @@ export function currentSections(): Section[] {
 
 let inkFocus: string | null = null;
 
+/** Whether something on the canvas belongs to the section in focus (or to none, when all shows). */
+function onShow(object: any): boolean {
+  if (!inkFocus) return true;
+  if (object.isDomPlaceholder) return object.id === inkFocus;
+  return inkShows(object.getCenterPoint(), useStore.getState().domElements, inkFocus);
+}
+
 /**
- * Hide the ink of other cards while one is taught. Only what is painted changes: the strokes
- * themselves are untouched, so nothing hidden can end up saved that way.
+ * Hide the ink of other cards while one is in focus, and keep the hidden things from being picked
+ * up. Only painting and hit testing change: the strokes themselves are untouched, so nothing hidden
+ * can end up saved that way.
  */
 function focusInk(canvas: any, cardId: string | null): void {
   inkFocus = cardId;
   if (!canvas.__tridoInk && canvas._chooseObjectsToRender) {
     const all = canvas._chooseObjectsToRender;
-    canvas._chooseObjectsToRender = function chooseForTeaching() {
-      const list = all.call(this);
-      if (!inkFocus) return list;
-      const cards = useStore.getState().domElements;
-      return list.filter((o: any) => o.isDomPlaceholder || inkShows(o.getCenterPoint(), cards, inkFocus!));
+    canvas._chooseObjectsToRender = function chooseInFocus() {
+      return all.call(this).filter(onShow);
     };
+    const hit = canvas._checkTarget;
+    if (hit) {
+      canvas._checkTarget = function checkInFocus(pointer: any, object: any, global: any) {
+        return onShow(object) && hit.call(this, pointer, object, global);
+      };
+    }
     canvas.__tridoInk = true;
   }
+  const active = canvas.getActiveObject?.();
+  if (active && !onShow(active)) canvas.discardActiveObject();
   canvas.requestRenderAll?.();
 }
 
@@ -93,7 +110,7 @@ export function showSection(section: Section): void {
   const width = canvas.getWidth();
   const height = canvas.getHeight();
   const card = section.cardId ? store.domElements[section.cardId] : null;
-  focusInk(canvas, useTeaching.getState().phase === 'mengajar' ? card?.id ?? null : null);
+  focusInk(canvas, card?.id ?? null);
 
   if (!card) {
     const drawn = canvas.getObjects().length > 0;
@@ -105,10 +122,14 @@ export function showSection(section: Section): void {
     return;
   }
 
-  // Room for the title chips above, the dock below, the edge tabs and the Asisten drawer when open.
-  const side = Math.min(64, width * 0.05);
-  const drawer = store.isAiDrawerOpen && width > 900 ? 400 : 0;
-  const ins = { left: side, right: side + drawer, top: 84, bottom: 128 };
+  // Teaching: room for the title chips, the dock, the edge tabs and the drawer lying over the board.
+  // Preparing: the Asisten sits beside the board, so only the toolbar below needs room.
+  const teaching = useTeaching.getState().phase === 'mengajar';
+  const side = teaching ? Math.min(64, width * 0.05) : 20;
+  const drawer = teaching && store.isAiDrawerOpen && width > 900 ? 400 : 0;
+  const ins = teaching
+    ? { left: side, right: side + drawer, top: 84, bottom: 128 }
+    : { left: side, right: side, top: 20, bottom: 84 };
   const availW = Math.max(1, width - ins.left - ins.right);
   const availH = Math.max(1, height - ins.top - ins.bottom);
   const w = card.width * (card.scaleX || 1);
@@ -147,7 +168,7 @@ export const useTeaching = create<TeachingState>((set, get) => {
   };
 
   return {
-    phase: 'siapkan',
+    phase: 'rencanakan',
     running: false,
     at: null,
     startedAt: 0,
@@ -158,6 +179,21 @@ export const useTeaching = create<TeachingState>((set, get) => {
     swapped: readSwapped(),
     pen: { color: PEN_COLORS[0].value, width: PEN_WIDTHS[1].value },
     before: null,
+
+    openHome: () => set({ phase: 'rencanakan' }),
+    openEditor: () => set({ phase: 'siapkan' }),
+
+    showAll: () => {
+      set({ at: null });
+      const canvas = boardCanvas();
+      if (!canvas) return;
+      focusInk(canvas, null);
+      const store = useStore.getState();
+      if (!Object.keys(store.domElements).length) return;
+      const fit = computeFitTransform(getBoardContentBoundingBox(canvas, store.domElements), canvas.getWidth(), canvas.getHeight(), 72);
+      canvas.setViewportTransform(fit.transform);
+      store.setViewport(fit.zoom, [...fit.transform]);
+    },
 
     start: () => {
       const store = useStore.getState();

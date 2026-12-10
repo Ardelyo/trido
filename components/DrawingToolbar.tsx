@@ -59,21 +59,17 @@ const APPS = [
 
 type PanelId = 'draw' | 'shapes' | 'text' | 'apps';
 
-interface FlyoutProps { open: boolean; children: React.ReactNode; align?: 'top' | 'bottom' | 'center'; }
-const Flyout: React.FC<FlyoutProps> = ({ open, children, align = 'top' }) => {
-  let positionClass = 'top-0';
-  if (align === 'bottom') positionClass = 'bottom-0';
-  if (align === 'center') positionClass = 'top-1/2 -translate-y-1/2';
-
+interface FlyoutProps { open: boolean; children: React.ReactNode; }
+const Flyout: React.FC<FlyoutProps> = ({ open, children }) => {
   return (
     <AnimatePresence>
       {open && (
         <motion.div
-          initial={{ opacity: 0, x: -8, scale: 0.94 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          exit={{ opacity: 0, x: -8, scale: 0.94 }}
+          initial={{ opacity: 0, y: 8, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={spring.snappy}
-          className={`absolute left-full ml-3.5 z-50 bg-white/95 backdrop-blur-2xl border-2 border-trido/15 shadow-2xl shadow-slate-900/10 rounded-[1.75rem] p-3.5 w-56 ${positionClass}`}
+          className="absolute bottom-full left-0 mb-4 z-50 max-h-[55vh] overflow-y-auto bg-white border border-ink/10 shadow-float rounded-sheet p-3.5 w-56"
         >
           {children}
         </motion.div>
@@ -175,17 +171,13 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         />
       )}
 
-      <div data-drawing-toolbar="" className="absolute left-2 lg:left-4 top-1/2 -translate-y-1/2 origin-left [@media(max-height:520px)]:scale-[0.7] pointer-events-auto z-50">
-        {/* ── Vertical Pill (Only 6 Clustered Buttons) ── */}
-        <motion.div
-          initial={{ opacity: 0, x: -14 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="relative flex flex-col items-center gap-1.5 bg-white/95 backdrop-blur-2xl border-2 border-trido/15 shadow-xl shadow-slate-900/10 rounded-full p-2"
-        >
+      <div data-drawing-toolbar="" className="pointer-events-auto relative z-50">
+        {/* ── The drawing tools, one row inside the board bar ── */}
+        <div className="relative flex items-center gap-1">
           {/* 1. SELECT */}
           <Btn icon={MousePointer2} active={activeTool === 'SELECT'} title={`${t('selectElement', 'Pilih Elemen')} (V)`} onClick={() => { setActiveTool('SELECT'); close(); }} />
 
-          <div className="w-5 h-px bg-ink/10" />
+          <div className="h-5 w-px bg-ink/10" />
 
           {/* 2. DRAWING (Pencil, Eraser, Colors, Thickness combined) */}
           <div className="relative">
@@ -273,7 +265,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
           >
             <ChevronRight size={7} className="absolute right-0.5 bottom-0.5 opacity-50" />
           </Btn>
-          <Flyout open={openPanel === 'shapes'} align="center">
+          <Flyout open={openPanel === 'shapes'}>
             <div className="text-xs font-bold text-ink/60 mb-2">{t('selectShape', 'Pilih Bentuk')}</div>
             <div className="grid grid-cols-4 gap-1.5 mb-3">
               {ALL_SHAPES.map(s => (
@@ -318,7 +310,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
           >
             <ChevronRight size={7} className="absolute right-0.5 bottom-0.5 opacity-50" />
           </Btn>
-          <Flyout open={openPanel === 'text'} align="center">
+          <Flyout open={openPanel === 'text'}>
             <div className="text-xs font-bold text-ink/60 mb-2">{t('fontStyle', 'Gaya Huruf')}</div>
             {FONTS.map(f => (
               <button
@@ -352,12 +344,12 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         {/* 5. IMAGE */}
         <Btn icon={ImageIcon} title={t('insertImage', 'Sisipkan Gambar')} onClick={onImageUpload} />
 
-        <div className="w-5 h-px bg-slate-200/80" />
+        <div className="h-5 w-px bg-ink/10" />
 
         {/* 6. APPS & WIDGETS */}
         <div className="relative">
           <Btn icon={MoreHorizontal} active={openPanel === 'apps'} title={t('toolsAndApps', 'Alat & Aplikasi')} onClick={() => toggle('apps')} />
-          <Flyout open={openPanel === 'apps'} align="bottom">
+          <Flyout open={openPanel === 'apps'}>
             <div className="text-xs font-bold text-ink/60 mb-2">{t('classToolsAndWidgets', 'Alat Kelas & Widget')}</div>
             <div className="grid grid-cols-2 gap-1.5">
               {APPS.map(app => (
@@ -374,7 +366,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
           </Flyout>
         </div>
 
-      </motion.div>
+      </div>
     </div>
     </>
   );

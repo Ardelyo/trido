@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
+import React, { useEffect, useState } from 'react';
 import {
   Calculator, Check, ChevronLeft, ChevronRight, Dices, Ear, Eraser, FileText, Files, Hand, Highlighter,
   LayoutGrid, List, Menu, Pencil, Redo2, Send, Timer, Trophy, Undo2, Users, X, ArrowLeftRight, HelpCircle, Lightbulb, Wand2, Circle,
@@ -7,7 +6,7 @@ import {
 import { useStore } from '../../store';
 import { useScreens } from '../../services/screens';
 import { useAiStatusView } from '../../services/aiStatus';
-import { dockToolOf, patchCard, PEN_COLORS, PEN_WIDTHS, showSection, useTeaching, type DockTool } from '../../services/teaching';
+import { dockToolOf, patchCard, PEN_COLORS, PEN_WIDTHS, useTeaching, type DockTool } from '../../services/teaching';
 import { announce, useVoice } from '../../services/voice';
 import { Button, IconButton } from '../ui/Button';
 import { SectionRow, useOutline } from './LessonOutline';
@@ -86,26 +85,6 @@ export const TeachChrome: React.FC<Props> = ({ title, onAsk }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [step]);
 
-  // A card added during class (an answer from Tanya Trido) comes straight to the front.
-  const page = useStore((s) => s.currentPageIndex);
-  const cardIds = useStore(useShallow((s) => Object.keys(s.domElements)));
-  const seen = useRef({ page, cardIds });
-  useEffect(() => {
-    const before = seen.current;
-    seen.current = { page, cardIds };
-    if (before.page !== page) return;
-    const added = cardIds.find((id) => !before.cardIds.includes(id));
-    if (added) goTo(added);
-  }, [page, cardIds, goTo]);
-
-  // Keep the section centred when the window or the drawer changes size.
-  useEffect(() => {
-    const fit = () => { if (section) showSection(section); };
-    const later = setTimeout(fit, 350);
-    window.addEventListener('resize', fit);
-    return () => { clearTimeout(later); window.removeEventListener('resize', fit); };
-  }, [drawerOpen, section?.key]);
-
   if (!section) return null;
 
   const ask = (prompt: string) => { setPop(null); setAsked(''); onAsk(prompt); };
@@ -131,8 +110,6 @@ export const TeachChrome: React.FC<Props> = ({ title, onAsk }) => {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40" data-teach-chrome>
-      {/* One section on the board at a time, like a slide. */}
-      {section.cardId && <style>{`[data-board-root][data-teaching] [data-widget-root]:not([data-card="${section.cardId}"]) { visibility: hidden; }`}</style>}
       <div className={`${CHIP} absolute left-4 top-4 flex min-h-(--hit) max-w-[45%] items-center gap-3 rounded-full px-5`}>
         <b className="truncate font-display text-base text-ink">{title}</b>
         {sections.length > 1 && sections.length <= 10 && (

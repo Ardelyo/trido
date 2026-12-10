@@ -1,7 +1,8 @@
 import { AiResultBar } from './components/AiResultBar';
-import { BoardWelcome } from './components/BoardWelcome';
-import { Stepper } from './components/lesson/Stepper';
-import { LessonOutline, useOutline } from './components/lesson/LessonOutline';
+import { PlanScreen } from './components/lesson/PlanScreen';
+import { AppHeader } from './components/lesson/AppHeader';
+import { LessonPanel, SectionBar, useOutline } from './components/lesson/LessonOutline';
+import { useSectionFocus } from './components/lesson/useSectionFocus';
 import { TeachChrome } from './components/lesson/TeachChrome';
 import { LessonSummary } from './components/lesson/LessonSummary';
 import { useTeaching } from './services/teaching';
@@ -24,7 +25,6 @@ import { HistoryView } from './components/HistoryView';
 import { SettingsView } from './components/SettingsView';
 import { QuickGuideModal } from './components/QuickGuideModal';
 import { GsapInteractionEffects } from './components/GsapInteractionEffects';
-import { SaveMenu } from './components/SaveMenu';
 import { useSocketSync } from './hooks/useSocketSync';
 import { useAiStatus } from './hooks/useAiStatus';
 import { motion, AnimatePresence } from 'motion/react';
@@ -35,8 +35,6 @@ import {
   Clock, CheckSquare, PencilRuler, ShieldCheck, HelpCircle, User,
   MoreHorizontal, Plus, X, Check, Pencil, Send, Trash2, Archive, Database, Network, Presentation, Play
 } from 'lucide-react';
-import { SidebarItem } from './components/SidebarItem';
-import { AiStatusBadge } from './components/AiStatusBadge';
 import { Button, IconButton } from './components/ui/Button';
 import { ChatMessageItem } from './components/ChatMessageItem';
 import { Logo } from './components/landing/shared';
@@ -64,8 +62,6 @@ const App: React.FC = () => {
   const openedScreen = useScreens((s) => s.screen);
   const openScreen = useScreens((s) => s.openScreen);
   const closeScreen = useScreens((s) => s.closeScreen);
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [editNameValue, setEditNameValue] = useState('');
 
   // Agent mode: the teacher's own key runs Trido's agent network (Settings > Agen Kelas).
   const agentCfg = useAgentConfig();
@@ -84,11 +80,9 @@ const App: React.FC = () => {
   // Expose the board to the open agentic web runtime (public/site-actions.js).
   useEffect(() => { installAgenticBoard(canvasRef); }, []);
 
-  // Responsive sidebar detection
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const density = useDensity((s) => s.density);
-  const toggleDensity = useDensity((s) => s.toggleDensity);
-  const [isMobileLayout, setIsMobileLayout] = useState(false);
+  // Phones and small tablets: the lesson panel slides over the board.
+  const [isPanelOpen, setPanelOpen] = useState(false);
+  const [isWide, setWide] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
 
   const { roomId, isViewer } = useSocketSync(canvasRef);
   const loadSessions = useStore((s) => s.loadSessions);
@@ -134,13 +128,8 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 1024;
-      setIsMobileLayout(mobile);
-      if (mobile) {
-        setIsSidebarOpen(false);
-      } else {
-        setIsSidebarOpen(true);
-      }
+      setWide(window.innerWidth >= 1024);
+      if (window.innerWidth >= 1024) setPanelOpen(false);
     };
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -163,19 +152,28 @@ const App: React.FC = () => {
 
   const { processUserPrompt } = useGeminiBrain();
 
-  // Siapkan, Mengajar, Ringkasan: one board, three sets of controls.
+  // Rencanakan, Siapkan, Mengajar, Ringkasan: one board, four sets of controls.
   const teachPhase = useTeaching((s) => s.phase);
-  const lessonRunning = useTeaching((s) => s.running);
-  const startTeaching = useTeaching((s) => s.start);
+  const openEditor = useTeaching((s) => s.openEditor);
+  const planning = teachPhase === 'rencanakan' && !isViewer;
   const teaching = teachPhase === 'mengajar' && !isViewer;
   const sections = useOutline();
+  const focusedCard = useSectionFocus(sections, !isViewer);
   const lessonReady = hasCards(sections);
   const lessonTopic = useStore((s) => s.lessonPlan?.topic);
   const sessionTitle = useStore((s) => s.sessions.find((x) => x.id === s.currentSessionId)?.title);
   const lessonTitle = sections.find((s) => s.lesson)?.lesson || lessonTopic || sessionTitle || sections.find((s) => s.cardId)?.title || t('whiteboard', 'Papan Tulis');
-  const step = teachPhase === 'ringkasan' ? 3 : teachPhase === 'mengajar' ? 2 : lessonReady ? 1 : 0;
+
+  // A prepared lesson opens with the Asisten beside it, once. A blank board stays just a board.
+  const offeredAssistant = useRef(false);
+  useEffect(() => {
+    if (teachPhase !== 'siapkan' || isViewer || !lessonReady || offeredAssistant.current) return;
+    offeredAssistant.current = true;
+    if (window.innerWidth >= 1200 && !useStore.getState().isAiDrawerOpen) toggleAiDrawer();
+  }, [teachPhase, isViewer, lessonReady]);
 
   const askAssistant = async (prompt: string) => {
+    if (useTeaching.getState().phase === 'rencanakan') openEditor();
     if (!useStore.getState().isAiDrawerOpen) toggleAiDrawer();
     if (useStore.getState().isThinking) { setChatInputText(prompt); return; }
     useStore.getState().addMessage({ role: 'user', text: prompt });
@@ -319,65 +317,28 @@ const App: React.FC = () => {
       ) : (
         /* TEACHER MODE (FULL SUITE) */
         <>
-          {/* 1. TOP BAR (HEADER) — leaves the screen while teaching */}
-          {!teaching && <motion.header
-            initial={{ y: -20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            className="h-16 lg:h-20 bg-white border-b border-ink/10 flex items-center justify-between px-3 sm:px-4 lg:px-6 shrink-0 z-20 relative gap-2 sm:gap-4 select-none"
-          >
-            {/* Left: menu and brand */}
-            <div className="flex items-center gap-2 lg:gap-3 shrink-0 z-10">
-              <IconButton
-                label={t('menu', 'Menu')}
-                variant="secondary"
-                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                icon={<Menu size={20} />}
-              />
-              <div
-                onClick={isWeb ? navigateToLanding : undefined}
-                className={`flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-full border border-ink/10 ${isWeb ? 'cursor-pointer hover:bg-ink/5 transition-colors' : ''}`}
-                title={isWeb ? (language === 'id' ? 'Kembali ke Beranda' : 'Return to Landing Page') : undefined}
-              >
-                <Logo />
-                <span className="hidden xl:inline ml-1 font-semibold text-sm pl-2.5 border-l border-ink/15 text-ink/70">AI Smartboard <span className="font-medium text-ink/60">Classroom</span></span>
-              </div>
-            </div>
+          {!teaching && !planning && (
+            <AppHeader
+              title={lessonTitle}
+              lessonReady={lessonReady}
+              onTogglePanel={() => setPanelOpen(!isPanelOpen)}
+              onLanding={isWeb ? navigateToLanding : undefined}
+            />
+          )}
 
-            {/* Centre (xl and up): the four steps, or why no AI can answer. */}
-            <div className="hidden xl:flex flex-1 items-center justify-center px-2 min-w-0">
-              {statusConfig.ready || isAiDrawerOpen
-                ? <Stepper current={step} />
-                : <AiStatusBadge status={statusConfig} onPullModel={pullOllamaModel} onClick={() => openScreen('settings')} />}
-            </div>
-
-            {/* Right: one filled action (teach, once there is a lesson), the quiet ones, and you */}
-            <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 z-10">
-              <Button pressed={isAiDrawerOpen} onClick={toggleAiDrawer} icon={<Sparkles size={16} />} className={isAiDrawerOpen ? 'border-trido text-trido' : ''}>
-                <span className="hidden sm:inline">{t('assistant', 'Asisten')}</span>
-              </Button>
-
-              <Button variant={lessonReady ? 'primary' : 'secondary'} onClick={startTeaching} icon={<Play size={16} />} className="hidden sm:inline-flex">
-                {lessonRunning ? 'Lanjut mengajar' : 'Mulai mengajar'}
-              </Button>
-
-              <Button variant="ghost" onClick={() => openScreen('share')} icon={<Share2 size={16} />} className="hidden md:inline-flex">
-                {t('share', 'Bagikan')}
-              </Button>
-
-              <SaveMenu onExportClick={() => openScreen('export')} />
-
-              <IconButton
-                label={t('userMenu', 'Menu Pengguna')}
-                variant="secondary"
-                onClick={() => { setEditNameValue(userName); setIsEditingName(true); }}
-                icon={<span className="font-semibold text-trido text-base">{userName.charAt(0).toUpperCase()}</span>}
-              />
-            </div>
-          </motion.header>}
+          {planning && (
+            <PlanScreen
+              onRun={askAssistant}
+              onBoard={openEditor}
+              current={lessonReady ? { title: lessonTitle } : null}
+              onResume={async (id) => { await useStore.getState().loadSessionData(id); openEditor(); }}
+              onOpenSettings={() => openScreen('settings')}
+              onLanding={isWeb ? navigateToLanding : undefined}
+            />
+          )}
 
           {/* LOWER SECTION */}
-          <div className={`flex-1 flex min-h-0 relative bg-transparent overflow-hidden ${teaching ? '' : 'p-2 lg:p-4 pt-0 gap-4'}`}>
+          <div inert={planning} className={`flex-1 flex min-h-0 relative overflow-hidden ${teaching ? '' : 'gap-3 p-2 lg:p-3'}`}>
 
             {/* Modals & Overlays */}
             <GsapInteractionEffects />
@@ -388,6 +349,7 @@ const App: React.FC = () => {
               onClose={closeScreen}
               onSamplePromptClick={(prompt) => {
                 setChatInputText(prompt);
+                openEditor();
                 if (!isAiDrawerOpen) toggleAiDrawer();
               }}
             />
@@ -395,118 +357,17 @@ const App: React.FC = () => {
             <AssistiveDock />
             <VoiceHost />
 
-            {/* Mobile Sidebar Overlay */}
-            <AnimatePresence>
-              {isSidebarOpen && isMobileLayout && !teaching && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-30 lg:hidden"
-                />
-              )}
-            </AnimatePresence>
+            {/* 2. LEFT: the lesson in order */}
+            {!teaching && isPanelOpen && !isWide && <div onClick={() => setPanelOpen(false)} className="fixed inset-0 z-30 bg-ink/20" />}
+            {!teaching && (isWide || isPanelOpen) && (
+              <aside aria-label="Alur pelajaran" className={`flex shrink-0 flex-col overflow-hidden rounded-surface bg-white ${isWide ? 'w-60' : 'absolute inset-y-2 left-2 z-40 w-72 shadow-float'}`}>
+                <LessonPanel onPick={() => setPanelOpen(false)} />
+              </aside>
+            )}
 
-            {/* 2. LEFT SIDEBAR (NAVIGATION) */}
-            <AnimatePresence initial={false}>
-              {isSidebarOpen && !teaching && (
-                <motion.aside
-                  initial={{ width: 0, opacity: 0, x: -20 }}
-                  animate={{ width: '16.25rem', opacity: 1, x: 0 }}
-                  exit={{ width: 0, opacity: 0, x: -20 }}
-                  transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute lg:relative left-2 top-0 bottom-2 lg:left-0 lg:bottom-0 max-h-full bg-white/95 backdrop-blur-xl rounded-4xl flex flex-col z-40 lg:z-10 shrink-0 border border-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden"
-                >
-                  <div className="w-65 h-full flex flex-col">
-                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                    <LessonOutline onAsk={askAssistant} onTeach={startTeaching} />
-                    <nav
-                      onClick={() => { if (isMobileLayout) setIsSidebarOpen(false); }}
-                      className="px-4 py-5 space-y-1.5"
-                    >
-                      {/* 1. Whiteboard Core */}
-                      <SidebarItem icon={Square} label={t('whiteboard', 'Papan Tulis')} active={openedScreen === null} onClick={closeScreen} />
-                      {/* 2. History */}
-                      <SidebarItem icon={Clock} label={t('history', 'Riwayat Sesi')} active={openedScreen === 'history'} onClick={() => openScreen('history')} />
-                      {/* 3. Export & Import */}
-                      <SidebarItem icon={Download} label={t('exportImport', 'Ekspor & Impor')} active={openedScreen === 'export'} onClick={() => openScreen('export')} />
-                      {/* 4. Settings */}
-                      <SidebarItem icon={Settings} label={t('settings', 'Pengaturan')} active={openedScreen === 'settings'} onClick={() => openScreen('settings')} />
-                      {/* 5. Guide */}
-                      <SidebarItem icon={HelpCircle} label={t('userGuide', 'Panduan Guru')} active={openedScreen === 'guide'} onClick={() => openScreen('guide')} />
-
-                      {/* Kelas mode: bigger text and 56 px touch targets for the board used standing up. */}
-                      <SidebarItem
-                        icon={Presentation}
-                        label="Mode Kelas"
-                        pressed={density === 'kelas'}
-                        onClick={toggleDensity}
-                      />
-
-                      {/* Mobile-only shortcuts for header actions hidden on small screens */}
-                      <div className="sm:hidden">
-                        <SidebarItem
-                          icon={Share2}
-                          label={t('share', 'Bagikan')}
-                          active={false}
-                          onClick={() => openScreen('share')}
-                        />
-                      </div>
-
-                      {/* 6. Landing / About (Web Only) */}
-                      {isWeb && (
-                        <SidebarItem
-                          icon={Home}
-                          label={t('aboutHome', 'Beranda / Info')}
-                          active={false}
-                          onClick={navigateToLanding}
-                        />
-                      )}
-                    </nav>
-                    </div>
-
-                    <div className="p-5 border-t border-slate-100/80 space-y-4 bg-slate-50/50">
-                      <div className="flex items-center gap-3 px-2 py-2 rounded-2xl hover:bg-white hover:shadow-sm transition-all cursor-pointer group">
-                        <div className="w-11 h-11 rounded-[1.1rem] shadow-sm bg-trido flex items-center justify-center text-white font-black text-lg shrink-0">
-                          {userName.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          {isEditingName ? (
-                            <form 
-                              onSubmit={(e) => { 
-                                e.preventDefault(); 
-                                if (editNameValue.trim()) setUserName(editNameValue); 
-                                setIsEditingName(false); 
-                              }}
-                              className="flex items-center gap-1"
-                            >
-                              <input
-                                autoFocus
-                                value={editNameValue}
-                                onChange={(e) => setEditNameValue(e.target.value)}
-                                className="text-[14px] font-bold text-ink border-b border-trido/70 outline-none bg-transparent w-full"
-                                onBlur={() => { if (editNameValue.trim()) setUserName(editNameValue); setIsEditingName(false); }}
-                              />
-                              <button type="submit" className="text-trido"><Check size={14} /></button>
-                            </form>
-                          ) : (
-                            <div className="flex items-center gap-1.5" onClick={() => { setEditNameValue(userName); setIsEditingName(true); }}>
-                              <div className="text-[14px] font-bold text-ink truncate">{userName}</div>
-                              <Pencil size={12} className="text-ink/60 opacity-0 group-hover:opacity-100 transition-opacity" />
-                            </div>
-                          )}
-                          <div className="text-[12px] text-ink/65 font-medium">{t('classTeacher', 'Pengajar Kelas')}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </motion.aside>
-              )}
-            </AnimatePresence>
-
-            {/* 3 & 4. CANVAS AREA & VERTICAL TOOLBAR */}
-            <main className={`@container flex-1 min-w-0 relative h-full bg-white overflow-hidden flex flex-col ${teaching ? '' : 'rounded-sheet lg:rounded-[2.5rem] border-2 border-trido/15 shadow-float'}`}>
+            {/* 3. CENTRE: the board, and under it the notes for the section being looked at */}
+            <div className={`flex min-w-0 flex-1 flex-col ${teaching ? '' : 'gap-2'}`}>
+            <main className={`@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-white ${teaching ? '' : 'rounded-surface'}`}>
 
                {/* Dot Grid Background */}
                <div
@@ -518,47 +379,15 @@ const App: React.FC = () => {
                />
 
                {/* Canvas Container */}
-               <div data-board-root data-teaching={teaching || undefined} data-drawing={activeTool !== 'SELECT' || undefined} className={`absolute inset-0 z-0 flex overflow-hidden ${teaching ? '' : 'rounded-4xl'}`}>
+               {/* One section on the board at a time, the same while preparing and teaching. */}
+               {focusedCard && <style>{`[data-board-root] [data-widget-root]:not([data-card="${focusedCard}"]) { visibility: hidden; }`}</style>}
+               <div data-board-root data-teaching={teaching || undefined} data-drawing={activeTool !== 'SELECT' || undefined} className="absolute inset-0 z-0 flex overflow-hidden">
                    <CanvasManager onCanvasReady={handleCanvasReady} />
                </div>
 
-               {/* Page Navigation Indicator */}
-               {!teaching && <div className="absolute top-[4.75rem] right-3 @4xl:top-auto @4xl:right-auto @4xl:bottom-6 @4xl:left-6 z-10 flex items-center gap-1.5 p-1.5 max-w-[70%] overflow-x-auto @4xl:max-w-none @4xl:overflow-visible bg-white/95 backdrop-blur-xl rounded-full shadow-lg border-2 border-trido/15">
-                {pages.map((_, idx) => (
-                  <button
-                    key={idx}
-                    disabled={isThinking || isActing}
-                    onClick={() => switchPage(idx)}
-                    className={`min-w-[34px] h-8 px-2.5 rounded-full text-[13px] font-black transition-all cursor-pointer ${
-                      isThinking || isActing ? 'opacity-50 cursor-not-allowed' : ''
-                    } ${
-                      currentPageIndex === idx 
-                        ? 'bg-trido text-white shadow-sm ring-2 ring-sun' 
-                        : 'text-ink/65 hover:bg-ink/5 hover:text-ink'
-                    }`}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-                <div className="w-px h-4 bg-ink/15 mx-1" />
-                <button 
-                  disabled={isThinking || isActing}
-                  onClick={() => addPage()}
-                  className={`w-8 h-8 flex items-center justify-center rounded-full text-ink/65 transition-all cursor-pointer ${
-                    isThinking || isActing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-ink/5 hover:text-trido'
-                  }`}
-                  title={t('addNewPage', 'Tambah Halaman Baru')}
-                >
-                  <Plus size={16} strokeWidth={2.5} />
-                </button>
-              </div>}
-
                {/* UI Overlay for Toolbar/Controls (mapped in ChatInterface) */}
                {canvasRef.current && (
-                 <>
                  <ChatInterface canvasRef={canvasRef} />
-                 {!teaching && <BoardWelcome canvasRef={canvasRef} onOpenSettings={() => openScreen('settings')} onRun={askAssistant} />}
-                 </>
                )}
 
                {teaching && <TeachChrome title={lessonTitle} onAsk={askAssistant} />}
@@ -585,17 +414,21 @@ const App: React.FC = () => {
                  )}
                </AnimatePresence>
             </main>
+            {!teaching && <SectionBar onAsk={askAssistant} />}
+            </div>
 
-            {/* AI Assistant Sidebar (Right) */}
+            {/* 4. RIGHT: the Asisten, beside the board (over it on small screens and while teaching) */}
             <AnimatePresence>
               {isAiDrawerOpen && (
                 <motion.aside
-                  data-board-cover="right"
+                  data-board-cover={isWide && !teaching ? undefined : 'right'}
                   initial={{ x: '100%', opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: '100%', opacity: 0 }}
                   transition={spring.smooth}
-                  className={`absolute right-4 lg:right-8 ${teaching ? 'top-4 bottom-28' : 'top-4 lg:top-8 bottom-4 lg:bottom-8'} w-[calc(100%-2rem)] sm:w-95 bg-white rounded-sheet border border-ink/10 flex flex-col z-50 shadow-float overflow-hidden`}
+                  className={`flex flex-col overflow-hidden bg-white ${isWide && !teaching
+                    ? 'w-80 xl:w-84 shrink-0 rounded-surface'
+                    : `absolute right-2 z-50 w-[calc(100%-1rem)] sm:w-95 rounded-sheet border border-ink/10 shadow-float ${teaching ? 'top-4 bottom-28' : 'top-2 bottom-2'}`}`}
                 >
                   {/* Header */}
                   <div className="h-16 lg:h-18 border-b border-ink/10 flex items-center justify-between px-5 font-sans bg-white/70">
@@ -643,6 +476,7 @@ const App: React.FC = () => {
                     {!statusConfig.ready && (
                       <div role="status" className="p-4 rounded-surface bg-paper border border-ink/10 text-sm leading-relaxed text-ink flex flex-col gap-3">
                         <p>{statusConfig.detail}</p>
+                        {statusConfig.action === 'PULL_MODEL' && <Button onClick={pullOllamaModel} className="self-start">Unduh model</Button>}
                         <Button onClick={() => openScreen('settings')} className="self-start">{language === 'id' ? 'Atur AI' : 'Set up AI'}</Button>
                       </div>
                     )}

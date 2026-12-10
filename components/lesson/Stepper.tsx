@@ -15,7 +15,7 @@ export const Stepper: React.FC<{ current: number }> = ({ current }) => (
         <span className={`grid size-6 place-items-center rounded-full text-xs ${i === current ? 'bg-trido text-white' : i < current ? 'bg-emerald-700 text-white' : 'bg-white text-ink/65'}`}>
           {i < current ? <Check size={14} strokeWidth={3} aria-hidden /> : i + 1}
         </span>
-        <span className={i === current ? '' : 'hidden 2xl:inline'}>{name}</span>
+        <span className={i === current ? '' : 'hidden xl:inline'}>{name}</span>
       </li>
     ))}
   </ol>
