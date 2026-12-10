@@ -8,6 +8,7 @@ import { CONFIG } from '../../constants.js';
 import { AiRequestError, classifyAiError, normalizeStatus } from '../../server/aiErrors.js';
 import { extractToken, getApiToken, tokenMatches } from '../../server/apiAuth.js';
 import { combineSignals } from '../../server/abortUtil.js';
+import { checkUsage, type UsageKind } from '../../server/usageLimit.js';
 import {
   buildVertexUrl,
   getInlineCredentials,
@@ -51,6 +52,15 @@ export const checkApiToken = (req: any, res: any): boolean => {
   if (!expected) return true;
   if (tokenMatches(extractToken(req.headers || {}), expected)) return true;
   res.status(401).json({ error: 'Token API tidak valid.', code: 'unauthorized', retryable: false });
+  return false;
+};
+
+/** Refuses other websites and callers over their budget. Returns true if the request may proceed. */
+export const checkUsageBudget = (req: any, res: any, kind: UsageKind): boolean => {
+  const refusal = checkUsage(req, kind);
+  if (!refusal) return true;
+  if (refusal.retryAfter) res.setHeader('Retry-After', String(refusal.retryAfter));
+  res.status(refusal.status).json({ error: refusal.error, code: refusal.code, retryable: refusal.status === 429 });
   return false;
 };
 

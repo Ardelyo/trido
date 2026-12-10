@@ -60,17 +60,17 @@ Trido supports a **Hybrid Cloud + 100% Offline Local AI** architecture configura
 
 | Mode | Model(s) | Requirements | Cost & Privacy |
 |------|----------|--------------|----------------|
-| **🏠 Ollama Local (Offline)** | `trido-model:latest` (9B Flagship)<br>`trido-gemma:2b` / `gemma4:e2b` (Edge) | [Ollama](https://ollama.com) installed locally (1-click download inside Settings) | **100% Free Forever & 100% Offline** |
+| **🏠 Ollama Local (Offline)** | `gemma4:e2b` (download from Settings), or `trido-model` / `trido-gemma:2b` built from `scripts/` | [Ollama](https://ollama.com) installed locally | Free; the fallback assistant runs offline |
 | **✨ Google Gemini Cloud** | `gemini-3.8-flash` (Default)<br>`gemini-2.5-flash` / `gemini-2.5-pro` | Personal [Google AI Studio API Key](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`) | Free tier available; key stored locally in browser |
-| **🌐 Vertex AI (Demo / Enterprise)** | `gemini-3.8-flash`<br>`gemma-4-31b-it` | `GOOGLE_CLOUD_PROJECT` (Built-in `gemma4good` demo project enabled for evaluation) | Evaluation demo *(Note: built-in demo cloud will not be free forever; use Ollama Local or a personal API key for long-term use)* |
+| **🌐 Vertex AI (hosted site)** | `gemini-3.8-flash` | `GOOGLE_CLOUD_PROJECT` and credentials on the server | Funded by the publisher, with daily limits |
 
 ### Pulling Local Trido Models via Ollama
 ```bash
-ollama pull trido-model:latest
+ollama pull ornith-1.5:9b && ollama create trido-model -f scripts/Modelfile.trido-model
 # or lightweight edge model (2.5 GB):
 ollama pull gemma4:e2b
 ```
-*(You can also download and calibrate these models in **1 click** directly inside Trido's Settings menu.)*
+*(Settings can download `gemma4:e2b` for you.)*
 
 ---
 

@@ -1,4 +1,4 @@
-import { applyCors, callVertex, checkApiToken, clientAbortSignal, readBody, resolveApiModel, sendHandlerError, sendInvalidRequest } from '../_lib/common.js';
+import { applyCors, callVertex, checkApiToken, checkUsageBudget, clientAbortSignal, readBody, resolveApiModel, sendHandlerError, sendInvalidRequest } from '../_lib/common.js';
 import { generateSchema, parseBody } from '../../server/requestSchemas.js';
 
 type SharedTools = {
@@ -34,6 +34,7 @@ export default async function handler(req: any, res: any) {
   if (applyCors(req, res, 'POST, OPTIONS')) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!checkApiToken(req, res)) return;
+  if (!checkUsageBudget(req, res, 'generate')) return;
 
   try {
     const parsed = parseBody(generateSchema, readBody(req));

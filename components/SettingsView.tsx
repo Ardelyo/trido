@@ -53,6 +53,9 @@ const AgentAdvanced: React.FC = () => {
   );
 };
 
+/** The one local model Ollama's registry has for this; the "trido-*" ones are built from scripts/. */
+const DOWNLOADABLE = 'gemma4:e2b';
+
 export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   const { t } = useTranslation();
   const {
@@ -99,6 +102,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
     setIsPullingModel(true);
     setPullProgress({ status: 'Memulai pengunduhan model...' });
+    setSelectedOllamaModel(DOWNLOADABLE);
+    keep('selected_ollama_model', DOWNLOADABLE);
 
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
@@ -111,7 +116,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
         },
         signal,
         body: JSON.stringify({
-          model: selectedOllamaModel,
+          model: DOWNLOADABLE,
           ollamaUrl: ollamaUrl,
           stream: true
         })
@@ -239,8 +244,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                     <Field label="Model di komputer ini">
                       {(id) => (
                         <select id={id} className={inputClass} value={selectedOllamaModel} onChange={(e) => { setSelectedOllamaModel(e.target.value); keep('selected_ollama_model', e.target.value); }}>
-                          <option value="trido-model:latest">Trido lengkap (butuh komputer kuat)</option>
-                          <option value="trido-gemma:2b">Trido ringan</option>
+                          {!installed.includes(DOWNLOADABLE) && <option value={DOWNLOADABLE}>Gemma 4 ringan (bisa diunduh di sini)</option>}
+                          {selectedOllamaModel !== DOWNLOADABLE && !installed.includes(selectedOllamaModel) && <option value={selectedOllamaModel}>{selectedOllamaModel} (belum terpasang)</option>}
                           {installed.map((m) => <option key={m} value={m}>{m} (terpasang)</option>)}
                         </select>
                       )}
@@ -249,7 +254,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                       <p className="text-sm font-semibold text-emerald-800">Model sudah terpasang.</p>
                     ) : (
                       <div>
-                        <Button onClick={handlePullModel} disabled={isPullingModel} icon={<Download size={16} />}>Unduh model</Button>
+                        <Button onClick={handlePullModel} disabled={isPullingModel} icon={<Download size={16} />}>Unduh Gemma 4 ringan</Button>
                         {pullProgress && (
                           <div className="mt-2" role="status">
                             <div className="h-2 overflow-hidden rounded-full bg-ink/10">
