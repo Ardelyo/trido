@@ -105,7 +105,15 @@ const getAccessToken = async (): Promise<string | null | undefined> => {
 };
 
 /** POSTs a generateContent payload to Vertex with a hard timeout; errors carry `.status`. */
+/** The public site's AI is Claude (server/agentGateway.ts). Vertex stays off there unless asked for. */
+export const hostedVertexOn = (): boolean => process.env.HOSTED_VERTEX === 'on';
+
 export const callVertex = async (model: string, payload: unknown, signal?: AbortSignal): Promise<any> => {
+  if (!hostedVertexOn()) {
+    const err: any = new Error('Vertex AI is switched off on this site.');
+    err.status = 503;
+    throw err;
+  }
   const { projectId, location } = getVertexTarget();
   const url = buildVertexUrl(projectId, location, model);
   const token = await getAccessToken();

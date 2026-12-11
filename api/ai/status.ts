@@ -1,4 +1,4 @@
-import { applyCors, readBody, sendInvalidRequest } from '../_lib/common.js';
+import { applyCors, hostedVertexOn, readBody, sendInvalidRequest } from '../_lib/common.js';
 import { sanitizeModelId } from '../../server/modelAllowlist.js';
 import { statusSchema, parseBody } from '../../server/requestSchemas.js';
 import { isVertexConfigured, resolveVertexLocation, resolveVertexModel, resolveVertexProject } from '../../server/vertexConfig.js';
@@ -12,7 +12,7 @@ export default async function handler(req: any, res: any) {
     const body = parsed.data;
 
     // Vertex counts as configured only with an explicit project, credentials, or AI_MODE=vertex (B23).
-    const hasVertex = isVertexConfigured() && resolveVertexProject() !== null;
+    const hasVertex = hostedVertexOn() && isVertexConfigured() && resolveVertexProject() !== null;
     const vertexLocation = resolveVertexLocation();
 
     const envVertexModel = resolveVertexModel();

@@ -13,8 +13,8 @@ import { useAiStatus } from '../hooks/useAiStatus';
 import { useAiStatusView } from '../services/aiStatus';
 import { useDensity } from '../services/density';
 import { AgentSettingsSection } from './AgentSettingsSection';
-import { AGENT_PROVIDERS, useAgentConfig } from '../services/agentConfig';
-import { SERVER_AI_MODELS } from '../constants';
+import { useAgentConfig } from '../services/agentConfig';
+import { isLocalApp } from '../utils/electron';
 
 interface SettingsViewProps {
   onClose: () => void;
@@ -37,37 +37,6 @@ const keep = (key: string, value: string) => {
   try { localStorage.setItem(key, value); } catch { /* private mode: this visit only */ }
 };
 
-/** Which agent team and model answer: only for those who know they want to change it. */
-const AgentAdvanced: React.FC = () => {
-  const cfg = useAgentConfig();
-  const preset = AGENT_PROVIDERS.find((p) => p.id === cfg.provider) || AGENT_PROVIDERS[0];
-  return (
-    <>
-      <SwitchRow label="Pakai tim agen di Asisten" hint="Kalau mati, Asisten memakai AI cadangan di bawah." on={cfg.enabled} onToggle={() => cfg.setConfig({ enabled: !cfg.enabled })} />
-      <Field label="Model AI Trido (uji coba)" hint="Berlaku saat Anda tidak memakai kunci sendiri.">
-        {(id) => (
-          <select id={id} className={inputClass} value={cfg.serverModel} onChange={(e) => cfg.setConfig({ serverModel: e.target.value })}>
-            <option value="">Bawaan situs</option>
-            {SERVER_AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-          </select>
-        )}
-      </Field>
-      <Choice
-        label="Waktu berpikir AI Trido"
-        value={cfg.serverEffort}
-        options={[['', 'Bawaan'], ['low', 'Cepat'], ['medium', 'Lebih teliti']]}
-        onChange={(serverEffort) => cfg.setConfig({ serverEffort })}
-      />
-      <Field label="Model tim agen (kunci sendiri)">
-        {(id) => <input id={id} className={inputClass} value={cfg.model} placeholder={preset.model || 'nama-model'} onChange={(e) => cfg.setConfig({ model: e.target.value })} />}
-      </Field>
-      <Field label="Alamat penyedia">
-        {(id) => <input id={id} className={inputClass} value={cfg.router} placeholder={preset.router || 'https://…/v1'} onChange={(e) => cfg.setConfig({ router: e.target.value })} />}
-      </Field>
-    </>
-  );
-};
-
 /** The one local model Ollama's registry has for this; the "trido-*" ones are built from scripts/. */
 const DOWNLOADABLE = 'gemma4:e2b';
 
@@ -87,6 +56,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     experimentalConfig, setExperimentalConfig,
     isAssistiveMode, toggleAssistiveMode,
   } = useStore();
+  const agents = useAgentConfig();
+  const local = isLocalApp();
   const density = useDensity((s) => s.density);
   const toggleDensity = useDensity((s) => s.toggleDensity);
   const status = useAiStatusView((s) => s.status);
@@ -240,14 +211,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
             <AgentSettingsSection />
 
             <details className="rounded-sheet bg-white px-5 sm:px-6">
-              <summary className="flex min-h-14 cursor-pointer items-center font-display text-base font-bold text-ink">Lanjutan: AI tanpa internet, model, server</summary>
+              <summary className="flex min-h-14 cursor-pointer items-center font-display text-base font-bold text-ink">AI cadangan dan tanpa internet</summary>
               <div className="space-y-5 pb-6">
-                <AgentAdvanced />
-                <SwitchRow label="Ubah diagram yang sudah ada" hint="Permintaan perbaikan mengubah diagram di papan, bukan membuat salinan baru." on={experimentalConfig.jevModeEnabled !== false} onToggle={() => experiment('jevModeEnabled')} />
+                <SwitchRow label="Pakai tim agen di Asisten" hint="Kalau mati, Asisten memakai AI cadangan di bawah." on={agents.enabled} onToggle={() => agents.setConfig({ enabled: !agents.enabled })} />
                 <Choice
-                  label="AI cadangan bila tim agen tidak dipakai"
+                  label="AI cadangan"
                   value={aiPreference}
-                  options={[['auto', 'Otomatis'], ['ollama', 'Di komputer ini (Ollama)'], ['gemini', 'Gemini'], ['vertex', 'Vertex']]}
+                  options={[['auto', 'Otomatis'], ['ollama', 'Di komputer ini (Ollama)'], ['gemini', 'Gemini'], ...(local || usesVertex ? [['vertex', 'Vertex'] as [typeof aiPreference, string]] : [])]}
                   onChange={(v) => { setAiPreference(v); keep('ai_preference', v); }}
                 />
 
@@ -318,13 +288,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
         {tab === 'suara' && (
           <>
             <Group title="Suara">
-              <Choice
-                label="Mengenali ucapan"
-                hint="Di perangkat ini bekerja tanpa internet. Bawaan browser lebih ringan."
-                value={transcribeMode}
-                options={[['faster_whisper', 'Di perangkat ini'], ['webspeech', 'Bawaan browser']]}
-                onChange={(v) => { setTranscribeMode(v); keep('trido_transcribe_mode', v); }}
-              />
+              {/* Only the desktop or locally run app can recognise speech by itself. */}
+              {local && (
+                <Choice
+                  label="Mengenali ucapan"
+                  hint="Di perangkat ini bekerja tanpa internet. Bawaan browser lebih ringan."
+                  value={transcribeMode}
+                  options={[['faster_whisper', 'Di perangkat ini'], ['webspeech', 'Bawaan browser']]}
+                  onChange={(v) => { setTranscribeMode(v); keep('trido_transcribe_mode', v); }}
+                />
+              )}
               <SwitchRow label="Bunyi saat Trido bekerja" on={sound} onToggle={() => { keep('trido_sound', sound ? 'off' : 'on'); setSound(!sound); }} />
             </Group>
             <Group title="Mudah dilihat dan disentuh">
@@ -347,6 +320,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               <Choice label={t('theme', 'Warna papan')} value={theme === 'dark' ? 'dark' : 'light'} options={[['light', t('light', 'Terang')], ['dark', t('dark', 'Gelap')]]} onChange={(v) => { if (v !== theme) toggleTheme(); }} />
             </Group>
             <Group title="Menulis dan alat">
+              <SwitchRow label="Ubah diagram yang sudah ada" hint="Permintaan perbaikan mengubah diagram di papan, bukan membuat salinan baru." on={experimentalConfig.jevModeEnabled !== false} onToggle={() => experiment('jevModeEnabled')} />
               <SwitchRow label="Haluskan tulisan tangan" on={!!experimentalConfig.smoothInkingEnabled} onToggle={() => experiment('smoothInkingEnabled')} />
               <SwitchRow label="Timer berbentuk lingkaran" hint="Sisa waktu terlihat dari belakang kelas." on={!!experimentalConfig.visualTimerEnabled} onToggle={() => experiment('visualTimerEnabled')} />
             </Group>
