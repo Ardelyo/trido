@@ -17,6 +17,7 @@ export default async function handler(req: any, res: any) {
     ip: clientIp(req),
     origin: req.headers?.origin,
     host: req.headers?.host,
+    cookie: req.headers?.cookie,
     body: readBody(req),
     signal: controller.signal,
   });

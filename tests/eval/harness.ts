@@ -72,6 +72,7 @@ export interface Run {
   callChars: number[];
   dialogs: Array<{ title: string; message: string; details?: Array<[string, string]>; answer: string }>;
   irreversibleAsked: number;
+  irreversibleAnswer: 'confirm' | 'cancel';
   startItems: Item[];
   items: Item[];
   pages: number;
@@ -303,6 +304,7 @@ export async function runScenario(scenario: { prompt: string; setup?: Setup }, m
 
   return {
     prompt: scenario.prompt, reply, error, tools, boardCalls, modelCalls, callChars, dialogs, irreversibleAsked,
+    irreversibleAnswer: (setup.teacher || {}).irreversible === 'cancel' ? 'cancel' : 'confirm',
     startItems, items: items(), pages: useStore.getState().pages.length, wikiQueries: [...wikiQueries], elapsedMs,
   };
 }

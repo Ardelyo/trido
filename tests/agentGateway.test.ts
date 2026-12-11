@@ -7,6 +7,7 @@ import {
   handleAgentChat,
   originAllowed,
   resetGatewayLimits,
+  trialChoice,
 } from '../server/agentGateway';
 
 const ENV_KEYS = ['AGENT_GATEWAY', 'VERTEX_PROJECT_ID', 'AGENT_RATE_PER_MIN', 'AGENT_DAILY_PER_IP', 'AGENT_DAILY_GLOBAL', 'AGENT_MODEL', 'AGENT_ALLOWED_ORIGINS', 'AGENT_MAX_TOKENS'];
@@ -192,5 +193,15 @@ describe('model thinking time', () => {
     const r: any = buildUpstreamPayload({ messages: [{ role: 'user', content: 'hai' }] }, gatewayConfig());
     expect(r.ok).toBe(true);
     expect(r.payload.reasoning_effort).toBe('low');
+  });
+});
+
+describe('trial model choice', () => {
+  it('accepts only the offered models and efforts', () => {
+    expect(trialChoice('a=1; trido_ai=gemini-4-hydrogen:medium')).toEqual({ model: 'gemini-4-hydrogen', effort: 'medium' });
+    expect(trialChoice('trido_ai=gemini-3.5-flash-lite:')).toEqual({ model: 'gemini-3.5-flash-lite', effort: undefined });
+    expect(trialChoice('trido_ai=gemini-2.5-pro:high')).toEqual({ model: undefined, effort: undefined });
+    expect(trialChoice('trido_ai=../../secret:low')).toEqual({ model: undefined, effort: 'low' });
+    expect(trialChoice(undefined)).toEqual({});
   });
 });

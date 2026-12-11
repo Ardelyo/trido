@@ -57,3 +57,12 @@ metadata.json
 # Empty directories
 lib/
 .vercel
+
+# Secrets: any env file or key file, anywhere in the project
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
+application_default_credentials.json

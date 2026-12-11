@@ -68,3 +68,13 @@ export const CONFIG = {
     autoSaveDebounceMs: 3000,
   },
 } as const;
+
+/** Models a visitor may try on Trido's own AI. The server accepts nothing outside these lists. */
+export const SERVER_AI_MODELS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+];
+export const SERVER_AI_EFFORTS = ['low', 'medium'] as const;
+/** The trial choice travels as a cookie, so the agent runtime stays unchanged. */
+export const SERVER_AI_COOKIE = 'trido_ai';

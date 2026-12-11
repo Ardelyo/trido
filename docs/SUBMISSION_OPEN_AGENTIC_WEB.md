@@ -47,7 +47,8 @@ needs, and a team of agents puts it on the board.
 Before 11 November 2026 Trido was a smartboard with a single server-side AI call and no agent files.
 Since then: the agent network, manifest and in-browser runtime; the default model gateway with
 limits; web grounding with citations; the whole-lesson generator with teacher preview; voice control;
-the four-step teaching flow; the cross-site bridge and partner call; security hardening and tests.
+the four-step teaching flow; the cross-site bridge and partner call; a 26-scenario agent evaluation
+and the instruction fixes it led to; security hardening and tests.
 
 ## Testing instructions
 
@@ -59,7 +60,8 @@ The interface is in Indonesian. No account or key is needed.
 4. Type: `Pasang timer 10 menit` (set a 10 minute timer).
 5. Cross-site call, type: `Tanya VoiceLoom: jadikan ini kalimat pendek untuk dibacakan: Air laut
    menguap, menjadi awan, lalu turun sebagai hujan.` Press **Izinkan sekali** (allow once) on the card.
-6. Your own model (optional): menu **...** > **Pengaturan** > **Asisten AI**.
+6. Your own model (optional): menu **...** > **Pengaturan** > **Asisten AI**. Under **Lanjutan** you can
+   also try the other offered default models and a longer thinking time.
 
 ## Third-party services
 

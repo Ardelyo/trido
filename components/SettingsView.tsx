@@ -14,6 +14,7 @@ import { useAiStatusView } from '../services/aiStatus';
 import { useDensity } from '../services/density';
 import { AgentSettingsSection } from './AgentSettingsSection';
 import { AGENT_PROVIDERS, useAgentConfig } from '../services/agentConfig';
+import { SERVER_AI_MODELS } from '../constants';
 
 interface SettingsViewProps {
   onClose: () => void;
@@ -43,7 +44,21 @@ const AgentAdvanced: React.FC = () => {
   return (
     <>
       <SwitchRow label="Pakai tim agen di Asisten" hint="Kalau mati, Asisten memakai AI cadangan di bawah." on={cfg.enabled} onToggle={() => cfg.setConfig({ enabled: !cfg.enabled })} />
-      <Field label="Model tim agen">
+      <Field label="Model AI Trido (uji coba)" hint="Berlaku saat Anda tidak memakai kunci sendiri.">
+        {(id) => (
+          <select id={id} className={inputClass} value={cfg.serverModel} onChange={(e) => cfg.setConfig({ serverModel: e.target.value })}>
+            <option value="">Bawaan situs</option>
+            {SERVER_AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        )}
+      </Field>
+      <Choice
+        label="Waktu berpikir AI Trido"
+        value={cfg.serverEffort}
+        options={[['', 'Bawaan'], ['low', 'Cepat'], ['medium', 'Lebih teliti']]}
+        onChange={(serverEffort) => cfg.setConfig({ serverEffort })}
+      />
+      <Field label="Model tim agen (kunci sendiri)">
         {(id) => <input id={id} className={inputClass} value={cfg.model} placeholder={preset.model || 'nama-model'} onChange={(e) => cfg.setConfig({ model: e.target.value })} />}
       </Field>
       <Field label="Alamat penyedia">

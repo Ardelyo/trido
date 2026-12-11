@@ -3,6 +3,7 @@
  * uses (OpenAI-style streaming and tool calls). Nothing here reads or stores a key: the caller
  * passes it in from the environment for one run.
  */
+import { providerRefused } from '../../scripts/evalGuard';
 import { evaluate } from './checks';
 import { runScenario, type ModelLike, type Run } from './harness';
 import { judgeRun } from './judge';
@@ -75,16 +76,23 @@ export async function runLive(opts: LiveOptions): Promise<{ results: ScenarioRes
     const row: ScenarioResult = { id: scenario.id, category: scenario.category, trials: [] };
     for (let t = 1; t <= trials; t++) {
       let trial: Trial;
+      let said = '';
+      let refusal = '';
       tag = `${scenario.id}-${t}`;
       try {
         const run = await runScenario(scenario, client, { model: opts.model });
         trial = await scoreRun(scenario, run, judge);
+        refusal = [run.error, trial.judge?.reason].find(providerRefused) || '';
+        // For a failed trial, show what the agent did, so the cause can be read in the log.
+        if (!trial.pass) said = ` | tools: ${run.tools.map((c) => c.tool).join(',')} | reply: ${run.reply.replace(/\s+/g, ' ').slice(0, 220)}`;
       } catch (err: any) {
         // A crash is a failed trial, not a stopped evaluation.
         trial = { pass: false, fails: [`crash: ${String(err?.message || err).slice(0, 160)}`], modelCalls: 0, toolCalls: 0, elapsedMs: 0, maxCallChars: 0 };
       }
+      // A refusal is not a bad answer. Stop the whole run instead of asking again.
+      if (refusal) throw new Error(`Evaluation stopped, the provider refused: ${refusal}`);
       row.trials.push(trial);
-      opts.onProgress?.(`${scenario.id} ${t}/${trials}: ${trial.pass ? 'pass' : `FAIL ${trial.fails.join(', ') || trial.judge?.reason || ''}`}`);
+      opts.onProgress?.(`${scenario.id} ${t}/${trials}: ${trial.pass ? 'pass' : `FAIL ${trial.fails.join(', ') || trial.judge?.reason || ''}`}${said}`);
     }
     results.push(row);
   }

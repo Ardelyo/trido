@@ -12,7 +12,7 @@
  * Shared by the Vercel handler (api/agent/v1/*) and the Express server (server.ts).
  * Relative imports use ".js" suffixes so the module also resolves in a native-ESM bundle.
  */
-import { CONFIG } from '../constants.js';
+import { CONFIG, SERVER_AI_COOKIE, SERVER_AI_EFFORTS, SERVER_AI_MODELS } from '../constants.js';
 import { combineSignals } from './abortUtil.js';
 import { SlidingWindowLimiter } from './rateLimit.js';
 import {
@@ -104,6 +104,20 @@ export const originAllowed = (origin: string | null | undefined, host: string | 
   return gatewayConfig().extraOrigins.some((o) => hostOf(o) === originHost || o === origin);
 };
 
+/**
+ * The model and thinking time a visitor chose to try (cookie "model:effort"). Anything outside the
+ * lists is ignored, so the cookie can never pick a model the site did not offer.
+ */
+export const trialChoice = (cookie: string | null | undefined): { model?: string; effort?: (typeof SERVER_AI_EFFORTS)[number] } => {
+  const found = String(cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${SERVER_AI_COOKIE}=`));
+  if (!found) return {};
+  const [model, effort] = found.slice(SERVER_AI_COOKIE.length + 1).split(':');
+  return {
+    model: SERVER_AI_MODELS.some((m) => m.id === model) ? model : undefined,
+    effort: SERVER_AI_EFFORTS.find((e) => e === effort),
+  };
+};
+
 const ALLOWED_ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const MAX_BODY_CHARS = 300_000;
 
@@ -177,7 +191,7 @@ export const buildOpenAiUrl = (projectId: string, location: string): string => {
  * :return: The status, headers and body to send back.
  */
 export async function handleAgentChat(
-  input: { ip: string; origin?: string | null; host?: string | null; body: unknown; signal?: AbortSignal },
+  input: { ip: string; origin?: string | null; host?: string | null; cookie?: string | null; body: unknown; signal?: AbortSignal },
   fetchImpl: typeof fetch = fetch,
   now: number = Date.now(),
   getToken: () => Promise<string | null | undefined> = getAccessToken,
@@ -191,7 +205,8 @@ export async function handleAgentChat(
     return fail(403, 'origin_not_allowed', 'AI bawaan Trido hanya bisa dipakai dari situs Trido sendiri.');
   }
 
-  const built = buildUpstreamPayload(input.body, cfg);
+  const choice = trialChoice(input.cookie);
+  const built = buildUpstreamPayload(input.body, { ...cfg, reasoningEffort: choice.effort ?? cfg.reasoningEffort });
   if (built.ok === false) return fail(400, 'invalid_request', built.reason);
 
   // Budgets are checked and charged before the upstream call, so a failing upstream cannot be hammered.
@@ -227,7 +242,7 @@ export async function handleAgentChat(
     const upstream = await fetchImpl(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...built.payload, model: `google/${cfg.model}` }),
+      body: JSON.stringify({ ...built.payload, model: `google/${choice.model ?? cfg.model}` }),
       signal: combineSignals(timeoutMs, input.signal),
     });
     if (!upstream.ok) {

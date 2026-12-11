@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { SERVER_AI_COOKIE } from '../constants';
 import { useStore } from '../store';
 
 /**
@@ -39,6 +40,9 @@ export interface AgentConfig {
   webSearch: 'ask' | 'always' | 'off';
   /** Show the teacher a preview of a generated lesson before it goes on the board. */
   lessonPreview: 'ask' | 'always';
+  /** Trido's own AI only: which model and how long it thinks. Empty = the site's default. */
+  serverModel: string;
+  serverEffort: '' | 'low' | 'medium';
 }
 
 interface AgentConfigState extends AgentConfig {
@@ -46,7 +50,7 @@ interface AgentConfigState extends AgentConfig {
 }
 
 const STORAGE_KEY = 'trido_agent_config';
-const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask' };
+const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask', serverModel: '', serverEffort: '' };
 
 function load(): AgentConfig {
   try {
@@ -59,12 +63,24 @@ function load(): AgentConfig {
   }
 }
 
+/** Tell Trido's AI gateway about the trial choice (a same-origin cookie, no personal data). */
+function sendTrialChoice({ serverModel, serverEffort }: AgentConfig): void {
+  if (typeof document === 'undefined') return;
+  const value = serverModel || serverEffort ? `${serverModel}:${serverEffort}` : '';
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${SERVER_AI_COOKIE}=${value}; Path=/api/agent; SameSite=Strict; Max-Age=${value ? 31536000 : 0}${secure}`;
+}
+
+const initial = load();
+sendTrialChoice(initial);
+
 export const useAgentConfig = create<AgentConfigState>((set, get) => ({
-  ...load(),
+  ...initial,
   setConfig: (patch) => {
     set(patch);
-    const { enabled, provider, apiKey, model, router, webSearch, lessonPreview } = get();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, provider, apiKey, model, router, webSearch, lessonPreview })); } catch { /* private mode */ }
+    const { enabled, provider, apiKey, model, router, webSearch, lessonPreview, serverModel, serverEffort } = get();
+    sendTrialChoice(get());
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, provider, apiKey, model, router, webSearch, lessonPreview, serverModel, serverEffort })); } catch { /* private mode */ }
   },
 }));
 

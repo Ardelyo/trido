@@ -378,6 +378,7 @@ async function startServer() {
       ip: clientIp(req),
       origin: req.headers.origin,
       host: req.headers.host,
+      cookie: req.headers.cookie,
       body: req.body,
       signal: controller.signal,
     });
