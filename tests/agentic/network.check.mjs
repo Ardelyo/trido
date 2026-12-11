@@ -308,7 +308,7 @@ test("a whole lesson goes to the board in one call, positions are teacher words"
       { phase: "mengaplikasi", title: "Maket", minutes: 35, markdown: "## Buat maket", facts: false },
       { phase: "merefleksi", title: "Renungan", minutes: 15, markdown: "## Apa yang kamu pelajari?", facts: false },
     ],
-    quiz: [{ question: "Apa itu magma?", options: ["Batuan cair", "Air", "Udara"], correctIndex: 0 }],
+    quiz: [{ question: "Apa itu magma?", options: ["Batuan cair", "Air", "Udara"], correctIndex: 0, explanation: "Magma adalah batuan cair di bawah tanah." }],
     sources: [{ title: "Gunung berapi", url: "https://id.wikipedia.org/wiki/Gunung_berapi", site: "id.wikipedia.org" }],
   };
   const model = new ScriptedModel([

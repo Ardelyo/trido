@@ -28,7 +28,7 @@ const phase = (id: string, over: Record<string, unknown> = {}) => ({ phase: id, 
 const lesson = (over: Record<string, unknown> = {}) => ({
   title: 'Gunung api', grade: 'Kelas 5', minutes: 60,
   phases: [phase('memahami', { markdown: 'Magma keluar lewat kawah [1].' }), phase('mengaplikasi', { facts: false }), phase('merefleksi', { facts: false })],
-  quiz: [{ question: 'Apa itu magma?', options: ['Batuan cair', 'Air', 'Udara'], correctIndex: 0 }],
+  quiz: [{ question: 'Apa itu magma?', options: ['Batuan cair', 'Air', 'Udara'], correctIndex: 0, explanation: 'Magma adalah batuan cair di bawah tanah.' }],
   sources: [{ title: 'Gunung berapi', url: 'https://id.wikipedia.org/wiki/Gunung_berapi', site: 'id.wikipedia.org' }],
   ...over,
 });

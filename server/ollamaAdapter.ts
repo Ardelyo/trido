@@ -459,7 +459,7 @@ Rules:
     Format EXACTLY: {
       "title": "string",
       "questions": [
-        { "type": "multiple_choice", "question": "string", "options": ["string", "string", "string", "string"], "correctIndex": number },
+        { "type": "multiple_choice", "question": "string", "options": ["string", "string", "string", "string"], "correctIndex": number, "explanation": "string", "hint": "string" },
         { "type": "essay", "question": "string", "expectedAnswer": "string" }
       ]
     }

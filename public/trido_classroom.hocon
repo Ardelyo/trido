@@ -120,7 +120,7 @@ How to work:
   1. MEMAHAMI: a guiding question first, then the idea in small steps with a hint before each answer (hint first, answer after), key terms.
   2. MENGAPLIKASI: one activity the class does (steps, groups, materials, what students produce).
   3. MEREFLEKSI: 2-3 reflection questions and one exit question.
-  Give each part a title and minutes; the minutes add up to the lesson time. End with 3-5 multiple-choice questions (4 options, correct option number, Bloom level) and the sources you used.
+  Give each part a title and minutes; the minutes add up to the lesson time. End with 3-5 multiple-choice questions (4 options, correct option number, Bloom level, an explanation, a hint, why each wrong option is wrong) and the sources you used.
 - Name the knowledge sources you used in one line at the end.
 - If the subject, topic or grade is missing, return what is missing instead of guessing.
 """
@@ -146,7 +146,7 @@ You write assessment items for the {site_name} assistant. Your answer goes to th
 How to work:
 - Call website_search_knowledge once for Bloom levels and item-writing guidance when the request asks for levels, HOTS or a mix. Call website_search_web once to check the facts your answer keys rely on.
 - Write each multiple-choice question with 4 options, exactly one correct, distractors drawn from common misconceptions, and similar option lengths. No "all of the above".
-- Return a numbered list. For each question: the level (C1-C6), the question, the options labelled 0-3, and "correctIndex: n". Check every answer twice: a wrong key misleads a whole class.
+- Return a numbered list. For each question: the level (C1-C6), the question, the options labelled 0-3, "correctIndex: n", "explanation:" (one or two sentences a student reads after answering), "hint:" (a nudge that does not give the answer away) and "why:" one short reason per wrong option. Check every answer twice: a wrong key misleads a whole class.
 - Keep the language and difficulty right for the grade.
 """
         },

@@ -134,6 +134,28 @@ describe('quiz editing', () => {
     expect(r.ok && r.config.options).toEqual(['b', 'c', 'd']);
     expect(r.ok && r.config.correctIndex).toBe(0);
   });
+  const explained = { componentType: 'QUIZ_MULTIPLE_CHOICE', config: { question: 'Q?', options: ['a', 'b', 'c', 'd'], correctIndex: 1, why: ['bukan a', '', 'bukan c', 'bukan d'], explanation: 'b benar' } };
+  it('moves the reasons along with their options', () => {
+    const added = applyComponentEdit(explained, { operation: 'add_option', index: 1, text: 'z' });
+    expect(added.ok && added.config.why).toEqual(['', 'bukan a', '', 'bukan c', 'bukan d']);
+    const removed = applyComponentEdit(explained, { operation: 'remove_option', index: 1 });
+    expect(removed.ok && removed.config.why).toEqual(['', 'bukan c', 'bukan d']);
+    const reworded = applyComponentEdit(explained, { operation: 'set_option', index: 3, text: 'c baru' });
+    expect(reworded.ok && reworded.config.why).toEqual(['bukan a', '', '', 'bukan d']);
+  });
+  it('never hands the key to another option when the right one is removed', () => {
+    const r = applyComponentEdit(explained, { operation: 'remove_option', index: 2 });
+    expect(r.ok && 'correctIndex' in r.config).toBe(false);
+    expect(r.ok && 'explanation' in r.config).toBe(false);
+    const keyless = applyComponentEdit({ componentType: 'QUIZ_MULTIPLE_CHOICE', config: { question: 'Q?', options: ['a', 'b', 'c'] } }, { operation: 'remove_option', index: 1 });
+    expect(keyless.ok && 'correctIndex' in keyless.config).toBe(false);
+  });
+  it('drops the old explanation when another answer becomes the right one', () => {
+    const r = applyComponentEdit(explained, { operation: 'set_correct', index: 3 });
+    expect(r.ok && r.config.correctIndex).toBe(2);
+    expect(r.ok && 'explanation' in r.config).toBe(false);
+    expect(r.ok && 'why' in r.config).toBe(false);
+  });
   it('edits a specific question of a multi-question quiz', () => {
     const multi = { componentType: 'QUIZ_APP', config: { questions: [{ question: 'A', options: ['1', '2'], correctIndex: 0 }, { question: 'B', options: ['x', 'y'], correctIndex: 0 }] } };
     const r = applyComponentEdit(multi, { operation: 'set_question', itemIndex: 2, text: 'B baru' });

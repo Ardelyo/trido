@@ -31,7 +31,9 @@ export const QuizTool: React.FC = () => {
           'Mengikat gas oksigen dari udara'
         ],
         correctIndex: 0,
-        explanation: 'Klorofil berfungsi menangkap foton cahaya matahari untuk memulai reaksi terang di membran tilakoid.'
+        explanation: 'Klorofil berfungsi menangkap foton cahaya matahari untuk memulai reaksi terang di membran tilakoid.',
+        hint: 'Pikirkan apa yang ditangkap daun dari matahari.',
+        why: ['', 'Itu tugas pembuluh xilem.', 'Amilum disimpan di organ penyimpan, bukan oleh klorofil.', 'Daun menyerap karbon dioksida, dan oksigen justru dilepaskan.']
       }
     },
     {
@@ -44,7 +46,8 @@ export const QuizTool: React.FC = () => {
         title: 'Kuis Benar / Salah',
         statement: 'Reaksi gelap (Siklus Calvin) pada fotosintesis berlangsung di dalam stroma kloroplas.',
         isTrue: true,
-        explanation: 'Benar, Siklus Calvin terjadi di stroma, sedangkan reaksi terang terjadi di membran tilakoid.'
+        explanation: 'Siklus Calvin terjadi di stroma, sedangkan reaksi terang terjadi di membran tilakoid.',
+        hint: 'Reaksi terang memakai membran. Di mana yang tidak butuh cahaya?'
       }
     },
     {
