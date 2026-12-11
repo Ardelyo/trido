@@ -1,17 +1,17 @@
 {
-  "hexLiterals": 110,
+  "hexLiterals": 108,
   "defaultBlue": 2,
-  "slate": 93,
-  "arbitraryText": 31,
+  "slate": 86,
+  "arbitraryText": 29,
   "textUnder12": 5,
-  "rawButtons": 194,
+  "rawButtons": 176,
   "fontBlack": 2,
   "uppercase": 3,
   "wideTracking": 2,
   "backdropBlur": 29,
   "animations": 28,
   "sparkles": 30,
-  "rawShadows": 11,
+  "rawShadows": 9,
   "arbitraryRadius": 7,
   "scaleHack": 0
 }

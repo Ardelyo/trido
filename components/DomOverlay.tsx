@@ -2,16 +2,12 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { DomElementState } from '../types';
-import { QuizMultipleChoice } from './quiz/QuizMultipleChoice';
-import { QuizEssay } from './quiz/QuizEssay';
-import { QuizTrueFalse } from './quiz/QuizTrueFalse';
-import { QuizDragMatch } from './quiz/QuizDragMatch';
+import { QuizPlayer } from './quiz/QuizPlayer';
 import { DocumentBlock } from './DocumentBlock';
 import { TimerTool } from './TimerTool';
 import { CalculatorTool } from './CalculatorTool';
 import { AppBuilderTool } from './AppBuilderTool';
 import { FlashcardTool } from './FlashcardTool';
-import { QuizApp } from './quiz/QuizApp';
 import { MarkmapTool } from './MarkmapTool';
 import { MermaidTool } from './MermaidTool';
 import { AttendanceTool } from './AttendanceTool';
@@ -82,14 +78,23 @@ const renderContent = (el: DomElementState) => {
   const config = normalizeWidgetConfig(el.config);
   if (el.componentType) {
     switch (el.componentType) {
+      case 'QUIZ_APP':
       case 'QUIZ_MULTIPLE_CHOICE':
-        return <QuizMultipleChoice config={config as any} />;
       case 'QUIZ_ESSAY':
-        return <QuizEssay config={config as any} />;
       case 'QUIZ_TRUE_FALSE':
-        return <QuizTrueFalse config={config as any} />;
       case 'QUIZ_DRAG_MATCH':
-        return <QuizDragMatch config={config as any} />;
+        return (
+          <QuizPlayer
+            componentType={el.componentType}
+            config={config}
+            onProgress={(progress) => {
+              // Answers belong to the board: they are saved with it and come back when it is reopened.
+              const current = useStore.getState().domElements[el.id]?.config;
+              useStore.getState().updateDomElement(el.id, { config: { ...normalizeWidgetConfig(current), progress } });
+              useStore.getState().touchBoard();
+            }}
+          />
+        );
       case 'MARKDOWN_NOTE':
         return <DocumentBlock config={config as any} variant="note" />;
       case 'DOCUMENT_PAGE':
@@ -144,8 +149,6 @@ const renderContent = (el: DomElementState) => {
       case 'SIMULASI_FISIKA':
       case 'SIMULASI_KIMIA':
         return <AppBuilderTool config={config as any} />;
-      case 'QUIZ_APP':
-        return <QuizApp config={config} />;
       case 'IMAGE_URL':
         return (
           <figure className="w-full h-full flex flex-col bg-white m-0">

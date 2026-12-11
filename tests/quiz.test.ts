@@ -37,7 +37,7 @@ describe('readQuiz: the five shapes already saved on boards', () => {
 
   it('matching', () => {
     const [item] = readQuiz('QUIZ_DRAG_MATCH', { title: 'Pasangkan', pairs: [{ left: 'A', right: '1' }, { left: 'B', right: '2' }, { left: 'C' }] });
-    expect(item).toMatchObject({ kind: 'match', question: 'Pasangkan', pairs: [{ left: 'A', right: '1' }, { left: 'B', right: '2' }] });
+    expect(item).toMatchObject({ kind: 'match', question: 'Cocokkan pasangan', pairs: [{ left: 'A', right: '1' }, { left: 'B', right: '2' }] });
   });
 });
 

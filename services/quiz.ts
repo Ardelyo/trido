@@ -32,7 +32,8 @@ function readItem(componentType: string, raw: Record<string, any>, fallback: str
     const pairs = (Array.isArray(raw.pairs) ? raw.pairs : [])
       .map((p: any) => ({ left: text(p?.left), right: text(p?.right) }))
       .filter((p) => p.left && p.right);
-    return pairs.length ? { kind: 'match', question: question || 'Cocokkan pasangan', pairs, hint, explanation } : null;
+    // The card's title names the exercise; it is not an instruction to read out again.
+    return pairs.length ? { kind: 'match', question: text(raw.question) || 'Cocokkan pasangan', pairs, hint, explanation } : null;
   }
   if (componentType === 'QUIZ_ESSAY' || raw.type === 'essay') {
     return question ? { kind: 'open', question, placeholder: text(raw.placeholder), sample: text(raw.expectedAnswer) || text(raw.sample), hint } : null;
