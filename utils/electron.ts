@@ -14,3 +14,9 @@ export function isElectronEnv(): boolean {
     navigator.userAgent.toLowerCase().includes('electron')
   );
 }
+
+/** The desktop app, or Trido run on this computer or the school network, not the public website. */
+export function isLocalApp(): boolean {
+  if (typeof window === 'undefined') return true;
+  return isElectronEnv() || /^(localhost|127\.|10\.|192\.168\.|\[::1\]|[^.]+\.local$)/.test(window.location.hostname);
+}

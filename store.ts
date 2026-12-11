@@ -1,4 +1,5 @@
 
+import { isLocalApp } from './utils/electron';
 import { create } from 'zustand';
 import { CONFIG } from './constants';
 import { AgentState, AiTransaction, AgentAction, Point, ChatMessage, DomElementState, CreatorTool, FontFamily, BoardSession, PageState, AiPreference, LessonPlan, MindmapNodeRecord, LessonPhase, LessonStep, TranscribeMode, VoiceConfig, AttachedDocument, ExperimentalConfig, SupportedLanguage, SmartboardLayoutMode } from './types';
@@ -420,12 +421,15 @@ const getInitialUserName = (): string => {
   return localStorage.getItem('trido_user_name') || 'Guru';
 };
 
-const getInitialTranscribeMode = (): TranscribeMode => {
+export const getInitialTranscribeMode = (): TranscribeMode => {
   if (typeof window === 'undefined') return 'faster_whisper';
   const saved = localStorage.getItem('trido_transcribe_mode') as TranscribeMode;
-  if (saved === 'faster_whisper' || saved === 'record_gemini' || saved === 'gemini_live' || saved === 'upload_audio' || saved === 'webspeech') return saved;
+  const recognises = !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  // The public website cannot run Whisper, so a saved "on this device" choice moves to the browser.
+  const stale = saved === 'faster_whisper' && recognises && !isLocalApp();
+  if (!stale && (saved === 'faster_whisper' || saved === 'record_gemini' || saved === 'gemini_live' || saved === 'upload_audio' || saved === 'webspeech')) return saved;
   // The browser's own speech recognition needs no server. Recording is for browsers without it.
-  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? 'webspeech' : 'faster_whisper';
+  return recognises ? 'webspeech' : 'faster_whisper';
 };
 
 const defaultVoiceConfig: VoiceConfig = {

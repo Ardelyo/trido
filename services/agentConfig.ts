@@ -6,7 +6,7 @@ import { useStore } from '../store';
  * Which LLM the open agentic web network runs on, chosen by the teacher (bring your own key).
  * The key stays in this browser and is sent only to the chosen provider, never to Trido's server.
  */
-export type AgentProviderId = 'gemini' | 'otari' | 'openrouter' | 'groq' | 'openai' | 'custom';
+export type AgentProviderId = 'trido' | 'claude' | 'gemini' | 'otari' | 'openrouter' | 'groq' | 'openai' | 'custom';
 
 export interface AgentProvider {
   id: AgentProviderId;
@@ -20,7 +20,9 @@ export interface AgentProvider {
 
 /** Presets match the providers the runtime knows (public/runtime/ui.js API_KEY_PROVIDERS). */
 export const AGENT_PROVIDERS: AgentProvider[] = [
-  { id: 'gemini', name: 'Google Gemini', router: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'models/gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', note: 'Ada kuota gratis. Kunci Gemini di bagian Lanjutan juga bisa dipakai.' },
+  { id: 'trido', name: 'AI Trido (tanpa kunci)', router: '', model: '', keyUrl: '', keyHint: '', note: 'Sudah termasuk di situs ini, dengan batas harian.' },
+  { id: 'claude', name: 'Claude (Anthropic)', router: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5', keyUrl: 'https://platform.claude.com/settings/keys', keyHint: 'sk-ant-…', note: 'Berbayar. Cukup tempel kuncinya.' },
+  { id: 'gemini', name: 'Google Gemini', router: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'models/gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', note: 'Ada kuota gratis. Kunci Gemini dari AI cadangan juga bisa dipakai.' },
   { id: 'otari', name: 'Mozilla Otari', router: 'https://api.otari.ai/api/v1', model: 'alibaba/qwen3.8-flash', keyUrl: 'https://otari.ai/keys', keyHint: 'otk_…', note: 'Penyedia bawaan kompetisi Open Agentic Web.' },
   { id: 'openrouter', name: 'OpenRouter', router: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', note: 'Banyak model, termasuk model gratis.' },
   { id: 'groq', name: 'Groq', router: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', note: 'Sangat cepat, ada kuota gratis.' },
@@ -50,14 +52,22 @@ interface AgentConfigState extends AgentConfig {
 }
 
 const STORAGE_KEY = 'trido_agent_config';
-const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask', serverModel: '', serverEffort: '' };
+const DEFAULTS: AgentConfig = { enabled: true, provider: 'trido', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask', serverModel: '', serverEffort: '' };
+
+/** "Gemini with no key at all" is how the site's own AI used to be stored. */
+function withProvider(config: AgentConfig, saved: boolean): AgentConfig {
+  const geminiKey = typeof localStorage !== 'undefined' ? (localStorage.getItem('gemini_api_key') || '').trim() : '';
+  if (geminiKey && !saved) return { ...config, provider: 'gemini' };
+  if (config.provider === 'gemini' && !config.apiKey.trim() && !geminiKey) return { ...config, provider: 'trido' };
+  return config;
+}
 
 function load(): AgentConfig {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-    if (!raw) return DEFAULTS;
+    if (!raw) return withProvider(DEFAULTS, false);
     const parsed = JSON.parse(raw);
-    return { ...DEFAULTS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+    return withProvider({ ...DEFAULTS, ...(parsed && typeof parsed === 'object' ? parsed : {}) }, true);
   } catch {
     return DEFAULTS;
   }
