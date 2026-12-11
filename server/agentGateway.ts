@@ -277,7 +277,9 @@ export async function handleAgentChat(
 /** A provider error as a message for the teacher. The provider's own text is never passed on. */
 const upstreamFailure = (err: any, now: number): GatewayResult => {
   const status: number | undefined = err instanceof Anthropic.APIError ? err.status : undefined;
-  console.error('[agent-gateway] upstream error', { status, name: err?.name, type: err?.type });
+  // For a rejected request the provider names the bad field: keep that, in the server log only.
+  const detail = status === 400 || status === 404 ? { detail: String(err?.message).slice(0, 300) } : {};
+  console.error('[agent-gateway] upstream error', { status, name: err?.name, type: err?.type, ...detail });
   const ownKey = 'Isi kunci AI sendiri di Pengaturan → Asisten AI, atau coba lagi nanti.';
   if (status === 401 || status === 402 || status === 403 || /credit balance/i.test(String(err?.message))) {
     pausedUntil = now + PAUSE_MS;
