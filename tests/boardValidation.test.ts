@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { appProblem, checkInteractiveApp, checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from '../services/boardValidation';
 import { layoutRows, placeBlock } from '../services/lessonLayout';
 
-const q = (over: Record<string, unknown> = {}) => ({ question: 'Apa ibu kota Indonesia?', options: ['Jakarta', 'Bandung', 'Medan', 'Surabaya'], correctIndex: 0, ...over });
+const q = (over: Record<string, unknown> = {}) => ({ question: 'Apa ibu kota Indonesia?', options: ['Jakarta', 'Bandung', 'Medan', 'Surabaya'], correctIndex: 0, explanation: 'Jakarta adalah ibu kota negara.', ...over });
 
 describe('quiz question contract', () => {
   it('accepts a well-formed question', () => {
@@ -10,7 +10,18 @@ describe('quiz question contract', () => {
     expect(r.ok).toBe(true);
   });
 
+  it('keeps the explanation, the hint and why each option is wrong', () => {
+    const r = checkQuestions([q({ hint: ' Pulau Jawa. ', why: ['', 'Ibu kota provinsi.', 'Ada di Sumatra.', '', 'lebih'] })]);
+    expect(r.ok && r.value[0]).toMatchObject({ explanation: 'Jakarta adalah ibu kota negara.', hint: 'Pulau Jawa.', why: ['', 'Ibu kota provinsi.', 'Ada di Sumatra.', ''] });
+  });
+
+  it('leaves out an empty hint and why', () => {
+    const r = checkQuestions([q({ hint: ' ', why: ['', ''] })]);
+    expect(r.ok && Object.keys(r.value[0]).sort()).toEqual(['correctIndex', 'explanation', 'options', 'question']);
+  });
+
   it.each([
+    ['no explanation', [q(), q({ question: 'Kedua', explanation: ' ' })], /Question 2 has no explanation/],
     ['no questions', [], /at least one/],
     ['empty text', [q({ question: ' ' })], /Question 1 has no text/],
     ['too few options', [q({ options: ['A', 'B'] })], /3 to 6/],

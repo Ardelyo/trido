@@ -5,6 +5,9 @@ import {
   exportMindmapAsMarkdown,
   getBoardContentBoundingBox,
   printHtmlInHiddenFrame,
+  buildQuizWorksheet,
+  exportQuizToGIFT,
+  exportQuizToQuizizzCSV,
 } from '../utils/smartExport';
 
 const nodes: any[] = [
@@ -62,3 +65,62 @@ describe('printHtmlInHiddenFrame', () => {
     document.querySelectorAll('iframe').forEach(f => f.remove());
   });
 });
+
+describe('quiz export', () => {
+  const quiz = {
+    type: 'QUIZ_APP',
+    config: {
+      title: 'Siklus air',
+      questions: [
+        { question: 'Air menjadi uap?', options: ['Penguapan', 'Hujan', 'Embun'], correctIndex: 0, explanation: 'Karena panas.', why: ['', 'Itu air turun.', ''] },
+        { question: 'Awan {terbentuk} dari?', options: ['Debu', 'Uap = air', 'Asap'], correctIndex: 1 },
+        { question: 'Pendapatmu?', options: ['Setuju', 'Tidak'] },
+        { type: 'essay', question: 'Mengapa hujan?', expectedAnswer: 'Uap mengembun.' },
+      ],
+    },
+  };
+  const match = { type: 'QUIZ_DRAG_MATCH', config: { pairs: [{ left: 'Evaporasi', right: 'menguap' }, { left: 'Kondensasi', right: 'mengembun' }] } };
+  const truth = { type: 'QUIZ_TRUE_FALSE', config: { statement: 'Es mengapung.', isTrue: true, explanation: 'Massa jenisnya kecil.' } };
+
+  it('prints every question with a teacher key, and needs no internet', () => {
+    const html = buildQuizWorksheet(quiz)!;
+    for (const text of ['Air menjadi uap?', 'Awan {terbentuk} dari?', 'Pendapatmu?', 'Mengapa hujan?', 'Soal 4', 'Karena panas.', 'Uap mengembun.', 'Kunci belum diisi']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toMatch(/https?:\/\//);
+    expect(html).not.toContain('Jelaskan materi terkait');
+  });
+
+  it('prints a matching exercise with its partners mixed', () => {
+    const html = buildQuizWorksheet(match)!;
+    for (const text of ['Evaporasi', 'Kondensasi', 'menguap', 'mengembun']) expect(html).toContain(text);
+  });
+
+  it('prints nothing for a card without questions', () => {
+    expect(buildQuizWorksheet({ type: 'QUIZ_APP', config: {} })).toBeNull();
+  });
+
+  it('writes every question to GIFT, escaped, with reasons', () => {
+    const gift = exportQuizToGIFT([quiz, truth, match]);
+    expect(gift).toContain('=Penguapan');
+    expect(gift).toContain('~Hujan#Itu air turun.');
+    expect(gift).toContain('####Karena panas.');
+    expect(gift).toContain('Awan \\{terbentuk\\} dari?');
+    expect(gift).toContain('=Uap \\= air');
+    expect(gift).toContain('{TRUE####Massa jenisnya kecil.}');
+    expect(gift).toContain('=Evaporasi -> menguap');
+    expect(gift).toContain('Mengapa hujan? {}');
+    // No key: an open question, never a made-up right answer.
+    expect(gift).toMatch(/Pendapatmu\? \(Setuju \/ Tidak\) \{\}/);
+  });
+
+  it('writes every choice question to CSV and leaves a missing key empty', () => {
+    const rows = exportQuizToQuizizzCSV([quiz, truth]).trim().split('\n');
+    expect(rows).toHaveLength(5);
+    expect(rows[1].endsWith(',1,30')).toBe(true);
+    expect(rows[2].endsWith(',2,30')).toBe(true);
+    expect(rows[3].endsWith(',,30')).toBe(true);
+    expect(rows[4]).toContain('"Benar","Salah"');
+  });
+});
+

@@ -81,6 +81,13 @@ function slimChildren(value) {
 }
 
 /** Register an action with its input schema slimmed. */
+/** What a class reads after answering. why: one entry per option, "" for the right one. */
+const REASONS = {
+  explanation: { type: "string" },
+  hint: { type: "string" },
+  why: { type: "array", description: "Per option.", items: { type: "string" } },
+};
+
 function slimAction(action) {
   return { ...action, inputSchema: slim(action.inputSchema, true) };
 }
@@ -218,7 +225,7 @@ class SiteActions {
           },
           quiz: {
             type: "array", description: "Multiple choice, 3-6 options.",
-            items: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, correctIndex: { type: "integer" } } },
+            items: { type: "object", required: ["explanation"], properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, correctIndex: { type: "integer" }, ...REASONS } },
           },
           sources: SOURCES,
         },
@@ -263,16 +270,18 @@ class SiteActions {
           questions: {
             type: "array", minItems: 1, maxItems: 15,
             items: {
-              type: "object", additionalProperties: false, required: ["question", "options", "correctIndex"],
+              type: "object", additionalProperties: false, required: ["question", "options", "correctIndex", "explanation"],
               properties: {
                 question: TEXT(500, "Question."),
                 options: { type: "array", minItems: 3, maxItems: 6, items: { type: "string" } },
                 correctIndex: { type: "integer", minimum: 0, maximum: 5 },
+                ...REASONS,
               },
             },
           },
           statement: { type: "string", maxLength: 500 },
           isTrue: { type: "boolean" },
+          explanation: { type: "string" },
           prompt: { type: "string", maxLength: 800 },
           pairs: {
             type: "array", minItems: 2, maxItems: 10,

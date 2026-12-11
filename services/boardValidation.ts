@@ -8,6 +8,11 @@ export interface Question {
   question: string;
   options: string[];
   correctIndex: number;
+  /** One or two sentences on why the right answer is right; the class reads it after answering. */
+  explanation: string;
+  hint?: string;
+  /** Per option, why it is wrong; "" for the right one. */
+  why?: string[];
 }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string; field: string };
@@ -18,7 +23,8 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
  * Check multiple-choice questions before they reach students.
  *
  * Rules: every question has text; 3 to 6 distinct non-empty options; correctIndex is a whole number
- * that points at one option; no two questions are the same.
+ * that points at one option; an explanation; no two questions are the same. hint and why are kept
+ * when given.
  *
  * :param raw: The questions as the agent sent them.
  * :return: The cleaned questions, or the first problem with the question number.
@@ -47,7 +53,11 @@ export function checkQuestions(raw: unknown): Checked<Question[]> {
     const key = norm(question);
     if (seen.has(key)) return { ok: false, reason: `Question ${n} repeats an earlier question.`, field: 'questions' };
     seen.add(key);
-    out.push({ question, options, correctIndex });
+    const explanation = String(q?.explanation ?? '').trim();
+    if (!explanation) return { ok: false, reason: `Question ${n} has no explanation. Add one or two sentences on why the correct answer is right.`, field: 'questions' };
+    const hint = String(q?.hint ?? '').trim();
+    const why = options.map((_: string, j: number) => String((Array.isArray(q?.why) ? q.why[j] : '') ?? '').trim());
+    out.push({ question, options, correctIndex, explanation, ...(hint ? { hint } : {}), ...(why.some(Boolean) ? { why } : {}) });
   }
   return { ok: true, value: out };
 }

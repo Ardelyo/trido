@@ -557,19 +557,22 @@ export const TridoBoard = {
     return placeWidget('MERMAID_DIAGRAM', { title, code: sanitizeMermaidCode(code, title) }, args.position);
   },
 
-  async addQuiz(args: { kind: string; title?: string; questions?: any[]; statement?: string; isTrue?: boolean; prompt?: string; pairs?: any[]; cards?: any[]; position?: string }): Promise<Receipt> {
+  async addQuiz(args: { kind: string; title?: string; questions?: any[]; statement?: string; isTrue?: boolean; explanation?: string; hint?: string; prompt?: string; pairs?: any[]; cards?: any[]; position?: string }): Promise<Receipt> {
     const title = String(args.title || '').trim() || 'Kuis';
     if (args.kind === 'multiple_choice') {
       const checked = checkQuestions(args.questions);
       if (checked.ok === false) return { ok: false, reason: checked.reason, field: checked.field };
       const qs = checked.value;
-      if (qs.length === 1) return placeWidget('QUIZ_MULTIPLE_CHOICE', { title, question: qs[0].question, options: qs[0].options, correctIndex: qs[0].correctIndex }, args.position);
+      if (qs.length === 1) return placeWidget('QUIZ_MULTIPLE_CHOICE', { title, ...qs[0] }, args.position);
       return placeWidget('QUIZ_APP', { title, questions: qs.map((q) => ({ type: 'multiple_choice' as const, ...q })) }, args.position);
     }
     if (args.kind === 'true_false') {
       const statement = String(args.statement || '').trim();
       if (!statement || typeof args.isTrue !== 'boolean') return { ok: false, reason: 'A true/false question needs a statement and isTrue.', field: 'statement' };
-      return placeWidget('QUIZ_TRUE_FALSE', { title, statement, isTrue: args.isTrue }, args.position);
+      const explanation = String(args.explanation || '').trim();
+      if (!explanation) return { ok: false, reason: 'A true/false question needs an explanation: why the statement is true or false.', field: 'explanation' };
+      const hint = String(args.hint || '').trim();
+      return placeWidget('QUIZ_TRUE_FALSE', { title, statement, isTrue: args.isTrue, explanation, ...(hint ? { hint } : {}) }, args.position);
     }
     if (args.kind === 'essay') {
       const question = String(args.prompt || '').trim();

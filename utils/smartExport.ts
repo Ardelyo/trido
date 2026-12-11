@@ -3,6 +3,7 @@ import { DomElementState, MindmapNodeRecord } from '../types';
 import { MindmapLayoutNode } from './mindmapLayout';
 import { toPng, toBlob } from 'html-to-image';
 import { buildAppDocument } from '../services/appDocument';
+import { itemKey, readQuiz, shuffled, type QuizItem } from '../services/quiz';
 
 /**
  * Utility helper to trigger clean file downloads in browser
@@ -198,126 +199,96 @@ export function exportInteractiveAppAsHtml(config: {
 /**
  * ── 5. EXPORT QUIZ / EXAM AS PRINTABLE WORKSHEET ───────────────────────────
  */
-export function exportQuizAsPrintableWorksheet(quiz: {
-  title?: string;
-  type?: string;
-  config: any;
-}) {
-  const cleanTitle = quiz.title || quiz.config?.title || 'Lembar Soal Latihan Siswa';
-  const escapedTitle = escapeHtml(cleanTitle);
-  const isMultipleChoice = quiz.type === 'QUIZ_MULTIPLE_CHOICE' || !!quiz.config?.options;
-  const isEssay = quiz.type === 'QUIZ_ESSAY' || !!quiz.config?.rubric;
-  const isTrueFalse = quiz.type === 'QUIZ_TRUE_FALSE';
-  const ansIndex = quiz.config?.correctIndex ?? quiz.config?.answerIndex ?? quiz.config?.correct ?? quiz.config?.rightAnswerIndex;
-  const questionText = escapeHtml(quiz.config?.question || quiz.config?.statement || 'Jelaskan materi terkait.');
+const letter = (i: number) => String.fromCharCode(65 + i);
 
-  const html = `<!DOCTYPE html>
-<html>
+/** The partners of a matching question, mixed the same way the card mixes them. */
+const mixedPartners = (item: Extract<QuizItem, { kind: 'match' }>) =>
+  shuffled(item.pairs.map((_, i) => i), itemKey(item)).map((i) => item.pairs[i].right);
+
+function worksheetQuestion(item: QuizItem, n: number): string {
+  let body = '';
+  if (item.kind === 'choice') {
+    body = item.options.map((o, i) => `<div class="option"><span class="mark">${letter(i)}</span>${escapeHtml(o)}</div>`).join('');
+  } else if (item.kind === 'match') {
+    const left = item.pairs.map((p) => `<div class="option">${escapeHtml(p.left)} <span class="blank">……</span></div>`).join('');
+    const right = mixedPartners(item).map((r, i) => `<div class="option"><span class="mark">${letter(i)}</span>${escapeHtml(r)}</div>`).join('');
+    body = `<div class="columns"><div>${left}</div><div>${right}</div></div>`;
+  } else {
+    body = '<div class="answer-space">Tuliskan jawaban di sini</div>';
+  }
+  return `<section class="question"><h2>Soal ${n}</h2><p>${escapeHtml(item.question)}</p>${body}</section>`;
+}
+
+function worksheetKey(item: QuizItem, n: number): string {
+  const lines: string[] = [];
+  if (item.kind === 'choice') {
+    lines.push(item.correct === null ? 'Kunci belum diisi' : `Jawaban: ${letter(item.correct)}. ${escapeHtml(item.options[item.correct])}`);
+    if (item.explanation) lines.push(`Pembahasan: ${escapeHtml(item.explanation)}`);
+  } else if (item.kind === 'match') {
+    const partners = mixedPartners(item);
+    lines.push(`Jawaban: ${item.pairs.map((p) => `${escapeHtml(p.left)} = ${letter(partners.indexOf(p.right))}`).join('; ')}`);
+    if (item.explanation) lines.push(`Pembahasan: ${escapeHtml(item.explanation)}`);
+  } else if (item.sample) {
+    lines.push(`Contoh jawaban: ${escapeHtml(item.sample)}`);
+  } else {
+    lines.push('Dinilai guru');
+  }
+  return `<li value="${n}">${lines.join('<br>')}</li>`;
+}
+
+/**
+ * The printable worksheet of a quiz card: every question, then the teacher's key on its own page.
+ * Plain styles only, so it prints without the internet.
+ *
+ * :return: The HTML document, or null when the card has no questions.
+ */
+export function buildQuizWorksheet(quiz: { title?: string; type?: string; config: any }): string | null {
+  const items = readQuiz(quiz.type || '', quiz.config);
+  if (!items.length) return null;
+  const title = escapeHtml(quiz.title || quiz.config?.title || 'Lembar Soal Latihan Siswa');
+  const rubric = quiz.config?.rubric ? `<p><strong>Rubrik penilaian:</strong> ${escapeHtml(String(quiz.config.rubric))}</p>` : '';
+  return `<!DOCTYPE html>
+<html lang="id">
 <head>
   <meta charset="utf-8">
-  <title>${escapedTitle} - Lembar Ujian</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>${title} - Lembar Soal</title>
   <style>
     @page { size: A4; margin: 20mm 15mm; }
-    body { font-family: sans-serif; color: #1e293b; background: white; }
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .no-print { display: none !important; }
-    }
+    body { font-family: system-ui, sans-serif; color: #0a1a3a; max-width: 180mm; margin: 0 auto; line-height: 1.5; font-size: 12pt; }
+    h1 { font-size: 18pt; margin: 0 0 8pt; }
+    h2 { font-size: 11pt; margin: 0 0 4pt; color: #1550aa; }
+    .identity { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt 24pt; border-block: 1.5pt solid #0a1a3a; padding: 8pt 0; font-size: 10pt; }
+    .question { margin-top: 18pt; break-inside: avoid; }
+    .option { display: flex; gap: 8pt; align-items: center; padding: 4pt 0; }
+    .mark { display: inline-grid; place-items: center; width: 16pt; height: 16pt; border: 1pt solid #0a1a3a; border-radius: 50%; font-size: 9pt; flex: none; }
+    .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24pt; }
+    .blank { margin-left: auto; }
+    .answer-space { height: 100pt; border: 1pt dashed #8b94a7; border-radius: 6pt; padding: 8pt; color: #8b94a7; font-size: 10pt; }
+    .key { break-before: page; }
+    .key li { margin-bottom: 8pt; }
   </style>
 </head>
-<body class="p-8 max-w-4xl mx-auto">
-  <!-- School Exam Header -->
-  <div class="border-b-2 border-slate-900 pb-4 mb-6">
-    <div class="flex justify-between items-start mb-3">
-      <div>
-        <div class="text-[10px] font-black tracking-widest text-blue-600 uppercase">LEMBAR AKTIVITAS & EVALUASI PEMBELAJARAN</div>
-        <h1 class="text-2xl font-black text-slate-900 uppercase">${escapedTitle}</h1>
-      </div>
-    </div>
-
-    <!-- Student Metadata Grid -->
-    <div class="grid grid-cols-2 gap-x-8 gap-y-2 mt-4 text-xs font-medium text-slate-700 border-t border-slate-200 pt-3">
-      <div>Nama Lengkap : _____________________________________</div>
-      <div>Kelas / No. Presensi : ____________________</div>
-      <div>Mata Pelajaran : _____________________________________</div>
-      <div>Tanggal Ujian : ${new Date().toLocaleDateString('id-ID')}</div>
-    </div>
+<body>
+  <h1>${title}</h1>
+  <div class="identity">
+    <div>Nama: ______________________</div>
+    <div>Kelas / No.: ______________________</div>
+    <div>Mata pelajaran: ______________________</div>
+    <div>Tanggal: ______________________</div>
   </div>
-
-  <!-- Instructions -->
-  <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 text-xs text-slate-600">
-    <strong>Petunjuk Pengerjaan:</strong><br>
-    1. Berdoalah sebelum mengerjakan soal.<br>
-    2. Bacalah setiap pertanyaan dengan teliti sebelum menjawab.<br>
-    3. Kerjakan secara mandiri dan teliti.
+  ${items.map((item, i) => worksheetQuestion(item, i + 1)).join('\n  ')}
+  <div class="key">
+    <h1>Kunci jawaban (untuk guru)</h1>
+    <ol>${items.map((item, i) => worksheetKey(item, i + 1)).join('')}</ol>
+    ${rubric}
   </div>
-
-  <!-- Question Section -->
-  <div class="space-y-6">
-    <div class="border border-slate-200 rounded-2xl p-6 bg-white">
-      <div class="text-xs font-black text-blue-600 uppercase tracking-wider mb-2">Soal No. 1</div>
-      <p class="text-base font-semibold text-slate-900 leading-relaxed mb-4">
-        ${questionText}
-      </p>
-
-      ${isMultipleChoice && Array.isArray(quiz.config?.options) ? `
-        <div class="space-y-2.5 mt-4">
-          ${quiz.config.options.map((opt: string, idx: number) => {
-            const letter = String.fromCharCode(65 + idx);
-            return `
-              <div class="flex items-center gap-3 p-3 border border-slate-200 rounded-xl">
-                <span class="w-6 h-6 rounded-full border border-slate-400 flex items-center justify-center font-bold text-xs text-slate-700 shrink-0">${letter}</span>
-                <span class="text-sm text-slate-800">${escapeHtml(opt)}</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      ` : ''}
-
-      ${isTrueFalse ? `
-        <div class="flex gap-4 mt-4">
-          <div class="flex-1 p-3 border border-slate-300 rounded-xl text-center font-bold text-sm">[   ] BENAR</div>
-          <div class="flex-1 p-3 border border-slate-300 rounded-xl text-center font-bold text-sm">[   ] SALAH</div>
-        </div>
-      ` : ''}
-
-      ${isEssay ? `
-        <div class="mt-4 pt-4 border-t border-slate-100">
-          <div class="text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider">Ruang Jawaban:</div>
-          <div class="h-44 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50 p-4 text-xs text-slate-400">
-            (Tuliskan jawaban Anda di sini)
-          </div>
-        </div>
-      ` : ''}
-    </div>
-  </div>
-
-  <!-- Teacher Answer Key / Solution Section (Collapsible / Print Option) -->
-  ${quiz.config?.explanation || ansIndex !== undefined || quiz.config?.sampleAnswer ? `
-    <div class="mt-12 pt-6 border-t-2 border-dashed border-slate-300 page-break-before">
-      <div class="text-xs font-black uppercase tracking-wider text-rose-600 mb-2">KUNCI JAWABAN & PEMBAHASAN (GURU)</div>
-      <div class="bg-rose-50/70 border border-rose-200 rounded-xl p-4 text-xs text-rose-900 leading-relaxed">
-        ${ansIndex !== undefined && quiz.config?.options ? `
-          <div class="mb-2"><strong>Kunci Jawaban:</strong> Pilihan ${String.fromCharCode(65 + Number(ansIndex))} (${escapeHtml(quiz.config.options[Number(ansIndex)])})</div>
-        ` : ''}
-        ${quiz.config?.sampleAnswer ? `
-          <div class="mb-2"><strong>Contoh Jawaban Ideal:</strong> ${escapeHtml(quiz.config.sampleAnswer)}</div>
-        ` : ''}
-        ${quiz.config?.rubric ? `
-          <div class="mb-2"><strong>Rubrik Penilaian:</strong> ${escapeHtml(quiz.config.rubric)}</div>
-        ` : ''}
-        ${quiz.config?.explanation ? `
-          <div><strong>Pembahasan:</strong> ${escapeHtml(quiz.config.explanation)}</div>
-        ` : ''}
-      </div>
-    </div>
-  ` : ''}
-
 </body>
 </html>`;
+}
 
-  return printHtmlInHiddenFrame(html);
+export function exportQuizAsPrintableWorksheet(quiz: { title?: string; type?: string; config: any }) {
+  const html = buildQuizWorksheet(quiz);
+  return html ? printHtmlInHiddenFrame(html) : false;
 }
 
 /**
@@ -748,50 +719,54 @@ export function exportMindmapToCanvaSVG(
 /**
  * ── 13. EXPORT QUIZZES TO GIFT FORMAT (Moodle & Canvas LMS) ────────────────
  */
-export function exportQuizToGIFT(quizzes: any[]): string {
-  let output = `// Kuis Pembelajaran Trido AI\n// Diekspor pada: ${new Date().toLocaleString('id-ID')}\n\n`;
+/** GIFT reads these as syntax, so text that holds them is escaped. */
+const giftText = (s: string) => s.replace(/([~=#{}:\\])/g, '\\$1').replace(/\s*\n\s*/g, ' ');
 
-  quizzes.forEach((q, index) => {
-    const cfg = q.config || {};
-    const title = (q.title || cfg.title || `Soal ${index + 1}`).replace(/[:{}]/g, '');
-    const question = (cfg.question || cfg.statement || 'Pertanyaan').replace(/[{}]/g, '');
-    const qType = q.type || q.componentType;
+function giftQuestion(item: QuizItem, title: string): string {
+  const head = `::${giftText(title)}:: ${giftText(item.question)}`;
+  if (item.kind === 'open') return `${head} {}`;
+  const feedback = item.explanation ? `####${giftText(item.explanation)}` : '';
+  if (item.kind === 'match') {
+    const pairs = item.pairs.map((p) => `  =${giftText(p.left)} -> ${giftText(p.right)}`).join('\n');
+    return `${head} {\n${pairs}\n${feedback ? `  ${feedback}\n` : ''}}`;
+  }
+  // Without a key Moodle cannot grade it: export it as an open question, never with a made-up answer.
+  if (item.correct === null) return `${head} (${item.options.map(giftText).join(' / ')}) {}`;
+  if (item.options.join() === 'Benar,Salah') return `${head} {${item.correct === 0 ? 'TRUE' : 'FALSE'}${feedback}}`;
+  const answers = item.options.map((o, i) => `  ${i === item.correct ? '=' : '~'}${giftText(o)}${item.why[i] ? `#${giftText(item.why[i])}` : ''}`);
+  return `${head} {\n${answers.join('\n')}\n${feedback ? `  ${feedback}\n` : ''}}`;
+}
 
-    if (cfg.options && Array.isArray(cfg.options)) {
-      output += `::${title}:: ${question} {\n`;
-      cfg.options.forEach((opt: string, idx: number) => {
-        const isCorrect = idx === cfg.answerIndex || idx === cfg.correctIndex || idx === cfg.correct || idx === cfg.rightAnswerIndex;
-        const prefix = isCorrect ? '=' : '~';
-        output += `  ${prefix}${opt.replace(/[=~#]/g, '')}\n`;
-      });
-      output += '}\n\n';
-    } else if (qType === 'QUIZ_TRUE_FALSE') {
-      const isTrue = cfg.isTrue === true || cfg.answer === true || cfg.answer === 'BENAR';
-      output += `::${title}:: ${question} {${isTrue ? 'TRUE' : 'FALSE'}}\n\n`;
-    } else {
-      output += `::${title}:: ${question} {}\n\n`;
-    }
+const questionsOf = (quizzes: any[]) =>
+  quizzes.flatMap((q) => {
+    const items = readQuiz(q.type || q.componentType || '', q.config);
+    const name = q.title || q.config?.title || 'Soal';
+    return items.map((item, i) => ({ item, title: items.length > 1 ? `${name} ${i + 1}` : name }));
   });
 
-  return output;
+export function exportQuizToGIFT(quizzes: any[]): string {
+  const head = `// Kuis Pembelajaran Trido AI\n// Diekspor pada: ${new Date().toLocaleString('id-ID')}\n\n`;
+  return head + questionsOf(quizzes).map(({ item, title }) => `${giftQuestion(item, title)}\n\n`).join('');
 }
 
 /**
  * ── 14. EXPORT QUIZZES TO QUIZIZZ / KAHOOT CSV ────────────────────────────
+ *
+ * Choice questions only: the format has no matching or essay. A question without a key gets an
+ * empty "Correct Answer", for the teacher to fill in.
  */
 export function exportQuizToQuizizzCSV(quizzes: any[]): string {
-  let csv = 'Question,Option 1,Option 2,Option 3,Option 4,Correct Answer,Time in seconds\n';
-
-  quizzes.forEach(q => {
-    const cfg = q.config || {};
-    const question = `"${(cfg.question || '').replace(/"/g, '""')}"`;
-    const opts = (cfg.options || []).map((o: string) => `"${o.replace(/"/g, '""')}"`);
-    while (opts.length < 4) opts.push('""');
-    const correctNum = ((cfg.answerIndex !== undefined ? cfg.answerIndex : cfg.correctIndex) || 0) + 1;
-    csv += `${question},${opts[0]},${opts[1]},${opts[2]},${opts[3]},${correctNum},30\n`;
-  });
-
-  return csv;
+  const choices = questionsOf(quizzes).flatMap(({ item }) => (item.kind === 'choice' ? [item] : []));
+  const columns = Math.max(4, ...choices.map((c) => c.options.length));
+  const cell = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const header = ['Question', ...Array.from({ length: columns }, (_, i) => `Option ${i + 1}`), 'Correct Answer', 'Time in seconds'];
+  const rows = choices.map((c) => [
+    cell(c.question),
+    ...Array.from({ length: columns }, (_, i) => cell(c.options[i] || '')),
+    c.correct === null ? '' : String(c.correct + 1),
+    '30',
+  ]);
+  return [header, ...rows].map((r) => r.join(',')).join('\n') + '\n';
 }
 
 /**

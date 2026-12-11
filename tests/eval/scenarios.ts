@@ -57,7 +57,7 @@ const onItem = (match: RegExp, then: (id: string, version: number) => Step): Ste
 const SRC_GUNUNG = { title: 'Gunung berapi', url: 'https://id.wikipedia.org/wiki/Gunung_berapi', site: 'id.wikipedia.org' };
 const SRC_MAGMA = { title: 'Magma', url: 'https://id.wikipedia.org/wiki/Magma', site: 'id.wikipedia.org' };
 const IMG = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Volcano.jpg/800px-Volcano.jpg';
-const q = (question: string, options: string[], correctIndex = 0) => ({ question, options, correctIndex });
+const q = (question: string, options: string[], correctIndex = 0) => ({ question, options, correctIndex, explanation: `Jawabannya ${options[correctIndex]}.` });
 const siklusQuiz = [
   q('Apa nama proses air berubah menjadi uap?', ['Penguapan', 'Pengembunan', 'Presipitasi', 'Infiltrasi']),
   q('Awan terbentuk dari proses apa?', ['Pengembunan', 'Penguapan', 'Pembekuan', 'Pelarutan']),

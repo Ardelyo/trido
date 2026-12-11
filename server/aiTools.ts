@@ -274,9 +274,9 @@ export const tools: FunctionDeclaration[] = [
         configJson: {
           type: Type.STRING,
           description: `JSON string configuring the component. Schemas by type:
-QUIZ_MULTIPLE_CHOICE: {"question":"string","options":["A","B","C","D"],"correctIndex":0}
+QUIZ_MULTIPLE_CHOICE: {"question":"string","options":["A","B","C","D"],"correctIndex":0,"explanation":"why it is right","hint":"nudge","why":["why option A is wrong or empty", "..."]}
 QUIZ_ESSAY: {"question":"string","placeholder":"optional hint text"}
-QUIZ_TRUE_FALSE: {"statement":"string","isTrue":true}
+QUIZ_TRUE_FALSE: {"statement":"string","isTrue":true,"explanation":"why","hint":"nudge"}
 QUIZ_DRAG_MATCH: {"pairs":[{"left":"term","right":"definition"}]}
 FLASHCARD: {"front":"string","back":"string"}
 TIMER: {"mode":"TIMER|STOPWATCH|CLOCK|ALARM","seconds":300,"alarmAt":"HH:MM","isRunning":true,"isVisualPie":true}

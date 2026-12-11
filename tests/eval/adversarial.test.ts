@@ -12,7 +12,7 @@ afterAll(() => stopHarness());
 
 const tool = (name: string, args: Record<string, unknown> = {}): Step => ({ tool: name, arguments: args });
 const text = (t: string): Step => ({ text: t });
-const q = (question: string, options: string[], correctIndex = 0) => ({ question, options, correctIndex });
+const q = (question: string, options: string[], correctIndex = 0) => ({ question, options, correctIndex, explanation: `Jawabannya ${options[correctIndex]}.` });
 const OK_QUESTIONS = [q('Berapa 1+1?', ['1', '2', '3']), q('Berapa 2+2?', ['3', '4', '5'], 1)];
 
 /** What the model reads back after a tool call: the content of the tool messages in its next request. */

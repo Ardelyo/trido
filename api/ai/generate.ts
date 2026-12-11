@@ -193,7 +193,7 @@ CRITICAL EXECUTION RULES:
             title: { type: "STRING", description: "Header title displayed on top of the widget" },
             configJson: {
               type: "STRING",
-              description: "JSON configuration string. For QUIZ_MULTIPLE_CHOICE: {\"question\":\"Teks soal lengkap\",\"options\":[\"Opsi A\",\"Opsi B\",\"Opsi C\",\"Opsi D\"],\"correctIndex\":0,\"explanation\":\"Penjelasan pembahasan\"}. For ATTENDANCE: {\"title\":\"Presensi Siswa\",\"className\":\"Kelas 8A\",\"students\":[{\"name\":\"Budi Santoso\",\"status\":\"H\"}]}. For TIMER: {\"mode\":\"TIMER\",\"seconds\":300}. For DOCUMENT_PAGE/MARKDOWN_NOTE: {\"markdown\":\"# Judul\\n\\nTeks pembahasan materi...\"}."
+              description: "JSON configuration string. For QUIZ_MULTIPLE_CHOICE: {\"question\":\"Teks soal lengkap\",\"options\":[\"Opsi A\",\"Opsi B\",\"Opsi C\",\"Opsi D\"],\"correctIndex\":0,\"explanation\":\"Penjelasan pembahasan\",\"hint\":\"Petunjuk singkat\"}. For ATTENDANCE: {\"title\":\"Presensi Siswa\",\"className\":\"Kelas 8A\",\"students\":[{\"name\":\"Budi Santoso\",\"status\":\"H\"}]}. For TIMER: {\"mode\":\"TIMER\",\"seconds\":300}. For DOCUMENT_PAGE/MARKDOWN_NOTE: {\"markdown\":\"# Judul\\n\\nTeks pembahasan materi...\"}."
             },
             x: { type: "NUMBER", description: "X coordinate (e.g. 1100)" },
             y: { type: "NUMBER", description: "Y coordinate (e.g. 100)" }
