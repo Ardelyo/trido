@@ -67,22 +67,30 @@ export interface ParseResult {
   hadWakeWord: boolean;
 }
 
-// Speech recognition does not know the name, so it writes what sounds close. Four levels of trust:
+// Speech recognition does not know the name, so it writes what sounds close. Levels of trust:
 /** Spellings of the name: anywhere in the first three words ("ok pak trido ..."). */
 const NAME_ITSELF = 'trido|tri[\\s-]?do|tridho|tridoh|tridu|trydo|treedo|tredo';
 /** Mishearings that are not words: at the start. */
 const GARBLED = 'ndro|hadro|nedro|drido|tidro|adro|edro';
 /** Real words: after "hai"/"ok", otherwise only for an exact command. */
 const REAL_WORDS = 'hidro|hydro|idro|trio|tiro';
+/**
+ * What the owner's own browser writes for "Trido", and also a pupil's name: after "hai", or when
+ * something is clearly asked for.
+ */
+const SOUNDS_LIKE_IT = 'ridho|rido';
 /** Names a student may have: only ever for an exact command. */
-const PEOPLE = 'hendro|indro|andro|rido|ridho';
+const PEOPLE = 'hendro|indro|andro';
 
 const GREETING = String.raw`(?:hey|hei|hai|hay|halo|hallo|okay|oke|ok)[,.!?\s]+`;
 const wake = (start: string, words: string) =>
   new RegExp(String.raw`^\s*${start}(?:${words})(?![\p{L}\p{N}])[,.!?:;\s]*`, 'iu');
 
 const SAYS_TRIDO = wake(String.raw`(?:[\p{L}]+[,.!?\s]+){0,2}?`, NAME_ITSELF);
-const SURE = [SAYS_TRIDO, wake(`(?:${GREETING})?`, GARBLED), wake(GREETING, REAL_WORDS)];
+const SURE = [SAYS_TRIDO, wake(`(?:${GREETING})?`, GARBLED), wake(GREETING, `${REAL_WORDS}|${SOUNDS_LIKE_IT}`)];
+const ALMOST = wake('', SOUNDS_LIKE_IT);
+// No "coba" or "tolong" in front: that is how a pupil is asked to do something.
+const ASKS_FOR_SOMETHING = /^(?:buat|buatkan|gambar|gambarkan|jelaskan|terangkan|rangkum|ringkas|tambahkan|ubah|tampilkan|buka|cari|carikan|beri|berikan|kasih)(?![\p{L}\p{N}])/iu;
 const MAYBE = wake(`(?:${GREETING})?`, `${REAL_WORDS}|${PEOPLE}`);
 
 const POLITE_PREFIX = /^(?:(?:tolong|coba|bisa|mohon|please|bantu(?:\s+saya)?|kamu|anda|dong)\s+)+/i;
@@ -198,6 +206,12 @@ function isClearCommand(words: string): boolean {
 export function stripWakeWord(text: string): string | null {
   const sure = SURE.map((pattern) => pattern.exec(text)).find(Boolean);
   if (sure) return text.slice(sure[0].length).trim();
+  const almost = ALMOST.exec(text);
+  if (almost) {
+    const rest = text.slice(almost[0].length).trim();
+    const asks = rest.split(/\s+/).length > 1 && ASKS_FOR_SOMETHING.test(rest);
+    return asks || isClearCommand(rest) ? rest : null;
+  }
   const maybe = MAYBE.exec(text);
   if (!maybe) return null;
   const rest = text.slice(maybe[0].length).trim();
@@ -213,10 +227,6 @@ export function saysTrido(text: string): boolean {
   return SAYS_TRIDO.test(text);
 }
 
-/** A command said without the wake word, worth telling the teacher why nothing happened. */
-export function isCommandWithoutWake(text: string): boolean {
-  return !hasWakeWord(text) && isClearCommand(text);
-}
 
 function matchBoardAndApp(phrase: string): AmbientCommand {
   if (CLOSE_ASSISTANT.test(phrase)) return { kind: 'assistant', open: false };

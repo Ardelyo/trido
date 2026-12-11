@@ -127,14 +127,18 @@ describe('listening for "Hey Trido"', () => {
     expect(calculatorOpen()).toBe(true);
   });
 
-  it('tells the teacher why a command without "Trido" was not run', async () => {
+  it('says what it heard and why nothing happened, for any sentence without "Trido"', async () => {
     render(<VoiceHost />);
     await act(async () => { useVoice.getState().toggle(); });
-    act(() => { rec().hear('buka kalkulator'); });
+    for (const t of ['buka kalkulator', 'jelaskan siklus air untuk kelas lima']) {
+      useVoice.setState({ say: '' });
+      act(() => { rec().hear(t); });
+      expect(useVoice.getState().say).toContain(`"${t}"`);
+      expect(useVoice.getState().say).toContain('Alt kanan');
+    }
     expect(calculatorOpen()).toBe(false);
-    expect(useVoice.getState().say).toContain('"buka kalkulator"');
     useVoice.setState({ say: '' });
-    act(() => { rec().hear('anak-anak buka buku halaman lima'); });
+    act(() => { rec().hear('baik'); });
     expect(useVoice.getState().say).toBe('');
   });
 

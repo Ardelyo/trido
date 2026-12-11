@@ -239,6 +239,6 @@ export async function interpretAndRun(prompt: string, chatText: string, run: (c:
   asking = false;
   if (!meant) announce(`Saya belum mengerti "${chatText}".`);
   else if (meant.kind === 'content') sendToAssistant(prompt, chatText);
-  else if (meant.kind === 'ignore') useVoice.setState({ say: '' });
+  else if (meant.kind === 'ignore') announce(`Belum ada yang saya jalankan dari "${chatText}".`);
   else run(meant);
 }

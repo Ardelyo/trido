@@ -188,7 +188,7 @@ describe('wake word as speech recognition really writes it', () => {
     for (const t of ['Hendro, buka kalkulator', 'indro buka kalkulator', 'Ridho buka kalkulator', 'hidro buka kalkulator']) {
       expect(kind(t), t).toBe('calculator');
     }
-    for (const t of ['Hendro, jelaskan jawabanmu', 'hai Ridho, apa kabar', 'Indro maju ke depan', 'hidro artinya air', 'trio itu tiga orang']) {
+    for (const t of ['Hendro, jelaskan jawabanmu', 'Indro maju ke depan', 'hidro artinya air', 'trio itu tiga orang']) {
       expect(kind(t), t).toBe('none');
     }
     // "hai" before a word that is not a student's name means Trido.
@@ -196,6 +196,26 @@ describe('wake word as speech recognition really writes it', () => {
     expect(kind('hai Hendro, jelaskan jawabanmu')).toBe('none');
     // What a teacher says to a student must not move the lesson or touch the board.
     for (const t of ['Ridho, lanjut', 'Andro, berhenti', 'Hendro, kembali', 'Ridho, hapus papan']) {
+      expect(kind(t), t).toBe('none');
+    }
+  });
+});
+
+describe('"Ridho", which is what the owner\'s browser writes for "Trido"', () => {
+  it('counts after "hey"', () => {
+    expect(kind('hey ridho')).toBe('wake');
+    expect(kind('hai Ridho, lanjut')).toBe('lesson');
+    expect(kind('hey rido kasih contoh soal pecahan')).toBe('unknown');
+  });
+
+  it('counts without it when something is clearly asked for', () => {
+    expect(kind('Ridho, jelaskan fotosintesis')).toBe('ai');
+    expect(kind('rido buatkan lima soal pecahan')).toBe('ai');
+    expect(kind('Ridho, buka kalkulator')).toBe('calculator');
+  });
+
+  it('leaves talk to a pupil called Ridho alone', () => {
+    for (const t of ['ridho', 'Ridho maju ke depan', 'Ridho, apa jawaban nomor dua', 'Ridho, coba jelaskan jawabanmu', 'Ridho, lanjut']) {
       expect(kind(t), t).toBe('none');
     }
   });

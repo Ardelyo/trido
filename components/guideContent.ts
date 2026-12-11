@@ -50,6 +50,7 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
       id: 'suara',
       title: 'Bicara dengan Trido',
       steps: [
+        { task: 'Mendikte permintaan', how: 'Tekan tombol mik, bicara, lalu diam sebentar. Permintaan terkirim sendiri ke Asisten.' },
         { task: 'Tahan untuk bicara', how: 'Tahan Alt kanan, ucapkan perintahnya tanpa "Trido", lalu lepas. Paling tepat di kelas yang ramai.' },
         { task: 'Nyalakan pendengar', how: 'Tekan tombol "Hey Trido" di bilah bawah, izinkan mikrofon, lalu awali dengan "Trido". Boleh berhenti sebentar sesudahnya.' },
         { task: 'Menunjuk di papan', how: 'Garis bawahi, lingkari, atau sorot kata atau kartu. Sentuh kartu dulu bila ingin bilang "ini".', say: 'Trido, lingkari klorofil' },
@@ -117,6 +118,7 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
       id: 'suara',
       title: 'Talk to Trido',
       steps: [
+        { task: 'Dictate a request', how: 'Press the microphone, speak, then pause. The request goes to the Asisten by itself.' },
         { task: 'Hold to talk', how: 'Hold the right Alt key, say the command without "Trido", then let go. The surest way in a noisy room.' },
         { task: 'Turn on listening', how: 'Press "Hey Trido" on the bottom bar, allow the microphone, and start with "Trido". A short pause after it is fine.' },
         { task: 'Point at the board', how: 'Underline, circle or highlight words or a card. Touch a card first to say "this".', say: 'Trido, circle chlorophyll' },

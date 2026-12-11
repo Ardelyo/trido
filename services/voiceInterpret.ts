@@ -72,7 +72,8 @@ Commands:
 export async function interpretCommand(sentence: string, cardTitles: string[]): Promise<Interpretation | null> {
   await probeDefaultAi();
   const setup = resolveAgentSetup();
-  if (!setup) return null;
+  // With no AI the Asisten is the place that says what is missing; "not understood" would mislead.
+  if (!setup) return { kind: 'content' };
   const url = setup.isDefault ? `${DEFAULT_AI_PATH}/chat/completions` : `${setup.router}/chat/completions`;
   const res = await fetch(url, {
     method: 'POST',

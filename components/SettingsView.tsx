@@ -331,7 +331,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
         {tab === 'suara' && (
           <>
             <Group title="Suara" hint={(window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-              ? 'Tekan tombol mik di bawah papan, lalu bicara. Atau tahan Alt kanan di keyboard untuk memberi perintah. Ucapan dikenali oleh browser ini.'
+              ? 'Tekan tombol mik di bawah papan, bicara, lalu diam sebentar: terkirim sendiri. Atau tahan Alt kanan di keyboard untuk memberi perintah. Ucapan dikenali oleh browser ini.'
               : 'Browser ini tidak bisa mengenali suara. Pakai Chrome atau Edge, atau ketik perintahnya.'}>
               {/* Only the desktop or locally run app can recognise speech by itself. */}
               {local && (

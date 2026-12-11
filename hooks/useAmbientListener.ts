@@ -23,10 +23,10 @@ import { sounds } from '../utils/sounds';
 import { createLogger } from '../utils/logger';
 import { getAiAuthHeaders } from '../services/aiService';
 import {
-  parseAmbientCommand, saysTrido, stripWakeWord, isCommandWithoutWake,
+  parseAmbientCommand, saysTrido, stripWakeWord, hasWakeWord,
   PendingConfirm, CONFIRM_WINDOW_MS, type AmbientCommand,
 } from './ambientCommands';
-import { announce, answerWaiting, interpretAndRun, runAppCommand, sendToAssistant, undoLast } from '../services/voice';
+import { announce, answerWaiting, interpretAndRun, runAppCommand, sendToAssistant, undoLast, useVoice } from '../services/voice';
 import { boardCanvas } from '../services/boardCanvas';
 
 const logger = createLogger('ambient-listener');
@@ -424,8 +424,12 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
   const handleTranscript = useCallback((transcript: string) => {
     setLastVoiceCommand(transcript);
     const { matched } = matchAndExecuteHandsFreeCommand(transcript, pendingConfirmRef);
-    if (!matched && isCommandWithoutWake(transcript)) {
-      announce(`Terdengar "${transcript}". Awali dengan "Trido", atau tahan Alt kanan.`);
+    // Never silent about a sentence. A single word is classroom noise, and a request waiting to be
+    // sent keeps its own message on screen.
+    const sentence = transcript.trim().split(/\s+/).length > 1;
+    if (!matched && sentence && !hasWakeWord(transcript) && !useVoice.getState().pending) {
+      const heard = transcript.length > 60 ? `${transcript.slice(0, 60)}…` : transcript;
+      announce(`Terdengar "${heard}", belum dijalankan. Awali dengan "Trido", atau tahan Alt kanan.`);
     }
     optionsRef.current.onTranscriptDetected?.(transcript);
   }, [setLastVoiceCommand]);
