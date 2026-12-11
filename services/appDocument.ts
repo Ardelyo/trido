@@ -3,10 +3,16 @@
  *
  * The code is not trusted, so the browser holds it in, not a list of forbidden words:
  *
- * - a Content-Security-Policy with no network at all, for loading or sending;
+ * - a Content-Security-Policy that blocks every load and send it governs: fetch, images, styles,
+ *   sockets, forms;
  * - two frames, one inside the other. A page's policy also decides where the frames inside it may
  *   go, so the app cannot even navigate itself to another address (`location.href = …`);
  * - neither frame has `allow-same-origin`, so the code cannot read Trido's data.
+ *
+ * WebRTC is the exception: no page policy covers it. So the first script in the app takes
+ * RTCPeerConnection away and removes any frame the app makes (a new frame would have its own copy).
+ * That stops what has been tried against it; it is a lock the page puts on itself, not a guarantee
+ * from the browser.
  *
  * The same page is used on the board and for the downloaded file, so both work offline.
  */
@@ -61,6 +67,21 @@ addEventListener('unhandledrejection',function(e){send((e.reason&&e.reason.messa
 })();
 `;
 
+/** Runs before the app. See the note on WebRTC at the top. */
+const NO_PEER_CONNECTIONS = `
+(function(){
+['RTCPeerConnection','webkitRTCPeerConnection'].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false})}catch(e){}});
+var strip=function(root){root.querySelectorAll('iframe,frame,object,embed').forEach(function(e){e.remove()})};
+var watch=function(root){new MutationObserver(function(){strip(root)}).observe(root,{childList:true,subtree:true})};
+watch(document);
+// A shadow root is outside that watch, and so is a frame put in one.
+var attach=Element.prototype.attachShadow;
+Element.prototype.attachShadow=function(o){var r=attach.call(this,o);watch(r);return r};
+[window.Element,window.ShadowRoot,window.Document].forEach(function(C){if(!C)return;delete C.prototype.setHTMLUnsafe;delete C.parseHTMLUnsafe});
+['write','writeln'].forEach(function(n){var f=Document.prototype[n];Document.prototype[n]=function(){return f.call(this,Array.prototype.join.call(arguments,'').replace(/shadowrootmode/gi,'data-no-shadow'))}});
+})();
+`;
+
 const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttribute = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
@@ -78,9 +99,11 @@ export function buildAppDocument(app: AppSource): string {
   const title = app.title || 'Aplikasi Interaktif';
   const css = String(app.css || '').replace(/<\/style/gi, '<\\/style');
   const js = String(app.js || '').replace(/<\/script/gi, '<\\/script');
+  // Declared shadow roots are made by the parser, out of reach of the watch above.
+  const html = String(app.html || '').replace(/shadowrootmode/gi, 'data-no-shadow');
   const inner =
-    `<!DOCTYPE html><html lang="id"><head>${head(title)}<script>${REPORT_ERRORS}</script>`
-    + `<style>${BASE_CSS}</style><style>${css}</style></head><body>${app.html || ''}`
+    `<!DOCTYPE html><html lang="id"><head>${head(title)}<script>${REPORT_ERRORS}${NO_PEER_CONNECTIONS}</script>`
+    + `<style>${BASE_CSS}</style><style>${css}</style></head><body>${html}`
     + `<script>${js}</script></body></html>`;
   return (
     `<!DOCTYPE html><html lang="id"><head>${head(title)}`
