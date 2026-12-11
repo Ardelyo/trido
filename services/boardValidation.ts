@@ -77,6 +77,49 @@ export function checkNoteText(markdown: string, sourceCount: number): Checked<tr
   return { ok: true, value: true };
 }
 
+export interface InteractiveApp {
+  title: string;
+  html: string;
+  css: string;
+  js: string;
+}
+
+/** Most characters (html + css + js together) one interactive app may hold. */
+export const MAX_APP_CHARS = 40_000;
+
+const NOT_SELF_CONTAINED = 'Interactive apps must be self-contained: no external scripts, stylesheets or network calls. Write the code inline.';
+const NETWORK_CALL = /\bfetch\s*\(|XMLHttpRequest|\bWebSocket\b|\bEventSource\b|sendBeacon|\bimport\s*\(/i;
+
+/**
+ * Check an interactive app (simulation, mini web page) before it goes on the board.
+ *
+ * Rules: some html or js; at most MAX_APP_CHARS in all; nothing that loads remote code or talks to
+ * the network (script src, stylesheet link, iframe, @import, fetch, XMLHttpRequest, WebSocket,
+ * EventSource, sendBeacon, dynamic import). The widget is also sandboxed; this keeps what the model
+ * writes from depending on, or reaching, anything outside the card.
+ *
+ * :param args: The app as the agent sent it.
+ * :return: The trimmed app, or the first problem with the field to fix.
+ */
+export function checkInteractiveApp(args: { title?: unknown; html?: unknown; css?: unknown; js?: unknown }): Checked<InteractiveApp> {
+  const text = (v: unknown) => String(v ?? '').trim();
+  const html = text(args?.html);
+  const css = text(args?.css);
+  const js = text(args?.js);
+  const title = text(args?.title).slice(0, 120) || 'Aplikasi Interaktif';
+  if (!html && !js) return { ok: false, reason: 'The app has no code. Give html (the page) and/or js (what it does).', field: 'html' };
+  if (html.length + css.length + js.length > MAX_APP_CHARS) {
+    return { ok: false, reason: `The app is too big. Keep html, css and js together under ${MAX_APP_CHARS.toLocaleString('en-US')} characters; make it simpler.`, field: 'html' };
+  }
+  const inlineScripts = [...html.matchAll(/<\s*script\b[^>]*>([\s\S]*?)<\s*\/\s*script\s*>/gi)].map((m) => m[1]).join('\n');
+  if (/<\s*script\b[^>]*\bsrc\s*=|<\s*link\b[^>]*\bhref\s*=|<\s*iframe\b/i.test(html) || NETWORK_CALL.test(inlineScripts)) {
+    return { ok: false, reason: NOT_SELF_CONTAINED, field: 'html' };
+  }
+  if (/@import/i.test(css)) return { ok: false, reason: NOT_SELF_CONTAINED, field: 'css' };
+  if (NETWORK_CALL.test(js)) return { ok: false, reason: NOT_SELF_CONTAINED, field: 'js' };
+  return { ok: true, value: { title, html, css, js } };
+}
+
 /** The three moments of a Pembelajaran Mendalam lesson, in teaching order. */
 export const LESSON_PHASES = [
   { id: 'memahami', label: 'Memahami' },

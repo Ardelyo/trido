@@ -53,6 +53,7 @@ globalThis.TridoBoard = {
   addDiagram: (a) => { calls.push(["addDiagram", a]); return { ok: true, version: ++boardVersion }; },
   addQuiz: (a) => { calls.push(["addQuiz", a]); return { ok: true, version: ++boardVersion }; },
   addClassroomTool: (a) => { calls.push(["addClassroomTool", a]); return { ok: true, version: ++boardVersion }; },
+  addInteractiveApp: (a) => { calls.push(["addInteractiveApp", a]); return { ok: true, added: { id: "app_1", type: "interactive app", title: a.title }, version: ++boardVersion }; },
   editItem: (a) => ({ ok: false, reason: `No item with id "${a.itemId}".`, field: "itemId" }),
   updateClassroom: () => ({ ok: true }),
   managePages: () => ({ ok: true }),
@@ -225,8 +226,19 @@ test("a note carries its sources, and a picture goes through add_image", async (
   assert.equal(calls.at(-1)[0], "addImage");
 });
 
-const WRITE_ACTIONS = ["add_note", "add_lesson", "add_diagram", "add_image", "add_quiz", "add_classroom_tool", "edit_board_item",
+const WRITE_ACTIONS = ["add_note", "add_lesson", "add_diagram", "add_image", "add_quiz", "add_classroom_tool", "add_interactive_app", "edit_board_item",
   "update_classroom", "manage_pages", "read_aloud", "undo_last_ai_change", "start_new_board", "point_at_board"];
+
+test("the front agent can put a simulation on the board with website_add_interactive_app", async () => {
+  const loaded = await load();
+  const reg = await registry();
+  const args = { title: "Ayunan", html: "<canvas></canvas>", js: "draw()" };
+  const model = new ScriptedModel([{ tool: "website_add_interactive_app", arguments: args }, { text: "Simulasi ayunan sudah di papan." }]);
+  const ctx = context(loaded, reg, model, async () => true);
+  await runAgent(ctx, ctx.frontMan, "Buatkan simulasi ayunan bandul", null, []);
+  assert.equal(model.toolResults(1)[0].status, "succeeded");
+  assert.deepEqual(calls.filter((c) => c[0] === "addInteractiveApp").at(-1)[1], args);
+});
 
 test("each agent gets only the website tools it needs; only the front agent can write", async () => {
   const loaded = await load();
@@ -261,7 +273,7 @@ test("a specialist's model call is much smaller than the front agent's", async (
   };
   const front = await size("trido_assistant", "halo");
   t.diagnostic(`front agent: ${front} chars per call`);
-  assert.ok(front <= 15000, `The front agent sends ${front} chars per call; the target is 15000 or less.`);
+  assert.ok(front <= CALL_BUDGET, `The front agent sends ${front} chars per call; the target is ${CALL_BUDGET} or less.`);
 });
 
 test("read tools may run in parallel; write tools never do", async () => {
