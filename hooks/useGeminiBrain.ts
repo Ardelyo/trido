@@ -555,7 +555,8 @@ export const useGeminiBrain = () => {
     } else if (!isLocalApp()) {
       const reply = noServerAiReply(!!(storeState.attachedDocument || storeState.lastUploadedImage));
       addMessage({ role: 'model', text: reply });
-      setAgentMessage(reply);
+      // The open drawer already shows it; the bubble over the board is for voice use.
+      if (!useStore.getState().isAiDrawerOpen) setAgentMessage(reply);
       return;
     } else {
       // The server AI answers. Say so once, so the teacher knows why there is no agent team,
