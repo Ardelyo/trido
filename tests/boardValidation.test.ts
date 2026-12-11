@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from '../services/boardValidation';
+import { checkInteractiveApp, checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from '../services/boardValidation';
 import { layoutRows, placeBlock } from '../services/lessonLayout';
 
 const q = (over: Record<string, unknown> = {}) => ({ question: 'Apa ibu kota Indonesia?', options: ['Jakarta', 'Bandung', 'Medan', 'Surabaya'], correctIndex: 0, ...over });
@@ -198,5 +198,52 @@ describe('resolveName', () => {
   it('refuses an empty name and an empty list', () => {
     expect(resolveName(roll, '', 'team')).toHaveProperty('error');
     expect((resolveName([], 'Elang', 'team') as { error: string }).error).toMatch(/none yet/);
+  });
+});
+
+describe('interactive app contract', () => {
+  it('accepts an app and trims it', () => {
+    const r = checkInteractiveApp({ title: ' Ayunan ', html: ' <canvas id="c"></canvas> ', js: ' draw() ' });
+    expect(r).toEqual({ ok: true, value: { title: 'Ayunan', html: '<canvas id="c"></canvas>', css: '', js: 'draw()' } });
+  });
+
+  it('accepts code with no markup (a canvas-only simulation) and gives it a default title', () => {
+    const r = checkInteractiveApp({ js: 'document.body.append("x")' });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.title).toBe('Aplikasi Interaktif');
+  });
+
+  it('accepts an inline script in the markup', () => {
+    expect(checkInteractiveApp({ html: '<button id="b">Mulai</button><script>draw()</script>' }).ok).toBe(true);
+  });
+
+  it('refuses an app with no code and says what is missing', () => {
+    const r = checkInteractiveApp({ title: 'Kosong', html: '  ', js: '' });
+    expect(r).toMatchObject({ ok: false, field: 'html' });
+  });
+
+  it('refuses an app over 40,000 characters in total', () => {
+    const r = checkInteractiveApp({ html: 'a'.repeat(20_000), css: 'b'.repeat(10_000), js: 'c'.repeat(10_001) });
+    expect(r).toMatchObject({ ok: false, field: 'html' });
+    if (r.ok === false) expect(r.reason).toMatch(/40,000/);
+  });
+
+  it.each([
+    ['a remote script tag', { html: '<script src="https://x.example/a.js"></script>' }, 'html'],
+    ['a remote script tag in capitals with spaces', { html: '<SCRIPT SRC = "a.js"></SCRIPT>' }, 'html'],
+    ['a stylesheet link', { html: '<link rel="stylesheet" href="https://x.example/a.css">' }, 'html'],
+    ['an iframe', { html: '<iframe src="https://x.example"></iframe>' }, 'html'],
+    ['a css import', { html: '<p>a</p>', css: '@import url( "https://x.example/a.css" );' }, 'css'],
+    ['fetch with a space before the bracket', { js: "fetch ('https://x.example')" }, 'js'],
+    ['XMLHttpRequest', { js: 'const r = new XMLHttpRequest();' }, 'js'],
+    ['WebSocket', { js: "new WebSocket('wss://x.example')" }, 'js'],
+    ['EventSource', { js: "new EventSource('/s')" }, 'js'],
+    ['sendBeacon', { js: "navigator.sendBeacon('u', 'd')" }, 'js'],
+    ['dynamic import', { js: "import('https://x.example/m.js')" }, 'js'],
+    ['fetch inside an inline script in the markup', { html: '<script>fetch("https://x.example")</script>' }, 'html'],
+  ])('refuses %s as not self-contained', (_name, input, field) => {
+    const r = checkInteractiveApp(input as any);
+    expect(r).toMatchObject({ ok: false, field });
+    if (r.ok === false) expect(r.reason).toMatch(/self-contained/);
   });
 });

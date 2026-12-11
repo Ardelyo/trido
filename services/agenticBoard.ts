@@ -1,4 +1,4 @@
-import { checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from './boardValidation';
+import { checkInteractiveApp, checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from './boardValidation';
 import { layoutRows, placeBlock } from './lessonLayout';
 import { boardCanvas, setBoardCanvas } from './boardCanvas';
 import { arrangeBoard, focusCard, markBoard, moveCard, removeMarks } from './boardCommands';
@@ -53,7 +53,7 @@ let version = 0;
 /** Called by App once the fabric canvas exists. */
 export function installAgenticBoard(ref: { current: any }): void {
   setBoardCanvas(ref);
-  for (const name of ['addNote', 'addLesson', 'addDiagram', 'addImage', 'addQuiz', 'addClassroomTool'] as const) {
+  for (const name of ['addNote', 'addLesson', 'addDiagram', 'addImage', 'addQuiz', 'addClassroomTool', 'addInteractiveApp'] as const) {
     const original = (TridoBoard as any)[name].bind(TridoBoard);
     (TridoBoard as any)[name] = (args: unknown) => writeOnce(name, args, () => original(args));
   }
@@ -640,6 +640,13 @@ export const TridoBoard = {
       default:
         return { ok: false, reason: `Unknown tool "${args.tool}".`, field: 'tool' };
     }
+  },
+
+  /** Put a self-contained interactive app or simulation (inline HTML, CSS, JS) on the board. */
+  async addInteractiveApp(args: { title?: string; html?: string; css?: string; js?: string; position?: string }): Promise<Receipt> {
+    const checked = checkInteractiveApp(args);
+    if (checked.ok === false) return { ok: false, reason: checked.reason, field: checked.field };
+    return placeWidget('INTERACTIVE_APP', { ...checked.value }, args.position);
   },
 
   async editItem(args: { itemId: string; operation: string; title?: string; markdown?: string; mermaid?: string; mode?: string; position?: string; width?: number; height?: number }): Promise<Receipt> {
