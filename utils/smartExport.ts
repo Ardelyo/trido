@@ -2,6 +2,7 @@ import { getElectron } from './electron';
 import { DomElementState, MindmapNodeRecord } from '../types';
 import { MindmapLayoutNode } from './mindmapLayout';
 import { toPng, toBlob } from 'html-to-image';
+import { buildAppDocument } from '../services/appDocument';
 
 /**
  * Utility helper to trigger clean file downloads in browser
@@ -189,57 +190,9 @@ export function exportInteractiveAppAsHtml(config: {
   css?: string;
   js?: string;
 }) {
-  const cleanTitle = config.title || 'Trido Interactive App';
-  const escapedTitle = escapeHtml(cleanTitle);
-  const safeCss = (config.css || '').replace(/<\/style>/gi, '<\\/style>');
-  const safeJs = (config.js || '').replace(/<\/script>/gi, '<\\/script>');
-  const fullHtml = `<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapedTitle}</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Font Awesome / Lucide Icons -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Inter', sans-serif; margin: 0; padding: 0; }
-    ${safeCss}
-  </style>
-</head>
-<body class="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-  <!-- Topbar Artifact Branding -->
-  <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between text-xs">
-    <div class="flex items-center gap-2">
-      <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
-      <span class="font-bold text-slate-200 tracking-wide">${escapedTitle}</span>
-    </div>
-    <span class="text-slate-500 text-[11px] font-mono">Standalone Web Application • Exported from Trido</span>
-  </header>
-
-  <!-- Interactive App Content -->
-  <main class="flex-1 w-full h-full relative">
-    ${config.html || ''}
-  </main>
-
-  <script>
-    try {
-      ${safeJs}
-    } catch (err) {
-      console.error('Runtime error in standalone app:', err);
-      const errBox = document.createElement('div');
-      errBox.style.cssText = 'position:fixed;bottom:20px;right:20px;background:#ef4444;color:white;padding:12px 18px;border-radius:12px;font-family:monospace;font-size:12px;z-index:9999;box-shadow:0 10px 30px rgba(0,0,0,0.3);';
-      errBox.textContent = 'Application Error: ' + (err && err.message ? err.message : String(err));
-      document.body.appendChild(errBox);
-    }
-  </script>
-</body>
-</html>`;
-
-  downloadFile(fullHtml, `${slugify(cleanTitle)}.html`, 'text/html;charset=utf-8');
+  const title = config.title || 'Trido Interactive App';
+  // The same sandboxed page the board shows: it works offline and cannot reach the network.
+  downloadFile(buildAppDocument({ ...config, title }), `${slugify(title)}.html`, 'text/html;charset=utf-8');
 }
 
 /**
