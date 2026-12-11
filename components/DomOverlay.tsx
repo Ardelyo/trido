@@ -39,6 +39,8 @@ import {
 import { toast } from '../utils/toast';
 import { sanitizeWidgetHtml } from '../utils/sanitizeHtml';
 import { normalizeWidgetConfig } from '../utils/widgetConfig';
+import { CardMarks } from './CardMarks';
+import { touchCard } from '../services/boardTargets';
 import { WidgetErrorBoundary } from './ErrorBoundary';
 
 type DragState = { id: string; startMouseX: number; startMouseY: number; startElX: number; startElY: number };
@@ -223,6 +225,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
     hostRef.current = host;
   }
   const inlineSlotRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const fullscreenSlotRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -246,6 +249,8 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
     <>
       <div
         data-widget-root=""
+        data-card={el.id}
+        onPointerDownCapture={() => touchCard(el.id)}
         className={`absolute flex flex-col overflow-hidden rounded-sheet bg-white border-2 will-change-transform select-none ${
           isActing ? 'opacity-50' : 'opacity-100'
         } ${
@@ -301,6 +306,7 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
             </button>
             <button
               onClick={(e) => onDelete(el.id, e)}
+              data-card-delete=""
               className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-rose-50 text-ink/60 hover:text-rose-600 transition cursor-pointer"
               title="Tutup Komponen"
             >
@@ -343,13 +349,27 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
 
       {/* The single widget instance, portalled into the persistent host element */}
       {hostRef.current && createPortal(
-        <WidgetErrorBoundary
-          resetKey={el.config}
-          label={title}
-          onRemove={() => onDelete(el.id)}
-        >
-          {renderContent(el)}
-        </WidgetErrorBoundary>,
+        <div className="relative w-full h-full" onPointerDownCapture={() => touchCard(el.id)}>
+          <div ref={contentRef} className="w-full h-full">
+            <WidgetErrorBoundary
+              resetKey={el.config}
+              label={title}
+              onRemove={() => onDelete(el.id)}
+            >
+              {renderContent(el)}
+            </WidgetErrorBoundary>
+          </div>
+          {!!el.marks?.length && (
+            <CardMarks
+              content={contentRef}
+              marks={el.marks}
+              onRemove={(id) => {
+                useStore.getState().updateDomElement(el.id, { marks: el.marks!.filter((m) => m.id !== id) });
+                useStore.getState().touchBoard();
+              }}
+            />
+          )}
+        </div>,
         hostRef.current
       )}
 

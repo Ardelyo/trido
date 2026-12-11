@@ -37,12 +37,12 @@ describe('AiStatusBadge', () => {
 });
 
 describe('the header', () => {
-  const app = readFileSync('App.tsx', 'utf8');
-  const header = app.slice(app.indexOf('<motion.header'), app.indexOf('</motion.header>'));
+  const header = readFileSync('components/lesson/AppHeader.tsx', 'utf8');
 
-  it('has exactly one filled button: Asisten', () => {
-    expect(header.match(/variant="primary"/g)).toHaveLength(1);
-    expect(header).toMatch(/variant="primary"[^>]*pressed=\{isAiDrawerOpen\}/);
+  it('has at most one filled button: Mulai mengajar, once there is a lesson', () => {
+    expect(header).not.toMatch(/variant="primary"/);
+    expect(header.match(/'primary'/g)).toHaveLength(1);
+    expect(header).toMatch(/lessonReady \? 'primary' : 'secondary'\} onClick=\{startTeaching\}/);
   });
 
   it('uses no hand-built buttons and no glass blur', () => {
@@ -50,8 +50,8 @@ describe('the header', () => {
     expect(header).not.toMatch(/backdrop-blur/);
   });
 
-  it('does not show the AI status while the Asisten drawer says it', () => {
-    expect(header).toMatch(/!isAiDrawerOpen && <AiStatusBadge/);
+  it('leaves the AI status to the Asisten and the planning page', () => {
+    expect(header).not.toMatch(/AiStatusBadge/);
   });
 
   it('leaves out help, which the sidebar already has as Panduan Guru', () => {

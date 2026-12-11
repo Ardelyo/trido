@@ -48,10 +48,19 @@ describe('readableFit', () => {
   it('a card too big to fit is shown from its top-left, so its title is on screen', () => {
     const big = [card(100, 100, 2000, 1500)];
     const fit = readableFit(big, big, VIEW_W, VIEW_H, NO_COVER, true)!;
-    expect(fit.shown).toBe('last');
+    expect(fit.shown).toBe('first');
     const s = onScreen(big[0], fit.transform);
     expect(Math.round(s.l)).toBe(NO_COVER.left);
     expect(Math.round(s.t)).toBe(NO_COVER.top);
+  });
+
+  it('a lesson that does not fit opens on its first card, not on the quiz added last', () => {
+    const lesson = [card(0, 0, 520, 420), card(560, 60, 520, 300), card(1120, 90, 520, 240), card(0, 470, 540, 620)];
+    const fit = readableFit(lesson, lesson, VIEW_W, VIEW_H, NO_COVER, true)!;
+    const s = onScreen(lesson[0], fit.transform);
+    expect(fit.shown).toBe('first');
+    expect(s.l).toBeGreaterThanOrEqual(NO_COVER.left);
+    expect(s.t).toBeGreaterThanOrEqual(NO_COVER.top);
   });
 
   it('nothing on the board: no change', () => {

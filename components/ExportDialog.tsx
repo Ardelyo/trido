@@ -1,7 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  X, Download, Image as ImageIcon, FileJson, FileText, Upload,
+  Download, Image as ImageIcon, FileJson, FileText, Upload,
   Check, Sparkles, FolderUp, CheckSquare, Printer,
   Copy, ExternalLink, Eye,
   FileCode, GitBranch
@@ -23,7 +22,7 @@ import {
   exportQuizToGIFT,
   downloadFile
 } from '../utils/smartExport';
-import { tween } from '../design/motion';
+import { Screen } from './ui/Screen';
 
 interface ExportDialogProps {
   isOpen: boolean;
@@ -53,92 +52,23 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
   }, [domElements, activeMindmapNodes, canvasRef.current, isOpen]);
 
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs font-sans">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={tween.fade}
-            className="relative w-full max-w-4xl bg-white rounded-sheet shadow-2xl border border-ink/15 overflow-hidden flex flex-col z-[101] max-h-[90vh]"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 bg-slate-50/80 border-b border-ink/15 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-trido flex items-center justify-center text-white shadow-2xs">
-                  <Download size={20} strokeWidth={2.4} />
-                </div>
-                <div>
-                  <h3 className="font-display text-base font-extrabold text-ink">
-                    Pusat Ekspor & Impor Papan Tulis
-                  </h3>
-                  <p className="text-xs text-ink/65 font-medium">
-                    Pratinjau langsung • Anti-layar hitam • Kompatibel Canva, Word & PDF
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-slate-200/60 text-ink/60 hover:text-ink/85 transition-colors cursor-pointer"
-                title="Tutup"
-              >
-                <X size={18} strokeWidth={2.4} />
-              </button>
-            </div>
-
-            {/* Navigation Tabs */}
-            <div className="flex p-1.5 bg-ink/5 border-b border-ink/15 gap-1 px-6 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab('visual')}
-                className={`py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'visual'
-                    ? 'bg-white text-trido shadow-2xs'
-                    : 'text-ink/75 hover:text-ink'
-                }`}
-              >
-                <ImageIcon size={15} />
-                <span>Gambar & Dokumen (PNG / PDF / SVG)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('project')}
-                className={`py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'project'
-                    ? 'bg-white text-trido shadow-2xs'
-                    : 'text-ink/75 hover:text-ink'
-                }`}
-              >
-                <FolderUp size={15} />
-                <span>Cadangan Proyek (.trido) & Impor</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('objects')}
-                className={`py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'objects'
-                    ? 'bg-white text-trido shadow-2xs'
-                    : 'text-ink/75 hover:text-ink'
-                }`}
-              >
-                <Sparkles size={15} />
-                <span>Konten Khusus (Mermaid & Kuis)</span>
-              </button>
-            </div>
-
+    <Screen
+      title="Ekspor & Impor"
+      subtitle="Simpan papan sebagai gambar atau PDF, atau buka kembali berkas proyek"
+      icon={<Download size={20} />}
+      wide
+      tabs={[
+        { id: 'visual', label: 'Gambar & PDF', icon: <ImageIcon size={16} /> },
+        { id: 'project', label: 'Berkas proyek', icon: <FolderUp size={16} /> },
+        { id: 'objects', label: 'Kuis & diagram', icon: <Sparkles size={16} /> },
+      ]}
+      tab={activeTab}
+      onTab={(id) => setActiveTab(id as 'visual' | 'project' | 'objects')}
+      onClose={onClose}
+    >
             {/* Hidden file inputs */}
             <input
               ref={projectFileInputRef}
@@ -156,7 +86,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
             />
 
             {/* Content Area */}
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
+            <div className="space-y-6">
               
               {/* TAB 1: GAMBAR & DOKUMEN DENGAN LIVE PREVIEW */}
               {activeTab === 'visual' && (
@@ -243,7 +173,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                           </div>
                           <div>
                             <h4 className="font-display font-extrabold text-sm text-ink">Gambar PNG Berkualitas Tinggi</h4>
-                            <p className="text-xs text-ink/65 font-medium">Anti-layar hitam, resolusi tajam untuk presentasi</p>
+                            <p className="text-xs text-ink/65 font-medium">Tajam untuk ditampilkan atau dicetak</p>
                           </div>
                         </div>
 
@@ -455,7 +385,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                     <div key={el.id} className="p-4 bg-white rounded-2xl border border-ink/15 space-y-3">
                       <div className="flex items-center gap-2">
                         <GitBranch size={16} className="text-trido" />
-                        <h4 className="font-display font-extrabold text-sm text-ink">{el.config?.title || 'Diagram Mermaid'}</h4>
+                        <h4 className="font-display font-extrabold text-sm text-ink">{el.config?.title || 'Diagram alur'}</h4>
                       </div>
                       <div className="p-3 bg-ink/3 rounded-xl font-mono text-xs text-ink max-h-32 overflow-y-auto custom-scrollbar border border-ink/15 whitespace-pre-wrap">
                         {el.config?.code || ''}
@@ -466,13 +396,13 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                           onClick={() => {
                             navigator.clipboard.writeText(el.config?.code || '');
                             setCopiedMermaid(true);
-                            toast.success('Sintaks Mermaid disalin!');
+                            toast.success('Kode diagram disalin!');
                             setTimeout(() => setCopiedMermaid(false), 2000);
                           }}
                           className="px-3 py-1.5 bg-trido text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedMermaid ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedMermaid ? 'Tersalin' : 'Salin Kode Mermaid'}</span>
+                          <span>{copiedMermaid ? 'Tersalin' : 'Salin kode diagram'}</span>
                         </button>
                         <button
                           type="button"
@@ -505,13 +435,13 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
                             const code = exportMindmapToMermaid(activeMindmapNodes);
                             navigator.clipboard.writeText(code);
                             setCopiedMermaid(true);
-                            toast.success('Sintaks Mermaid disalin!');
+                            toast.success('Kode diagram disalin!');
                             setTimeout(() => setCopiedMermaid(false), 2000);
                           }}
                           className="px-3 py-1.5 bg-trido text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedMermaid ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedMermaid ? 'Tersalin' : 'Salin Kode Mermaid'}</span>
+                          <span>{copiedMermaid ? 'Tersalin' : 'Salin kode diagram'}</span>
                         </button>
                         <button
                           type="button"
@@ -659,10 +589,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ isOpen, onClose, can
               )}
 
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+    </Screen>
   );
 };
 

@@ -80,6 +80,7 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
       }
       canvas.loadFromJSON(tx.snapshot.canvas, () => canvas.renderAll());
       useStore.getState().setDomElements(tx.snapshot.dom);
+      useStore.getState().touchBoard();
       useStore.getState().setAiTransaction(null);
       toast.success('Perubahan AI dibatalkan.');
     });

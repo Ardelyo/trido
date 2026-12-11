@@ -49,6 +49,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           />
           {/* Dialog */}
           <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={title}
             initial={{ opacity: 0, scale: 0.88, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 10 }}
@@ -71,7 +74,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                     {details.map(([label, value]) => (
                       <React.Fragment key={label}>
                         <dt className="text-ink/65 font-semibold">{label}</dt>
-                        <dd className="text-ink font-bold text-right">{value}</dd>
+                        {/* A long value (the words about to be sent) gets its own readable line. */}
+                        <dd className={value.length > 28 ? 'col-span-2 -mt-1 break-words text-ink' : 'text-right font-bold text-ink'}>{value}</dd>
                       </React.Fragment>
                     ))}
                   </dl>

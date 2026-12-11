@@ -67,6 +67,7 @@ export function describeTool(name: string, args: any): { label: string; detail?:
         : { label: 'Mencatat presensi', detail: `${short(a.studentName, 30)}: ${a.status ?? ''}` };
     case 'manage_pages': return { label: a.operation === 'add' ? 'Menambah halaman' : `Pindah ke halaman ${a.page ?? ''}` };
     case 'read_aloud': return { label: 'Membacakan teks', detail: short(a.text, 50) };
+    case 'point_at_board': return { label: 'Menunjuk dan merapikan papan', detail: short(a.target, 40) };
     case 'undo_last_ai_change': return { label: 'Membatalkan perubahan AI terakhir' };
     case 'start_new_board': return { label: 'Membuka papan baru' };
     default: return { label: name.replace(/^website_/, '').replace(/_/g, ' ') };
@@ -113,19 +114,31 @@ async function getEngine(setup: ResolvedAgentSetup): Promise<Engine> {
     // Irreversible board actions (and, later, partner sites) ask the teacher in Trido's own dialog.
     engine.onActionConfirm = (items: any[]) => confirmActions(items);
     engine.onConsent = async (info: any) => {
-      const ok = await askAgentConfirm({
-        title: 'Hubungi situs lain?',
-        message: `Agen ingin memakai ${info?.label || 'situs lain'} (${info?.host || info?.origin || 'asal tidak dikenal'}) untuk permintaan ini.`,
-        confirmLabel: 'Izinkan sekali',
-        cancelLabel: 'Jangan',
-        variant: 'primary',
-      });
+      const ok = await askAgentConfirm(consentRequest(info));
       return ok ? 'allow' : 'decline';
     };
     return engine;
   })();
   enginePromise.catch(() => { enginePromise = null; engineSignature = ''; });
   return enginePromise;
+}
+
+/** The card shown before anything goes to another site: who, where, and the exact words sent. */
+export function consentRequest(info: { peerLabel?: string; peerOrigin?: string; requestText?: string }) {
+  const who = info?.peerLabel || 'situs lain';
+  const where = info?.peerOrigin || 'alamat tidak dikenal';
+  const sent = String(info?.requestText || '').trim();
+  return {
+    title: 'Hubungi situs lain?',
+    message: `Asisten ingin bertanya ke ${who}. Hanya teks di bawah yang dikirim; papan dan daftar siswa tidak ikut.`,
+    details: [
+      ['Situs', where],
+      ['Yang dikirim', sent.length > 400 ? `${sent.slice(0, 400)}…` : sent || '(tidak ada teks)'],
+    ] as Array<[string, string]>,
+    confirmLabel: 'Izinkan sekali',
+    cancelLabel: 'Jangan',
+    variant: 'primary' as const,
+  };
 }
 
 async function confirmActions(items: any[]): Promise<boolean> {
@@ -241,6 +254,9 @@ export async function runAgentTurn(prompt: string, onUpdate: (u: AgentTurnUpdate
     if (ev.phase === 'start' && ev.kind === 'agent' && !ev.isTopFrontMan && AGENT_LABELS[ev.agent]) {
       const step: AgentStep = { id: ev.id, kind: 'agent', agent: ev.agent, label: `${AGENT_LABELS[ev.agent]} bekerja`, status: 'running' };
       bySpan.set(ev.id, step); steps.push(step); emit();
+    } else if (ev.phase === 'start' && ev.kind === 'remote_call') {
+      const step: AgentStep = { id: ev.id, kind: 'agent', label: `Bertanya ke ${ev.brand || ev.network || 'situs lain'}`, detail: ev.peerOrigin, status: 'running' };
+      bySpan.set(ev.id, step); steps.push(step); emit();
     } else if (ev.phase === 'start' && ev.kind === 'tool' && String(ev.tool || '').startsWith('website_')) {
       const { label, detail } = describeTool(ev.tool, ev.args);
       const step: AgentStep = { id: ev.id, kind: 'tool', label, detail, status: 'running' };
@@ -251,7 +267,7 @@ export async function runAgentTurn(prompt: string, onUpdate: (u: AgentTurnUpdate
       step.status = step.kind === 'tool' ? toolOutcome(ev) : (ev.status === 'error' ? 'error' : 'done');
       if (step.kind === 'agent' && step.agent) step.label = AGENT_LABELS[step.agent];
       const tool = String(ev.tool || '');
-      if (step.status === 'done' && !/get_board_state|search_knowledge|search_web/.test(tool)) wroteToBoard = true;
+      if (step.kind === 'tool' && step.status === 'done' && !/get_board_state|search_knowledge|search_web/.test(tool)) wroteToBoard = true;
       emit();
     }
   };

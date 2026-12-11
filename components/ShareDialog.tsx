@@ -1,224 +1,117 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Copy, CheckCircle2, Share2, Globe, Wifi, QrCode, Smartphone, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Copy, FileText, Send, Share2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { useTranslation } from '../utils/translations';
+import { useStore } from '../store';
+import { useBoardExport } from '../hooks/useBoardExport';
+import { canLiveShare, shareBoardImage } from '../services/liveShare';
+import { exportSafeCompositePNG } from '../utils/smartExport';
 import { toast } from '../utils/toast';
-import { tween } from '../design/motion';
+import { Screen } from './ui/Screen';
+import { Button } from './ui/Button';
 
 interface ShareDialogProps {
   isOpen: boolean;
   onClose: () => void;
   roomId: string;
+  canvasRef: React.RefObject<any>;
 }
 
 interface NetworkInfo {
   primaryIp: string;
-  addresses: string[];
-  port: number;
   primaryUrl: string;
-  hostname: string;
 }
 
-export const ShareDialog: React.FC<ShareDialogProps> = ({ isOpen, onClose, roomId }) => {
-  const { t } = useTranslation();
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedPin, setCopiedPin] = useState(false);
-  const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
-  const [activeTab, setActiveTab] = useState<'qr' | 'link'>('qr');
+/** Mounted only while open, so its picture of the board is always fresh. */
+const SharePage: React.FC<ShareDialogProps> = ({ onClose, roomId, canvasRef }) => {
+  const domElements = useStore((s) => s.domElements);
+  const { handleExportPDF, isExportingPdf } = useBoardExport(true, onClose, canvasRef);
+  const live = canLiveShare(window.location.hostname, (import.meta as any).env.VITE_API_URL);
+  const [image, setImage] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [network, setNetwork] = useState<NetworkInfo | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // The picture is made on opening, so "Kirim gambar" can open the share menu straight away.
+  useEffect(() => {
+    let cancelled = false;
+    exportSafeCompositePNG(canvasRef.current, domElements, { backgroundColor: '#ffffff', multiplier: 2 })
+      .then((url) => { if (!cancelled) setImage(url); })
+      .catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [canvasRef, domElements]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    // Fetch real LAN IP from server so students on WiFi can connect
+    if (!live) return;
+    // The LAN address lets student phones on the same Wi-Fi open the board.
     fetch('/api/network-info')
-      .then(res => res.json())
-      .then((data: NetworkInfo) => setNetworkInfo(data))
-      .catch(() => setNetworkInfo(null));
-  }, [isOpen]);
+      .then((res) => res.json())
+      .then((data: NetworkInfo) => setNetwork(data))
+      .catch(() => setNetwork(null));
+  }, [live]);
 
-  // Construct best share URL: prefer local network IP (192.168.x.x) over localhost so phones/tablets can open it
-  const baseUrl = networkInfo?.primaryUrl && networkInfo.primaryIp !== 'localhost'
-    ? networkInfo.primaryUrl
-    : window.location.origin;
+  const base = network?.primaryUrl && network.primaryIp !== 'localhost' ? network.primaryUrl : window.location.origin;
+  const link = `${base}/?room=${roomId}`;
 
-  const shareUrl = `${baseUrl}/?room=${roomId}`;
-
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(shareUrl);
-    setCopiedLink(true);
-    toast.success('Tautan ruang berhasil disalin!');
-    setTimeout(() => setCopiedLink(false), 2000);
+  const sendImage = async () => {
+    const result = await shareBoardImage(image, `papan-trido-${Date.now()}.png`);
+    if (result === 'downloaded') toast.success('Gambar papan diunduh. Kirim berkasnya lewat WhatsApp atau email.');
   };
 
-  const handleCopyPin = () => {
-    navigator.clipboard.writeText(roomId);
-    setCopiedPin(true);
-    toast.success(`Kode PIN ${roomId} berhasil disalin!`);
-    setTimeout(() => setCopiedPin(false), 2000);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('Tidak bisa menyalin. Salin tautannya dengan tangan.');
+    }
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs font-sans">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={tween.fade}
-            className="relative w-full max-w-md bg-white rounded-sheet shadow-2xl border border-ink/15 overflow-hidden flex flex-col z-[101]"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 bg-slate-50/80 border-b border-ink/15">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-trido flex items-center justify-center text-white shadow-2xs">
-                  <Share2 size={18} strokeWidth={2.4} />
-                </div>
-                <div>
-                  <h3 className="font-display font-extrabold text-sm text-ink">
-                    {t('share', 'Bagikan')} Papan Tulis
-                  </h3>
-                  <p className="text-xs text-ink/65 font-medium">
-                    Sinkronisasi interaktif langsung ke layar siswa
-                  </p>
-                </div>
+    <Screen title="Bagikan" subtitle="Kirim papan ini ke siswa atau rekan guru" icon={<Share2 size={20} />} onClose={onClose}>
+      <div className="space-y-4">
+        <section className="p-4 bg-white border border-ink/10 rounded-surface space-y-3">
+          <h3 className="font-display font-bold text-base">Kirim papan</h3>
+          <div className="h-56 rounded-control border border-ink/10 bg-white grid place-items-center overflow-hidden">
+            {image
+              ? <img src={image} alt="Pratinjau papan yang akan dikirim" className="max-w-full max-h-full object-contain" />
+              : <p className="text-sm text-ink/65">{failed ? 'Gambar papan tidak bisa dibuat. Coba unduh PDF.' : 'Menyiapkan gambar…'}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" icon={<Send size={16} />} disabled={!image} onClick={sendImage}>Kirim gambar</Button>
+            <Button icon={<FileText size={16} />} disabled={isExportingPdf} onClick={() => handleExportPDF()}>
+              {isExportingPdf ? 'Membuat PDF…' : 'Unduh PDF'}
+            </Button>
+          </div>
+        </section>
+
+        <section className="p-4 bg-white border border-ink/10 rounded-surface space-y-3">
+          <h3 className="font-display font-bold text-base">Layar siswa secara langsung</h3>
+          {live ? (
+            <div className="flex flex-col sm:flex-row gap-4 items-center">
+              <div className="p-3 bg-white border border-ink/15 rounded-control">
+                <QRCodeSVG value={link} size={168} level="M" />
               </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-slate-200/60 text-ink/60 hover:text-ink/85 transition-colors cursor-pointer"
-                title="Tutup"
-              >
-                <X size={18} strokeWidth={2.4} />
-              </button>
-            </div>
-
-            {/* View Mode Toggle: QR Code vs Direct Link */}
-            <div className="flex p-1.5 bg-ink/5 border-b border-ink/15 gap-1 px-4">
-              <button
-                type="button"
-                onClick={() => setActiveTab('qr')}
-                className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'qr'
-                    ? 'bg-white text-trido shadow-2xs'
-                    : 'text-ink/75 hover:text-ink'
-                }`}
-              >
-                <QrCode size={14} />
-                <span>Pindai QR Siswa</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('link')}
-                className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'link'
-                    ? 'bg-white text-trido shadow-2xs'
-                    : 'text-ink/75 hover:text-ink'
-                }`}
-              >
-                <Globe size={14} />
-                <span>Tautan & Kode PIN</span>
-              </button>
-            </div>
-
-            {/* Content Body */}
-            <div className="p-6 flex flex-col items-center gap-5 text-center">
-              {activeTab === 'qr' ? (
-                /* 1. QR Code Mode (Zero Internet Needed, Instant Scan) */
-                <div className="flex flex-col items-center gap-3">
-                  <div className="p-3 bg-white rounded-2xl border-2 border-ink/15 shadow-md">
-                    <QRCodeSVG
-                      value={shareUrl}
-                      size={170}
-                      level="M"
-                      includeMargin={false}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-xs font-extrabold text-ink flex items-center justify-center gap-1.5">
-                      <Smartphone size={14} className="text-trido" />
-                      <span>Arahkan Kamera HP / Tablet Siswa</span>
-                    </p>
-                    <p className="text-xs text-ink/65 font-medium max-w-xs leading-relaxed">
-                      Siswa otomatis terhubung dan melihat pergerakan papan tulis secara live tanpa perlu login.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                /* 2. Link & PIN Mode */
-                <div className="w-full space-y-4 text-left">
-                  {/* Room PIN Code */}
-                  <div className="bg-ink/3 rounded-2xl border border-ink/15 p-3.5 space-y-1.5">
-                    <div className="flex justify-between items-center text-xs font-mono font-bold text-ink/60">
-                      <span>Kode Sesi / PIN Ruang</span>
-                      <span className="text-emerald-600 flex items-center gap-1 font-sans">
-                        <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                        Live Sync
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-2xl font-mono font-bold text-trido ">
-                        {roomId}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleCopyPin}
-                        className="px-3 py-1 bg-white hover:bg-ink/5 text-ink/85 text-xs font-bold rounded-lg border border-ink/20 transition-colors flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedPin ? <CheckCircle2 size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                        <span>{copiedPin ? 'Tersalin' : 'Salin PIN'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Direct Classroom URL */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-ink/75 flex items-center gap-1">
-                      <Wifi size={13} className="text-trido" />
-                      <span>Tautan WiFi / Jaringan Kelas:</span>
-                    </label>
-                    <div className="flex items-center gap-2 p-1.5 bg-ink/3 rounded-xl border border-ink/20">
-                      <input
-                        type="text"
-                        readOnly
-                        value={shareUrl}
-                        className="flex-1 bg-transparent border-none outline-hidden text-xs font-mono font-semibold text-ink px-2 truncate"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleCopyLink}
-                        className="px-3.5 py-1.5 bg-trido hover:bg-ink text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        {copiedLink ? <CheckCircle2 size={13} /> : <Copy size={13} />}
-                        <span>{copiedLink ? 'Tersalin' : 'Salin'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Network Environment Pill */}
-              <div className="w-full pt-3 border-t border-ink/10 flex items-center justify-between text-xs text-ink/65 font-medium">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>Jaringan: {networkInfo?.primaryIp || 'Lokal'}</span>
-                </span>
-                <span className="font-mono text-ink/60">Port :3030</span>
+              <div className="flex-1 min-w-0 space-y-2 text-sm">
+                <p className="text-ink/75">Siswa memindai kode ini dari Wi-Fi yang sama, lalu melihat papan bergerak tanpa login.</p>
+                <p>Kode ruang: <strong className="font-mono text-lg text-trido">{roomId}</strong></p>
+                <p className="font-mono text-ink/65 break-all">{link}</p>
+                <Button icon={copied ? <Check size={16} /> : <Copy size={16} />} onClick={copyLink}>
+                  {copied ? 'Tersalin' : 'Salin tautan'}
+                </Button>
               </div>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+          ) : (
+            <p className="text-sm text-ink/75">
+              Di versi web, papan dikirim sebagai gambar atau PDF. Menonton langsung dari HP siswa tersedia di aplikasi Trido untuk komputer, saat berada di Wi-Fi yang sama.
+            </p>
+          )}
+        </section>
+      </div>
+    </Screen>
   );
 };
+
+export const ShareDialog: React.FC<ShareDialogProps> = (props) => (props.isOpen ? <SharePage {...props} /> : null);
 
 export default ShareDialog;

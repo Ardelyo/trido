@@ -37,7 +37,7 @@ const tick = () => new Promise((r) => setTimeout(r, 90));
 
 beforeEach(() => {
   installAgenticBoard({ current: { getWidth: () => 1920, getHeight: () => 1080 } });
-  useStore.setState({ domElements: {}, actionQueue: [], isActing: false, isThinking: false, agentTurnId: null } as any);
+  useStore.setState({ domElements: {}, pages: [{ canvas: {}, dom: {} }], currentPageIndex: 0, actionQueue: [], isActing: false, isThinking: false, agentTurnId: null } as any);
   useAgentConfirm.setState({ queue: [] });
   useAgentConfig.setState({ lessonPreview: 'ask' } as any);
   board().beginTurnSources();
@@ -96,7 +96,11 @@ describe('add_lesson on the board', () => {
     const second = await board().addLesson(lesson({ title: 'Siklus air' }));
     expect(second.ok).toBe(true);
     expect(dialog()).toBeUndefined();
-    expect(Object.keys(useStore.getState().domElements)).toHaveLength(8);
+    // A second lesson gets its own page; the first one stays where it was.
+    const s = useStore.getState();
+    expect(s.currentPageIndex).toBe(1);
+    expect(Object.keys(s.domElements)).toHaveLength(4);
+    expect(Object.keys(s.pages[0].dom)).toHaveLength(4);
   });
 
   it('refuses a bad lesson before any preview and changes nothing', async () => {
@@ -121,13 +125,15 @@ describe('add_lesson on the board', () => {
     expect(first.config.unverified).toBe(true);
   });
 
-  it('is placed beside existing cards, not on top of them', async () => {
-    useStore.setState({ domElements: { old: { id: 'old', x: 600, y: 400, width: 500, height: 400, componentType: 'MARKDOWN_NOTE', config: {}, scaleX: 1, scaleY: 1 } } as any });
+  it('goes to its own page when this one already holds work, leaving that work alone', async () => {
     useAgentConfig.setState({ lessonPreview: 'always' } as any);
-    await board().addLesson(lesson());
-    const fresh = Object.values(useStore.getState().domElements).filter((e: any) => e.id !== 'old');
-    expect(fresh).toHaveLength(4);
-    for (const e of fresh as any[]) expect(e.x - e.width / 2).toBeGreaterThanOrEqual(850);
+    useStore.setState({ domElements: { old: { id: 'old', x: 400, y: 300, width: 800, height: 600, scaleX: 1, scaleY: 1, componentType: 'MARKDOWN_NOTE', config: {} } } } as any);
+    const r = await board().addLesson(lesson());
+    expect(r.ok).toBe(true);
+    expect(r.page).toBe(2);
+    const s = useStore.getState();
+    expect(s.domElements.old).toBeUndefined();
+    expect(s.pages[0].dom.old).toBeDefined();
   });
 
   it('a repeated identical call in one turn does not add the lesson twice', async () => {

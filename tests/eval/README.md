@@ -32,6 +32,14 @@ EVAL_JUDGE=off              # optional: another model name, or off to skip the q
 EVAL_ONLY=papan-timer,aman-injeksi
 ```
 
+**Trido's own AI** is Claude, reached through `server/agentGateway.ts`. `claude.eval.test.ts` runs the
+real runtime through that gateway against a pretend Claude, so it checks plumbing only. How well Claude
+follows the agents' instructions has not been measured.
+
+**Rules for live runs.** Use a project that nothing published depends on. Say how many calls the run
+will make (scenarios x trials x about 4) and get the owner's yes first. One run at a time. The first 401
+or 403 ends the run: find out why before sending anything again.
+
 **Reading the report.** `pass@1` is the share of trials that pass. `pass^k` is the share of scenarios where
 all k trials pass, which is what a teacher feels: the same request must work every time. Targets come from the
 research report: board-building scenarios at least 90%, at most 3 model calls per request on average,

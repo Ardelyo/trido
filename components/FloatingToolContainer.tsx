@@ -1,6 +1,8 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, GripVertical, Maximize2, Minimize2 } from 'lucide-react';
+import { X } from 'lucide-react';
+import { useTeaching } from '../services/teaching';
+import { IconButton } from './ui/Button';
 import { spring } from '../design/motion';
 
 interface FloatingToolContainerProps {
@@ -14,19 +16,32 @@ interface FloatingToolContainerProps {
   height?: number;
 }
 
+/** Room kept free for the header above and the board bar (or teaching dock) below. */
+const HEADER = 76;
+const BOTTOM_BAR = 128;
+
+/**
+ * Opens a tool panel low on one side, where a teacher standing at the board can reach it and where
+ * it covers the least of the lesson. Later panels step inwards so none hides another completely.
+ */
+function placePanel(preferredWidth: number, preferredHeight: number, order: number) {
+  if (typeof window === 'undefined') return { width: preferredWidth, height: preferredHeight, left: 16, top: HEADER };
+  const width = Math.min(preferredWidth, window.innerWidth - 24);
+  const height = Math.min(preferredHeight, window.innerHeight - HEADER - BOTTOM_BAR);
+  const step = (order % 4) * 40;
+  const onLeft = useTeaching.getState().phase === 'mengajar' && useTeaching.getState().swapped;
+  const left = onLeft ? 16 + step : Math.max(12, window.innerWidth - width - 16 - step);
+  const top = Math.max(HEADER, window.innerHeight - height - BOTTOM_BAR);
+  return { width, height, left, top };
+}
+
 export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({ 
   title, isOpen, onClose, children, icon: Icon, 
   defaultPosition = { x: 100, y: 100 },
   width: preferredWidth = 340,
   height: preferredHeight = 500
 }) => {
-  // Clamp to the viewport so tools never spill off-screen on phones (no-op on desktop).
-  const width = typeof window !== 'undefined' ? Math.min(preferredWidth, window.innerWidth - 24) : preferredWidth;
-  const height = typeof window !== 'undefined' ? Math.min(preferredHeight, window.innerHeight - 100) : preferredHeight;
-  // On wide screens start clear of the sidebar (it ends near 276 px), not on top of it.
-  const minLeft = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 296 : 16;
-  const safeLeft = typeof window !== 'undefined' ? Math.min(Math.max(minLeft, defaultPosition.x), Math.max(16, window.innerWidth - width - 20)) : defaultPosition.x;
-  const safeTop = typeof window !== 'undefined' ? Math.min(Math.max(60, defaultPosition.y), Math.max(60, window.innerHeight - height - 20)) : defaultPosition.y;
+  const { width, height, left: safeLeft, top: safeTop } = placePanel(preferredWidth, preferredHeight, Math.round(defaultPosition.x / 50));
 
   return (
     <AnimatePresence>
@@ -45,32 +60,19 @@ export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.92, y: 10 }}
           transition={spring.smooth}
-          style={{ 
-            width, 
-            maxHeight: 'calc(100dvh - 80px)',
-            height,
-            top: safeTop,
-            left: safeLeft,
-          }}
-          className="fixed z-[60] bg-white rounded-sheet shadow-float border-2 border-trido/15 overflow-hidden flex flex-col pointer-events-auto"
+          style={{ width, height, top: safeTop, left: safeLeft }}
+          data-tool-panel=""
+          role="dialog"
+          aria-label={title}
+          className="fixed z-[60] flex flex-col overflow-hidden rounded-sheet border border-ink/10 bg-white shadow-float pointer-events-auto"
         >
-          {/* Header */}
-          <div className="h-12 bg-slate-50/80 backdrop-blur-md border-b border-slate-200/80 flex items-center justify-between px-4 cursor-grab active:cursor-grabbing shrink-0 select-none">
-             <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-full bg-trido flex items-center justify-center text-white shadow-xs">
-                   <Icon size={14} />
-                </div>
-                <span className="text-sm font-bold text-ink tracking-tight">{title}</span>
-             </div>
-             <div className="flex items-center gap-1">
-                <button 
-                  onClick={onClose}
-                  className="w-7 h-7 flex items-center justify-center text-ink/60 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors cursor-pointer"
-                  title="Tutup"
-                >
-                  <X size={15} strokeWidth={2.5} />
-                </button>
-             </div>
+          {/* Header: also the handle to drag it by */}
+          <div className="flex shrink-0 cursor-grab items-center justify-between gap-2 border-b border-ink/10 py-1.5 pl-4 pr-1.5 select-none active:cursor-grabbing">
+            <h2 className="flex min-w-0 items-center gap-2.5 font-display text-base font-bold text-ink">
+              <Icon size={18} className="shrink-0 text-trido" />
+              <span className="truncate">{title}</span>
+            </h2>
+            <IconButton label="Tutup" icon={<X size={20} />} onClick={onClose} />
           </div>
 
           {/* Content */}
@@ -78,12 +80,6 @@ export const FloatingToolContainer: React.FC<FloatingToolContainerProps> = ({
              {children}
           </div>
 
-          {/* Grip Indicator */}
-          <div className="absolute right-1 bottom-1 w-3.5 h-3.5 cursor-nwse-resize opacity-25 pointer-events-none">
-             <svg viewBox="0 0 10 10" className="fill-slate-400">
-               <path d="M10 10H8V8H10V10ZM10 6H8V4H10V6ZM6 10H4V8H6V10ZM6 6H4V4H6V6ZM10 2H8V0H10V2ZM2 10H0V8H2V10Z" />
-             </svg>
-          </div>
         </motion.div>
       )}
     </AnimatePresence>

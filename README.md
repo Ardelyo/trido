@@ -60,17 +60,17 @@ Trido supports a **Hybrid Cloud + 100% Offline Local AI** architecture configura
 
 | Mode | Model(s) | Requirements | Cost & Privacy |
 |------|----------|--------------|----------------|
-| **🏠 Ollama Local (Offline)** | `trido-model:latest` (9B Flagship)<br>`trido-gemma:2b` / `gemma4:e2b` (Edge) | [Ollama](https://ollama.com) installed locally (1-click download inside Settings) | **100% Free Forever & 100% Offline** |
+| **🏠 Ollama Local (Offline)** | `gemma4:e2b` (download from Settings), or `trido-model` / `trido-gemma:2b` built from `scripts/` | [Ollama](https://ollama.com) installed locally | Free; the fallback assistant runs offline |
 | **✨ Google Gemini Cloud** | `gemini-3.8-flash` (Default)<br>`gemini-2.5-flash` / `gemini-2.5-pro` | Personal [Google AI Studio API Key](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`) | Free tier available; key stored locally in browser |
-| **🌐 Vertex AI (Demo / Enterprise)** | `gemini-3.8-flash`<br>`gemma-4-31b-it` | `GOOGLE_CLOUD_PROJECT` (Built-in `gemma4good` demo project enabled for evaluation) | Evaluation demo *(Note: built-in demo cloud will not be free forever; use Ollama Local or a personal API key for long-term use)* |
+| **🌐 Claude (hosted site)** | `claude-haiku-5-5` for commands, `claude-sonnet-5-5` for writing lessons and questions | `ANTHROPIC_API_KEY` on the server | Funded by the publisher, with daily limits |
 
 ### Pulling Local Trido Models via Ollama
 ```bash
-ollama pull trido-model:latest
+ollama pull ornith-1.5:9b && ollama create trido-model -f scripts/Modelfile.trido-model
 # or lightweight edge model (2.5 GB):
 ollama pull gemma4:e2b
 ```
-*(You can also download and calibrate these models in **1 click** directly inside Trido's Settings menu.)*
+*(Settings can download `gemma4:e2b` for you.)*
 
 ---
 
@@ -104,7 +104,9 @@ Trido is an [open agentic website](https://github.com/cognizant-ai-labs/agentic-
 
 **Board actions:** `get_board_state`, `search_knowledge`, `search_web` (read); `add_note`, `add_diagram`, `add_image`, `add_quiz`, `add_classroom_tool`, `edit_board_item`, `update_classroom`, `manage_pages`, `read_aloud`, `undo_last_ai_change` (write, shown live in the chat and undoable); `start_new_board` (irreversible, always confirmed in Trido's dialog with what would be lost).
 
-**Default AI, no key needed:** the manifest declares a publisher-funded router (`llm_router.publisher_funded`, spec §4 "Default inference"): `/api/agent/v1/chat/completions`, an OpenAI-compatible endpoint ([`server/agentGateway.ts`](server/agentGateway.ts)) that forwards to Vertex AI with the server's own credentials. A visitor needs no key; the browser sends none. The server fixes the model and output size, passes only allowlisted request fields, accepts requests from the site's own origin, and limits calls per minute and per day (per client and for everyone), so the worst-case spend is bounded. Settings (environment variables): `AGENT_GATEWAY=off` (kill switch), `AGENT_RATE_PER_MIN` (20), `AGENT_DAILY_PER_IP` (200), `AGENT_DAILY_GLOBAL` (3000), `AGENT_MODEL`, `AGENT_MAX_TOKENS`, `AGENT_ALLOWED_ORIGINS`. Counters live in memory per server instance, so on serverless hosting they are best effort: keep the global limit modest and set a budget alert on the cloud project. Without Vertex configured, `/api/agent/v1/status` reports `available:false` and the app asks for a key instead.
+**Default AI, no key needed:** the manifest declares a publisher-funded router (`llm_router.publisher_funded`, spec §4 "Default inference"): `/api/agent/v1/chat/completions`, an OpenAI-compatible endpoint ([`server/agentGateway.ts`](server/agentGateway.ts)) that translates each request for the Claude API ([`server/claudeChat.ts`](server/claudeChat.ts)) with the server's own key. A visitor needs no key; the browser sends none. Everyday commands go to Claude Haiku 5.5 and the lesson and assessment designers to Claude Sonnet 5.5, both at medium effort; if Sonnet declines a request on safety grounds, Anthropic retries it on another Claude model. The server fixes the model and output size, passes only allowlisted request fields, accepts requests from the site's own origin, and limits calls per minute and per day (per client and for everyone). It stops calling for ten minutes when the key is refused or the credit has run out. Settings (environment variables): `ANTHROPIC_API_KEY` (required), `AGENT_GATEWAY=off` (kill switch), `AGENT_RATE_PER_MIN` (20), `AGENT_DAILY_PER_IP` (100), `AGENT_DAILY_GLOBAL` (300), `AGENT_MODEL`, `AGENT_WRITER_MODEL`, `AGENT_EFFORT` (medium), `AGENT_MAX_TOKENS` (8192), `AGENT_ALLOWED_ORIGINS`. Counters live in memory per server instance, so on serverless hosting they are best effort: the hard stop on spending is the account's credit, so keep automatic reload off. Without a key, `/api/agent/v1/status` reports `available:false` and the app asks for the visitor's own key instead.
+
+**Voice:** the browser's own speech recognition turns speech into text, so voice needs no server (Chrome and Edge). That recognition is a service of the browser maker. Browsers without it record audio for the server to transcribe.
 
 **Bring your own key (optional):** Google Gemini (a Gemini key already in Trido's settings is reused), Mozilla Otari, OpenRouter, Groq, OpenAI, or any OpenAI-compatible provider that allows browser requests. A teacher's key wins over the default AI. It is stored only in this browser, sent only to the chosen provider, and can be deleted from the settings.
 

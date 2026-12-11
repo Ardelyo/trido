@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '../store';
+import { useScreens } from '../services/screens';
 import { 
   Save, HardDrive, FileJson, FilePlus, ChevronDown, Check,
   History, Settings, Sparkles, Clock, ArrowRight, CornerDownLeft, Download
@@ -20,7 +21,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
   const { 
     currentSessionId, sessions, pages, currentPageIndex, 
     domElements, activeMindmapNodes, saveCurrentSession, 
-    createNewSession, toggleHistory 
+    createNewSession 
   } = useStore();
   
   const [isOpen, setIsOpen] = useState(false);
@@ -253,7 +254,7 @@ export const SaveMenu: React.FC<SaveMenuProps> = ({ onExportClick }) => {
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
-                  toggleHistory();
+                  useScreens.getState().openScreen('history');
                 }}
                 className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-trido/4 border border-transparent hover:border-trido/20 transition-all cursor-pointer text-left text-ink/85 hover:text-trido"
               >

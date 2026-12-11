@@ -1,3 +1,4 @@
+import { forStudents } from '../services/lesson';
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useStore } from '../store';
@@ -5,6 +6,7 @@ import { CONFIG } from '../constants';
 import { CanvasJson, ClientToServerEvents, DomElementState, ServerToClientEvents } from '../types';
 import { createLogger } from '../utils/logger';
 import { toast } from '../utils/toast';
+import { isLocalNetwork } from '../services/liveShare';
 
 const logger = createLogger('socket-sync');
 
@@ -147,13 +149,6 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
 
     // Attempt socket connection on localhost, local LAN IPs, or configured backend
     const hostname = window.location.hostname;
-    const isLocalNetwork =
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname.startsWith('192.168.') ||
-      hostname.startsWith('10.') ||
-      hostname.startsWith('172.') ||
-      hostname.endsWith('.local');
     const customApiUrl = (import.meta as any).env.VITE_API_URL;
     const isVercel = hostname.includes('vercel.app');
 
@@ -163,7 +158,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
       return;
     }
 
-    const shouldConnect = Boolean(customApiUrl || isLocalNetwork || (startsAsViewer && !isVercel));
+    const shouldConnect = Boolean(customApiUrl || isLocalNetwork(hostname) || (startsAsViewer && !isVercel));
 
     if (!shouldConnect) {
       logger.debug('Running in standalone client mode (socket sync disabled)');
@@ -416,7 +411,7 @@ export const useSocketSync = (canvasRef: React.RefObject<any>) => {
         if (canEmit()) socket.emit('viewport-update', { roomId, viewport });
       });
       const domEmitter = createTrailingEmitter<Record<string, DomElementState>>(DOM_EMIT_MS, (domElements) => {
-        if (canEmit()) socket.emit('dom-elements-update', { roomId, domElements });
+        if (canEmit()) socket.emit('dom-elements-update', { roomId, domElements: forStudents(domElements) });
       });
 
       const unsubscribe = useStore.subscribe((state, prevState) => {

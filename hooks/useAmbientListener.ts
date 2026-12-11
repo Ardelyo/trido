@@ -21,7 +21,9 @@ import { toast } from '../utils/toast';
 import { sounds } from '../utils/sounds';
 import { createLogger } from '../utils/logger';
 import { getAiAuthHeaders } from '../services/aiService';
-import { parseAmbientCommand, PendingConfirm, CONFIRM_WINDOW_MS } from './ambientCommands';
+import { parseAmbientCommand, PendingConfirm, CONFIRM_WINDOW_MS, type AmbientCommand } from './ambientCommands';
+import { answerWaiting, interpretAndRun, runAppCommand, sendToAssistant, undoLast } from '../services/voice';
+import { boardCanvas } from '../services/boardCanvas';
 
 const logger = createLogger('ambient-listener');
 
@@ -61,10 +63,16 @@ export function matchAndExecuteHandsFreeCommand(
   rawText: string,
   pendingRef: { current: PendingConfirm } = defaultPendingRef
 ): HandsFreeCommandResult {
-  const store = useStore.getState();
+  // Trido may be waiting for a bare "ya" or "batal".
+  if (!pendingRef.current && answerWaiting(rawText)) return { matched: true, action: 'ANSWER' };
+
   const { command, pending } = parseAmbientCommand(rawText, pendingRef.current);
-  const hadPending = pendingRef.current !== null;
   pendingRef.current = pending;
+  return runCommand(command);
+}
+
+function runCommand(command: AmbientCommand): HandsFreeCommandResult {
+  const store = useStore.getState();
 
   switch (command.kind) {
     case 'timer': {
@@ -98,6 +106,7 @@ export function matchAndExecuteHandsFreeCommand(
       return { matched: true, action: 'QUIZ' };
     }
     case 'reset_viewport': {
+      boardCanvas()?.setViewportTransform([1, 0, 0, 1, 0, 0]);
       store.setViewport(1, [1, 0, 0, 1, 0, 0]);
       sounds.play('success');
       toast.success('🧭 Hands-Free: Tampilan kanvas dipusatkan!');
@@ -119,7 +128,7 @@ export function matchAndExecuteHandsFreeCommand(
       return { matched: true, action: 'CLEAR_CANVAS_CANCELLED' };
     }
     case 'undo': {
-      store.undoCanvas();
+      undoLast();
       sounds.play('pop');
       return { matched: true, action: 'UNDO' };
     }
@@ -135,19 +144,19 @@ export function matchAndExecuteHandsFreeCommand(
       return { matched: true, action: 'ADD_PAGE' };
     }
     case 'ai': {
-      store.setChatInputText(command.chatText);
-      if (!store.isAiDrawerOpen) store.toggleAiDrawer();
-      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('execute-voice-prompt', { detail: { prompt: command.prompt } }));
-      }
+      sendToAssistant(command.prompt, command.chatText);
       sounds.play('pop');
-      toast.info(`💡 Hands-Free: Meneruskan ke AI Smartboard: "${command.prompt.slice(0, 36)}..."`);
       return { matched: true, action: 'AI_ASSISTANT', detail: command.prompt };
     }
-    default:
-      // A silently expired confirmation needs no feedback; ambient chatter without the wake word is ignored.
-      void hadPending;
-      return { matched: false, action: 'UNKNOWN' };
+    case 'unknown': {
+      void interpretAndRun(command.prompt, command.chatText, runCommand);
+      return { matched: true, action: 'INTERPRETING', detail: command.prompt };
+    }
+    default: {
+      const action = runAppCommand(command);
+      // Ambient chatter without the wake word is ignored.
+      return action ? { matched: true, action } : { matched: false, action: 'UNKNOWN' };
+    }
   }
 }
 
@@ -375,7 +384,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
         const transcript = event.results[i][0]?.transcript || '';
         if (event.results[i].isFinal) {
           const final = transcript.trim();
-          if (final.length > 2) {
+          if (final.length >= 2) { // "ya" has two letters
             setInterimCaption('');
             handleTranscript(final);
           }

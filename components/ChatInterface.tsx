@@ -1,4 +1,5 @@
 import { AiResultBar } from './AiResultBar';
+import { ListenButton } from './ListenButton';
 import { useActionProgress } from '../hooks/useActionProgress';
 import { computeFitTransform, clampZoom, ZOOM_STEP } from '../utils/canvasView';
 import { getBoardContentBoundingBox } from '../utils/smartExport';
@@ -8,7 +9,7 @@ import { useGeminiBrain } from '../hooks/useGeminiBrain';
 import { CreatorTool } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { AiServiceError, getAiAuthHeaders } from '../services/aiService';
-import {
+import { Paperclip,
   MousePointer2, Pencil, Type, Square, Circle, Trash2, Triangle, PaintBucket,
   Mic, Image as ImageIcon, Send, Layers, ChevronUp, ChevronDown, X, AlertCircle,
   Activity, Cpu, MessageSquare, Sun, Moon, Minus, Plus, Maximize, ChevronLeft, ChevronRight, Undo2, Redo2, Sparkles, Network, Star,
@@ -21,6 +22,8 @@ import { AudioVisualizer } from './AudioVisualizer';
 import { FileUploadButton } from './FileUploadButton';
 import { AttachedDocumentBadge } from './AttachedDocumentBadge';
 import { DrawingToolbar } from './DrawingToolbar';
+import { useTeaching } from '../services/teaching';
+import { IconButton } from './ui/Button';
 import { sounds } from '../utils/sounds';
 import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
@@ -92,6 +95,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     transcribeMode, selectedVertexModel, selectedGeminiModel, selectedOllamaModel, geminiApiKey, voiceConfig,
     aiPreference
   } = useStore();
+  const teaching = useTeaching((s) => s.phase === 'mengajar');
 
   const progress = useActionProgress();
   const currentActionLabel = useStore(s => s.currentAction);
@@ -446,6 +450,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       audioUploadInputRef.current?.click();
       return;
     }
+    // One microphone at a time: dictating a message switches "Hey Trido" off.
+    useStore.getState().setHandsFreeListening(false);
 
     const isWebSpeech = transcribeMode === 'webspeech';
 
@@ -792,35 +798,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
 
-      {/* Left Drawing Toolbar */}
-      <DrawingToolbar
-        canvasRef={canvasRef}
-        onImageUpload={() => document.getElementById('canvas-upload')?.click()}
-        onDeleteSelection={handleDeleteSelection}
-        onZoom={handleZoom}
-      />
       <input id="canvas-upload" type="file" className="hidden" accept="image/*" onChange={handleCanvasImageUpload} />
 
-      {/* Mobile canvas controls (undo/redo/delete/zoom) — desktop uses the bottom-right cards */}
-      <div className="@4xl:hidden pointer-events-auto absolute top-3 right-3 z-40 flex items-center gap-0.5 p-1 bg-white/95 backdrop-blur-xl rounded-full border-2 border-trido/15 shadow-lg">
-        <button onClick={() => undoCanvas()} aria-label="Undo" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Undo2 size={18} /></button>
-        <button onClick={() => redoCanvas()} aria-label="Redo" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Redo2 size={18} /></button>
-        <button onClick={handleDeleteSelection} aria-label="Delete" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-rose-50 active:text-rose-600"><Trash2 size={18} /></button>
-        <div className="w-px h-5 bg-ink/10 mx-0.5" />
-        <button onClick={() => handleZoom('out')} aria-label="Zoom out" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Minus size={18} /></button>
-        <button onClick={() => handleZoom('in')} aria-label="Zoom in" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Plus size={18} /></button>
-        <button onClick={() => handleZoom('reset')} aria-label="Fit to screen" className="touch-target w-11 h-11 flex items-center justify-center text-ink/75 rounded-full active:bg-ink/5"><Maximize size={18} /></button>
-      </div>
-
-      {/* ====== BOTTOM CONTROLS ====== */}
-      <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] lg:bottom-6 left-3 lg:left-6 right-3 lg:right-6 pointer-events-none flex flex-col @4xl:flex-row items-center @4xl:items-end @4xl:justify-between z-40 gap-4">
-
-        {/* Left: Empty for flex space */}
-        <div className="flex-1 hidden @4xl:block"></div>
-
-        {/* Center: AI Status & Voice Control */}
+      {/* ====== BOTTOM: notices, then one bar ====== */}
+      <div className={`absolute ${teaching ? 'bottom-32' : 'bottom-3'} inset-x-2 pointer-events-none flex flex-col items-center gap-2 z-40`}>
         <div className="relative flex flex-col items-center gap-2">
-
           {/* Persistent Voice Notice / Error Banner */}
           <AnimatePresence>
             {voiceNotice && (
@@ -894,155 +876,65 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
             )}
           </AnimatePresence>
 
-          {/* What the AI just changed (+ undo) — sits right above the island */}
-          {!isAiDrawerOpen && <AiResultBar />}
+          {!teaching && (isListening || isTranscribing || (!isAiDrawerOpen && (isThinking || progress.active))) && (
+            <div role="status" className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-ink/10 bg-white px-4 py-2 text-sm font-semibold text-ink shadow-float">
+              {isListening ? <AudioVisualizer isListening={isListening} audioData={audioData} /> : <Loader2 size={16} className="animate-spin text-trido" />}
+              <span className="truncate">
+                {progress.active && !isThinking ? (currentActionLabel || t('applyingChanges', 'Menerapkan perubahan')) :
+                  isThinking ? t('processingWithModel', 'Memproses dengan AI...') :
+                  isTranscribing ? t('transcribingVoice', 'Menerjemahkan...') :
+                  speechSupported ? t('listening', 'Mendengarkan...') : t('recordingVoice', 'Merekam...')}
+              </span>
+            </div>
+          )}
 
-          {/* Voice island bar — stays compact, never stretches sideways */}
-          <AnimatePresence>
-            {!isAiDrawerOpen && (
-              <motion.div
-                 initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                 exit={{ opacity: 0, y: 20, scale: 0.95, pointerEvents: 'none' }}
-                 transition={spring.snappy}
-                 className="pointer-events-auto relative overflow-hidden flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2.5 sm:py-3 max-w-[calc(100vw-1.5rem)] bg-white/95 backdrop-blur-xl rounded-sheet shadow-[0_20px_40px_rgb(0,0,0,0.08)] border border-white/80 origin-bottom"
-              >
-                 {progress.active && progress.total > 0 && (
-                   <motion.div
-                     aria-hidden
-                     className="absolute left-0 bottom-0 h-[3px] bg-trido rounded-full"
-                     initial={false}
-                     animate={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
-                     transition={spring.smooth}
-                   />
-                 )}
-                 <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <div className={`flex items-center justify-center text-trido transition-all ${isListening ? '' : 'w-11 h-11 rounded-[1.2rem] bg-trido/4 border border-trido/10 shadow-sm'}`}>
-                       {isListening ? <AudioVisualizer isListening={isListening} audioData={audioData} /> :
-                        isThinking ? <Loader2 size={20} className="animate-spin" /> :
-                        progress.active ? <Sparkles size={20} className="animate-pulse text-trido" /> :
-                        isTranscribing ? <Activity size={20} className="animate-pulse" /> :
-                        <Sparkles size={20} />}
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                       <span className="text-sm font-bold text-ink leading-tight whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
-                         {progress.active && !isThinking ? `${t('applyingChanges', 'Menerapkan perubahan')}${progress.total > 1 ? ` ${progress.done + 1}/${progress.total}` : ''}` :
-                          isThinking ? `${t('processingWithModel', 'Memproses dengan AI...')}${aiView.modelLabel ? ` (${aiView.modelLabel})` : ''}` :
-                          isTranscribing ? t('transcribingVoice', 'Menerjemahkan...') :
-                          isListening ? (speechSupported ? t('listening', 'Mendengarkan...') : t('recordingVoice', 'Merekam...')) :
-                          voiceNotice ? '⚠️ Perhatian' :
-                          aiView.text}
-                       </span>
-                       <span className="text-xs font-medium text-ink/65 flex items-center gap-1.5 mt-0.5 whitespace-nowrap truncate max-w-[8.5rem] @6xl:max-w-[17rem]">
-                         {progress.active && !isThinking ? (
-                            <span className="text-trido font-semibold">{currentActionLabel || 'Menyusun papan…'}</span>
-                         ) : isListening || isThinking ? (
-                            <span className="flex gap-1.5 items-center">
-                              <span className="text-trido font-bold">{aiView.text}</span>
-                              <div className="flex gap-1">
-                                <div className={`w-1.5 h-1.5 bg-trido/50 rounded-full animate-bounce`} />
-                                <div className={`w-1.5 h-1.5 bg-trido/50 rounded-full animate-bounce`} style={{animationDelay: '0.1s'}} />
-                                <div className={`w-1.5 h-1.5 bg-trido/50 rounded-full animate-bounce`} style={{animationDelay: '0.2s'}} />
-                              </div>
-                            </span>
-                         ) : voiceNotice ? (
-                            <span className="text-amber-500">{voiceNotice.slice(0, 40)}{voiceNotice.length > 40 ? '…' : ''}</span>
-                         ) : (
-                            <span className={`flex items-center gap-1.5 font-medium ${aiView.ready ? 'text-ink/65' : 'text-amber-700'}`}>
-                              <span className={`w-2 h-2 rounded-full shrink-0 ${aiView.dot}`} />
-                              <span className="truncate" title={aiView.detail}>{aiView.detail}</span>
-                            </span>
-                         )}
-                       </span>
-                    </div>
-                 </div>
-
-                 <div className="flex items-center gap-1 sm:gap-1.5 border-l-2 border-slate-200/60 pl-2 sm:pl-4 shrink-0">
-                    <AttachedDocumentBadge compact className="mr-2" />
-                    <FileUploadButton
-                      className="w-11 h-11 flex items-center justify-center text-ink/60 hover:text-trido hover:bg-trido/5 rounded-[1.2rem] transition-colors active:scale-95"
-                      icon={<Plus size={22} />}
-                      title={t('uploadFileOrImage', 'Unggah file / dokumen / gambar')}
-                    />
-
-                    <button
-                      onClick={() => { setShowTranscript(true); toggleListening(); }}
-                      disabled={isTranscribing || isThinking}
-                      title={speechSupported ? t('startVoiceInput', 'Mulai input suara') : t('recordVoiceForTranscription', 'Rekam suara')}
-                      className={`w-12 h-12 flex items-center justify-center rounded-[1.3rem] text-white shadow-lg transition-all duration-300 ${isListening ? 'bg-red-500 shadow-red-500/25 animate-pulse scale-105 ring-4 ring-red-500/10' : 'bg-trido shadow-trido/30 hover:scale-105 hover:bg-trido/50'} disabled:opacity-50 disabled:pointer-events-none active:scale-95 shrink-0`}
-                    >
-                      <Mic size={20} />
-                    </button>
-
-                    {(isThinking || isActing || actionQueue.length > 0) && (
-                      <button
-                        onClick={() => abortTask()}
-                        className="w-12 h-12 flex items-center justify-center bg-rose-50 text-red-500 rounded-[1.3rem] hover:bg-red-100 hover:text-red-600 transition-all font-bold group active:scale-95 border border-red-100 shrink-0"
-                        title={t('cancelProcess', 'Batalkan Proses')}
-                      >
-                        <Square size={16} className="fill-current group-hover:scale-90 transition-transform" />
-                      </button>
-                    )}
-                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {!isAiDrawerOpen && !teaching && <AiResultBar />}
         </div>
 
-        {/* Right: Zoom Controls & History Controls */}
-        <div className="pointer-events-auto flex-1 hidden @4xl:flex justify-end gap-3">
-           {/* Sleek History & Action Card */}
-           <motion.div
-             initial={{ opacity: 0, y: 20 }}
-             animate={{ opacity: 1, y: 0 }}
-             transition={{ duration: 0.5, delay: 0.05 }}
-             className="flex items-center gap-1 px-2.5 py-1.5 bg-white/95 backdrop-blur-xl rounded-full border border-slate-200/80 shadow-[0_20px_40px_rgb(0,0,0,0.08)]"
-           >
-             <button
-               onClick={() => undoCanvas()}
-               title={language === 'en' ? 'Undo' : 'Batal (Undo)'}
-               className="w-9 h-9 flex items-center justify-center text-ink/65 hover:text-trido hover:bg-ink/3 rounded-xl transition-colors active:scale-90"
-             >
-               <Undo2 size={16} />
-             </button>
-             <button
-               onClick={() => redoCanvas()}
-               title={language === 'en' ? 'Redo' : 'Ulangi (Redo)'}
-               className="w-9 h-9 flex items-center justify-center text-ink/65 hover:text-trido hover:bg-ink/3 rounded-xl transition-colors active:scale-90"
-             >
-               <Redo2 size={16} />
-             </button>
-             <div className="w-px h-5 bg-slate-200/80 mx-1.5" />
-             <button
-               onClick={handleDeleteSelection}
-               title={language === 'en' ? 'Delete Selected Element' : 'Hapus Elemen Terpilih'}
-               className="w-9 h-9 flex items-center justify-center text-ink/65 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors active:scale-90"
-             >
-               <Trash2 size={16} />
-             </button>
-           </motion.div>
-
-           {/* Zoom Controls Card */}
-           <motion.div
-             initial={{ opacity: 0, y: 20 }}
-             animate={{ opacity: 1, y: 0 }}
-             transition={{ duration: 0.5, delay: 0.1 }}
-             className="flex items-center gap-1.5 px-3 py-2 bg-white/95 backdrop-blur-xl rounded-sheet shadow-[0_20px_40px_rgb(0,0,0,0.08)] border border-white/80"
-           >
-             <button onClick={() => handleZoom('out')} className="w-10 h-10 flex items-center justify-center text-ink/65 hover:text-ink hover:bg-ink/5 rounded-[1.1rem] transition-colors active:scale-95">
-               <Minus size={18} />
-             </button>
-             <span className="text-sm font-extrabold text-ink/85 min-w-14 text-center tracking-tight">
-                {Math.round(zoom * 100)}%
-             </span>
-             <button onClick={() => handleZoom('in')} className="w-10 h-10 flex items-center justify-center text-ink/65 hover:text-ink hover:bg-ink/5 rounded-[1.1rem] transition-colors active:scale-95">
-               <Plus size={18} />
-             </button>
-             <div className="w-0.5 h-5 bg-slate-200/80 mx-1.5 rounded-full" />
-             <button onClick={() => handleZoom('reset')} className="w-10 h-10 flex items-center justify-center text-ink/65 hover:text-ink hover:bg-ink/5 rounded-[1.1rem] transition-colors active:scale-95" title={t('fitToScreen', 'Paskan ke Layar')}>
-               <Maximize size={18} />
-             </button>
-           </motion.div>
+        {/* Kept mounted while teaching (hidden): the tools own the keyboard shortcuts. */}
+        <div data-board-cover="bottom" className={`${teaching ? 'hidden' : 'flex'} pointer-events-auto max-w-full flex-wrap items-center justify-center gap-1 rounded-sheet border border-ink/10 bg-white p-1.5 shadow-float`}>
+          <DrawingToolbar
+            canvasRef={canvasRef}
+            onImageUpload={() => document.getElementById('canvas-upload')?.click()}
+            onDeleteSelection={handleDeleteSelection}
+            onZoom={handleZoom}
+          />
+          <span className="h-5 w-px bg-ink/10" />
+          <IconButton label={language === 'en' ? 'Undo' : 'Urungkan'} icon={<Undo2 size={18} />} onClick={() => undoCanvas()} />
+          <IconButton label={language === 'en' ? 'Redo' : 'Ulangi'} icon={<Redo2 size={18} />} onClick={() => redoCanvas()} />
+          <IconButton label={language === 'en' ? 'Delete selected' : 'Hapus yang dipilih'} icon={<Trash2 size={18} />} onClick={handleDeleteSelection} />
+          <span className="h-5 w-px bg-ink/10" />
+          <IconButton label={language === 'en' ? 'Zoom out' : 'Perkecil'} icon={<Minus size={18} />} onClick={() => handleZoom('out')} />
+          <IconButton
+            label={`${t('fitToScreen', 'Paskan ke Layar')} (${Math.round(zoom * 100)}%)`}
+            icon={<Maximize size={18} />}
+            onClick={() => (Object.keys(useStore.getState().domElements).length ? useTeaching.getState().showAll() : handleZoom('reset'))}
+          />
+          <IconButton label={language === 'en' ? 'Zoom in' : 'Perbesar'} icon={<Plus size={18} />} onClick={() => handleZoom('in')} />
+          <span className="h-5 w-px bg-ink/10" />
+          {/* With the Asisten open, attaching and dictating live there. */}
+          {!isAiDrawerOpen && (
+            <>
+              <AttachedDocumentBadge compact />
+              <FileUploadButton
+                className="size-(--hit) flex items-center justify-center rounded-full text-ink/65 hover:bg-ink/5 hover:text-trido"
+                icon={<Paperclip size={18} />}
+                title={t('uploadFileOrImage', 'Unggah file / dokumen / gambar')}
+              />
+              <IconButton
+                label={speechSupported ? t('startVoiceInput', 'Mulai input suara') : t('recordVoiceForTranscription', 'Rekam suara')}
+                pressed={isListening}
+                disabled={isTranscribing || isThinking}
+                icon={<Mic size={18} />}
+                onClick={() => { setShowTranscript(true); toggleListening(); }}
+                className={isListening ? 'bg-rose-600 text-white hover:bg-rose-700 hover:text-white' : ''}
+              />
+            </>
+          )}
+          <ListenButton iconOnly />
+          {(isThinking || isActing || actionQueue.length > 0) && (
+            <IconButton label={t('cancelProcess', 'Batalkan Proses')} icon={<Square size={16} className="fill-current" />} onClick={() => abortTask()} className="bg-ink text-white hover:bg-ink/85 hover:text-white" />
+          )}
         </div>
 
         {/* Hidden Audio File Input for Audio Upload Transcribe */}

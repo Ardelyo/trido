@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { SERVER_AI_COOKIE } from '../constants';
 import { useStore } from '../store';
 
 /**
@@ -19,12 +20,12 @@ export interface AgentProvider {
 
 /** Presets match the providers the runtime knows (public/runtime/ui.js API_KEY_PROVIDERS). */
 export const AGENT_PROVIDERS: AgentProvider[] = [
-  { id: 'gemini', name: 'Google Gemini', router: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'models/gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', note: 'Ada kuota gratis. Kunci Gemini di pengaturan AI di atas juga bisa dipakai.' },
+  { id: 'gemini', name: 'Google Gemini', router: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'models/gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', note: 'Ada kuota gratis. Kunci Gemini di bagian Lanjutan juga bisa dipakai.' },
   { id: 'otari', name: 'Mozilla Otari', router: 'https://api.otari.ai/api/v1', model: 'alibaba/qwen3.8-flash', keyUrl: 'https://otari.ai/keys', keyHint: 'otk_…', note: 'Penyedia bawaan kompetisi Open Agentic Web.' },
   { id: 'openrouter', name: 'OpenRouter', router: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', note: 'Banyak model, termasuk model gratis.' },
   { id: 'groq', name: 'Groq', router: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', note: 'Sangat cepat, ada kuota gratis.' },
   { id: 'openai', name: 'OpenAI', router: 'https://api.openai.com/v1', model: 'gpt-5.5', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-proj-…', note: 'Berbayar.' },
-  { id: 'custom', name: 'Lainnya (kompatibel OpenAI)', router: '', model: '', keyUrl: '', keyHint: '', note: 'Penyedia harus mengizinkan permintaan dari browser (CORS).' },
+  { id: 'custom', name: 'Lainnya (kompatibel OpenAI)', router: '', model: '', keyUrl: '', keyHint: '', note: 'Penyedia harus mengizinkan permintaan dari browser.' },
 ];
 
 export interface AgentConfig {
@@ -39,6 +40,9 @@ export interface AgentConfig {
   webSearch: 'ask' | 'always' | 'off';
   /** Show the teacher a preview of a generated lesson before it goes on the board. */
   lessonPreview: 'ask' | 'always';
+  /** Trido's own AI only: which model and how long it thinks. Empty = the site's default. */
+  serverModel: string;
+  serverEffort: '' | 'low' | 'medium';
 }
 
 interface AgentConfigState extends AgentConfig {
@@ -46,7 +50,7 @@ interface AgentConfigState extends AgentConfig {
 }
 
 const STORAGE_KEY = 'trido_agent_config';
-const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask' };
+const DEFAULTS: AgentConfig = { enabled: true, provider: 'gemini', apiKey: '', model: '', router: '', webSearch: 'ask', lessonPreview: 'ask', serverModel: '', serverEffort: '' };
 
 function load(): AgentConfig {
   try {
@@ -59,12 +63,24 @@ function load(): AgentConfig {
   }
 }
 
+/** Tell Trido's AI gateway about the trial choice (a same-origin cookie, no personal data). */
+function sendTrialChoice({ serverModel, serverEffort }: AgentConfig): void {
+  if (typeof document === 'undefined') return;
+  const value = serverModel || serverEffort ? `${serverModel}:${serverEffort}` : '';
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${SERVER_AI_COOKIE}=${value}; Path=/api/agent; SameSite=Strict; Max-Age=${value ? 31536000 : 0}${secure}`;
+}
+
+const initial = load();
+sendTrialChoice(initial);
+
 export const useAgentConfig = create<AgentConfigState>((set, get) => ({
-  ...load(),
+  ...initial,
   setConfig: (patch) => {
     set(patch);
-    const { enabled, provider, apiKey, model, router, webSearch, lessonPreview } = get();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, provider, apiKey, model, router, webSearch, lessonPreview })); } catch { /* private mode */ }
+    const { enabled, provider, apiKey, model, router, webSearch, lessonPreview, serverModel, serverEffort } = get();
+    sendTrialChoice(get());
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, provider, apiKey, model, router, webSearch, lessonPreview, serverModel, serverEffort })); } catch { /* private mode */ }
   },
 }));
 

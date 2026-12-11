@@ -62,8 +62,6 @@ interface AppStore extends AgentState {
   isBoardSettingsOpen: boolean;
   toggleBoardSettings: () => void;
 
-  isHistoryOpen: boolean;
-  toggleHistory: () => void;
 
   userName: string;
   setUserName: (name: string) => void;
@@ -166,6 +164,8 @@ interface AppStore extends AgentState {
   addLog: (log: string) => void;
   clearQueue: () => void;
   abortTask: () => void;
+  /** Cards changed outside the drawing canvas (marks, moves): arm autosave. */
+  touchBoard: () => void;
   currentTaskAbortController: AbortController | null;
   setTaskAbortController: (controller: AbortController | null) => void;
   setViewport: (zoom: number, transform: number[]) => void;
@@ -424,7 +424,8 @@ const getInitialTranscribeMode = (): TranscribeMode => {
   if (typeof window === 'undefined') return 'faster_whisper';
   const saved = localStorage.getItem('trido_transcribe_mode') as TranscribeMode;
   if (saved === 'faster_whisper' || saved === 'record_gemini' || saved === 'gemini_live' || saved === 'upload_audio' || saved === 'webspeech') return saved;
-  return 'faster_whisper';
+  // The browser's own speech recognition needs no server. Recording is for browsers without it.
+  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? 'webspeech' : 'faster_whisper';
 };
 
 const defaultVoiceConfig: VoiceConfig = {
@@ -555,8 +556,7 @@ export const useStore = create<AppStore>((set, get) => ({
         pages: session.pages,
         currentPageIndex: 0,
         domElements: initialPage?.dom || {},
-        isHistoryOpen: false,
-        lessonPlan: session.lessonPlan || null,
+              lessonPlan: session.lessonPlan || null,
         activeMindmapNodes: initialPage?.mindmapNodes || [],
         aiTransaction: null,
         boardGeneration: state.boardGeneration + 1,
@@ -626,7 +626,6 @@ export const useStore = create<AppStore>((set, get) => ({
         currentPageIndex: 0,
         domElements: initialDom,
         activeMindmapNodes: initialMindmap,
-        isHistoryOpen: false,
         lessonPlan: data.lessonPlan || null,
         aiTransaction: null,
         boardGeneration: state.boardGeneration + 1,
@@ -925,9 +924,6 @@ export const useStore = create<AppStore>((set, get) => ({
   
   isBoardSettingsOpen: false,
   toggleBoardSettings: () => set((state) => ({ isBoardSettingsOpen: !state.isBoardSettingsOpen })),
-
-  isHistoryOpen: false,
-  toggleHistory: () => set((state) => ({ isHistoryOpen: !state.isHistoryOpen })),
   
   userName: getInitialUserName(),
   setUserName: (name) => {
@@ -1169,6 +1165,8 @@ export const useStore = create<AppStore>((set, get) => ({
   },
 
   setViewport: (zoom, transform) => set({ zoom, viewportTransform: transform }),
+
+  touchBoard: () => { if (get().currentSessionId) scheduleAutoSave(); },
 
   updateDomElement: (id, newState) => set((state) => {
     const existing = state.domElements[id] || {};

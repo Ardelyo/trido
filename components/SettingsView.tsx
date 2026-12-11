@@ -1,46 +1,75 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { clear as clearIdb } from 'idb-keyval';
-import { motion, AnimatePresence } from 'motion/react';
-import {
-  X, Key, Cpu, Globe, Moon, Sun, User, Save, CheckCircle2,
-  Eye, EyeOff, ExternalLink, Wifi, WifiOff, Zap, Shield, HardDrive,
-  ChevronRight, RotateCcw, Trash2, Volume2, VolumeX, Info,
-  Mic, Radio, Upload, Sparkles, Database, FileSpreadsheet, Download,
-  Shapes, Users, Flame, Workflow, HeartHandshake, AlertCircle
-} from 'lucide-react';
+import { Cpu, Database, Download, Eye, EyeOff, Mic, Monitor, Settings as SettingsIcon, Trash2 } from 'lucide-react';
+import { Screen } from './ui/Screen';
+import { Button, IconButton, buttonClass } from './ui/Button';
+import { Choice, Field, Group, SwitchRow, inputClass } from './ui/Form';
 import { useStore } from '../store';
 import { toast } from '../utils/toast';
 import { useTranslation, SUPPORTED_LANGUAGES } from '../utils/translations';
 import { SupportedLanguage } from '../types';
 import { getTelemetryDownloadUrl, getAiAuthHeaders } from '../services/aiService';
 import { useAiStatus } from '../hooks/useAiStatus';
+import { useAiStatusView } from '../services/aiStatus';
+import { useDensity } from '../services/density';
 import { AgentSettingsSection } from './AgentSettingsSection';
+import { AGENT_PROVIDERS, useAgentConfig } from '../services/agentConfig';
+import { SERVER_AI_MODELS } from '../constants';
 
 interface SettingsViewProps {
   onClose: () => void;
 }
 
-type SettingsTab = 'ai' | 'features' | 'audio' | 'language' | 'data';
+type SettingsTab = 'ai' | 'suara' | 'tampilan' | 'data';
 
-const Section: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
-  <div className="bg-white rounded-sheet border border-slate-200/70 shadow-xs overflow-hidden">
-    <div className="px-6 py-4 border-b border-ink/10 bg-slate-50/50">
-      <h3 className="font-display font-extrabold text-ink text-sm tracking-tight">{title}</h3>
-      {subtitle && <p className="text-xs text-ink/65 font-medium mt-0.5">{subtitle}</p>}
-    </div>
-    <div className="p-6 space-y-4">{children}</div>
-  </div>
-);
+const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
+  { id: 'ai', label: 'Asisten AI', icon: <Cpu size={16} /> },
+  { id: 'suara', label: 'Suara & akses', icon: <Mic size={16} /> },
+  { id: 'tampilan', label: 'Tampilan', icon: <Monitor size={16} /> },
+  { id: 'data', label: 'Data Anda', icon: <Database size={16} /> },
+];
 
-const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
-  <div className="space-y-1.5">
-    <label className="text-xs font-extrabold text-ink/65 ">{label}</label>
-    {children}
-    {hint && <p className="text-xs text-ink/60 font-medium leading-relaxed">{hint}</p>}
-  </div>
-);
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'];
+const current = (model?: string) => (!model || model === 'gemini-3.7-flash' ? 'gemini-3.8-flash' : model);
 
-const inputCls = "w-full bg-ink/3 border border-ink/15 rounded-xl py-2.5 px-3.5 text-sm font-semibold text-ink placeholder:text-ink/60 focus:outline-none focus:border-trido focus:ring-4 focus:ring-trido/10 transition-all";
+/** Settings take effect as they are changed: there is no Save button to forget. */
+const keep = (key: string, value: string) => {
+  try { localStorage.setItem(key, value); } catch { /* private mode: this visit only */ }
+};
+
+/** Which agent team and model answer: only for those who know they want to change it. */
+const AgentAdvanced: React.FC = () => {
+  const cfg = useAgentConfig();
+  const preset = AGENT_PROVIDERS.find((p) => p.id === cfg.provider) || AGENT_PROVIDERS[0];
+  return (
+    <>
+      <SwitchRow label="Pakai tim agen di Asisten" hint="Kalau mati, Asisten memakai AI cadangan di bawah." on={cfg.enabled} onToggle={() => cfg.setConfig({ enabled: !cfg.enabled })} />
+      <Field label="Model AI Trido (uji coba)" hint="Berlaku saat Anda tidak memakai kunci sendiri.">
+        {(id) => (
+          <select id={id} className={inputClass} value={cfg.serverModel} onChange={(e) => cfg.setConfig({ serverModel: e.target.value })}>
+            <option value="">Bawaan situs</option>
+            {SERVER_AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        )}
+      </Field>
+      <Choice
+        label="Waktu berpikir AI Trido"
+        value={cfg.serverEffort}
+        options={[['', 'Bawaan'], ['low', 'Cepat'], ['medium', 'Lebih teliti']]}
+        onChange={(serverEffort) => cfg.setConfig({ serverEffort })}
+      />
+      <Field label="Model tim agen (kunci sendiri)">
+        {(id) => <input id={id} className={inputClass} value={cfg.model} placeholder={preset.model || 'nama-model'} onChange={(e) => cfg.setConfig({ model: e.target.value })} />}
+      </Field>
+      <Field label="Alamat penyedia">
+        {(id) => <input id={id} className={inputClass} value={cfg.router} placeholder={preset.router || 'https://…/v1'} onChange={(e) => cfg.setConfig({ router: e.target.value })} />}
+      </Field>
+    </>
+  );
+};
+
+/** The one local model Ollama's registry has for this; the "trido-*" ones are built from scripts/. */
+const DOWNLOADABLE = 'gemma4:e2b';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   const { t } = useTranslation();
@@ -55,95 +84,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     userName, setUserName,
     language, setLanguage,
     transcribeMode, setTranscribeMode,
-    voiceConfig, setVoiceConfig,
     experimentalConfig, setExperimentalConfig,
     isAssistiveMode, toggleAssistiveMode,
   } = useStore();
+  const density = useDensity((s) => s.density);
+  const toggleDensity = useDensity((s) => s.toggleDensity);
+  const status = useAiStatusView((s) => s.status);
+  const installed = useAiStatus().ollamaStatus?.models || [];
+  const ollamaUrl = ollamaBaseUrl || 'http://localhost:11434';
+  const hasModel = installed.some((m) => m === selectedOllamaModel || m.startsWith(selectedOllamaModel.split(':')[0]));
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('ai');
-
-  // Local state — only commit to store/localStorage on Save
-  const [localKey, setLocalKey] = useState(geminiApiKey);
-  const [localOllamaUrl, setLocalOllamaUrl] = useState(ollamaBaseUrl || 'http://localhost:11434');
-  const [localGeminiModel, setLocalGeminiModel] = useState(() => {
-    return (!selectedGeminiModel || selectedGeminiModel === 'gemini-3.7-flash') ? 'gemini-3.8-flash' : selectedGeminiModel;
-  });
-  const [localOllamaModel, setLocalOllamaModel] = useState(selectedOllamaModel);
-  const [localVertexModel, setLocalVertexModel] = useState(() => {
-    return (!selectedVertexModel || selectedVertexModel === 'gemini-3.7-flash') ? 'gemini-3.8-flash' : selectedVertexModel;
-  });
-  const [localTranscribeMode, setLocalTranscribeMode] = useState(transcribeMode);
-  const [localVoiceConfig, setLocalVoiceConfig] = useState(voiceConfig);
-  const [localExpConfig, setLocalExpConfig] = useState(experimentalConfig);
-  const [localName, setLocalName] = useState(userName);
-  const [localAiPref, setLocalAiPref] = useState(aiPreference);
-  const [localLang, setLocalLang] = useState(language);
+  const [tab, setTab] = useState<SettingsTab>('ai');
   const [showKey, setShowKey] = useState(false);
-  const liveAiStatus = useAiStatus();
-  const detectedOllamaModels = liveAiStatus.ollamaStatus?.models || [];
-  const [saved, setSaved] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('trido_sound') !== 'off');
-
-  // AI status probe
-  const [aiStatus, setAiStatus] = useState<'checking' | 'online' | 'offline' | null>(null);
-
-  // Model Pull Streaming Progress State
+  const [sound, setSound] = useState(() => localStorage.getItem('trido_sound') !== 'off');
   const [isPullingModel, setIsPullingModel] = useState(false);
-  const [pullProgress, setPullProgress] = useState<{
-    status: string;
-    completed?: number;
-    total?: number;
-    percent?: number | null;
-    error?: string;
-  } | null>(null);
-
-  const isModelInstalled = detectedOllamaModels.some(m => 
-    m === localOllamaModel || m.startsWith(localOllamaModel.split(':')[0])
-  );
-
-  // Cancel the pull stream when Settings closes (otherwise the reader loop keeps running and setting state)
+  const [pullProgress, setPullProgress] = useState<{ status: string; completed?: number; total?: number; percent?: number | null; error?: string } | null>(null);
+  // Cancel the download stream when Settings closes.
   const pullAbortRef = useRef<AbortController | null>(null);
-  const probeAbortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => {
-    pullAbortRef.current?.abort();
-    probeAbortRef.current?.abort();
-  }, []);
+  useEffect(() => () => pullAbortRef.current?.abort(), []);
 
-  const handleProbe = useCallback(async () => {
-    probeAbortRef.current?.abort();
-    const ctrl = new AbortController();
-    probeAbortRef.current = ctrl;
-    setAiStatus('checking');
-    try {
-      const res = await fetch('/api/ai/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAiAuthHeaders() },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          // Only ship the Gemini key when a Gemini route can actually use it
-          geminiApiKey: localAiPref === 'gemini' || localAiPref === 'auto' ? localKey : undefined,
-          ollamaBaseUrl: localOllamaUrl,
-          selectedOllamaModel: localOllamaModel,
-          aiPreference: localAiPref
-        })
-      });
-      const data = await res.json();
-      if (ctrl.signal.aborted) return;
-      setAiStatus(data.online !== false && data.mode !== 'unavailable' ? 'online' : 'offline');
-    } catch {
-      if (ctrl.signal.aborted) return;
-      setAiStatus('offline');
-    }
-  }, [localKey, localOllamaUrl, localOllamaModel, localAiPref]);
-
-  // Debounced probe: typing a key / URL must not fire one request per keystroke
-  useEffect(() => {
-    const id = setTimeout(() => { void handleProbe(); }, 500);
-    return () => {
-      clearTimeout(id);
-      probeAbortRef.current?.abort();
-    };
-  }, [handleProbe]);
+  const experiment = (key: 'smoothInkingEnabled' | 'visualTimerEnabled' | 'jevModeEnabled') => {
+    const next = { ...experimentalConfig, [key]: !experimentalConfig[key] };
+    setExperimentalConfig(next);
+    keep('trido_experimental_config', JSON.stringify(next));
+  };
 
   const handlePullModel = async () => {
     pullAbortRef.current?.abort();
@@ -153,6 +117,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
 
     setIsPullingModel(true);
     setPullProgress({ status: 'Memulai pengunduhan model...' });
+    setSelectedOllamaModel(DOWNLOADABLE);
+    keep('selected_ollama_model', DOWNLOADABLE);
 
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
@@ -165,8 +131,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
         },
         signal,
         body: JSON.stringify({
-          model: localOllamaModel,
-          ollamaUrl: localOllamaUrl,
+          model: DOWNLOADABLE,
+          ollamaUrl: ollamaUrl,
           stream: true
         })
       });
@@ -211,16 +177,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
           setPullProgress(data);
 
           if (data.status === 'success' || data.completed === true) {
-            toast.success(`Model ${localOllamaModel} berhasil diunduh dan terkalibrasi!`);
+            toast.success(`Model ${selectedOllamaModel} sudah terunduh.`);
             finished = true;
-            void handleProbe();
             break;
           }
         }
       }
 
       if (signal.aborted) return;
-      if (!finished) void handleProbe();
     } catch (err: any) {
       if (signal.aborted || err?.name === 'AbortError') return;
       setPullProgress({ status: 'Gagal', error: err.message || 'Gagal terhubung' });
@@ -230,34 +194,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
       try { await reader?.cancel(); } catch { /* already closed */ }
       if (!signal.aborted) setIsPullingModel(false);
     }
-  };
-
-  const handleSave = () => {
-    setGeminiApiKey(localKey);
-    setOllamaBaseUrl(localOllamaUrl);
-    setSelectedGeminiModel(localGeminiModel);
-    setSelectedOllamaModel(localOllamaModel);
-    setSelectedVertexModel(localVertexModel);
-    setTranscribeMode(localTranscribeMode);
-    setVoiceConfig(localVoiceConfig);
-    setExperimentalConfig(localExpConfig);
-    setUserName(localName);
-    setAiPreference(localAiPref);
-    setLanguage(localLang);
-    localStorage.setItem('gemini_api_key', localKey);
-    localStorage.setItem('ollama_base_url', localOllamaUrl);
-    localStorage.setItem('selected_gemini_model', localGeminiModel);
-    localStorage.setItem('selected_ollama_model', localOllamaModel);
-    localStorage.setItem('selected_vertex_model', localVertexModel);
-    localStorage.setItem('trido_transcribe_mode', localTranscribeMode);
-    localStorage.setItem('trido_voice_config', JSON.stringify(localVoiceConfig));
-    localStorage.setItem('trido_experimental_config', JSON.stringify(localExpConfig));
-    localStorage.setItem('trido_user_name', localName);
-    localStorage.setItem('ai_preference', localAiPref);
-    localStorage.setItem('trido_sound', soundEnabled ? 'on' : 'off');
-    setSaved(true);
-    toast.success(t('saved', 'Pengaturan berhasil disimpan') + '!');
-    setTimeout(() => setSaved(false), 2000);
   };
 
   const handleClearAllData = async () => {
@@ -276,745 +212,169 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
     setTimeout(() => window.location.reload(), 800);
   };
 
-  const isGeminiMode = localAiPref === 'gemini' || localAiPref === 'auto';
-  const isOllamaMode = localAiPref === 'ollama' || localAiPref === 'auto';
-  const isVertexMode = localAiPref === 'vertex' || localAiPref === 'auto';
-
-  const TABS: { id: SettingsTab; label: string; icon: any }[] = [
-    { id: 'ai', label: 'Kecerdasan AI', icon: Cpu },
-    { id: 'features', label: 'Fitur Smartboard', icon: Sparkles },
-    { id: 'audio', label: 'Audio & Inklusif', icon: Mic },
-    { id: 'language', label: 'Bahasa & Tema', icon: Globe },
-    { id: 'data', label: 'Data & Hak Cipta', icon: Database },
-  ];
+  const usesOllama = aiPreference === 'ollama' || aiPreference === 'auto';
+  const usesGemini = aiPreference === 'gemini' || aiPreference === 'auto';
+  const usesVertex = aiPreference === 'vertex';
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 20, scale: 0.99 }}
-      transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-      className="absolute inset-0 z-40 bg-[#f8fafc] flex flex-col overflow-hidden font-sans"
+    <Screen
+      title={t('settingsTitle', 'Pengaturan')}
+      subtitle="Perubahan langsung berlaku"
+      icon={<SettingsIcon size={20} />}
+      tabs={TABS}
+      tab={tab}
+      onTab={(id) => setTab(id as SettingsTab)}
+      onClose={onClose}
     >
-      {/* Header */}
-      <div className="h-20 lg:h-22 px-6 lg:px-12 flex justify-between items-center bg-white border-b border-slate-200/80 shrink-0">
-        <div>
-          <h2 className="font-display text-xl lg:text-2xl font-bold text-ink tracking-tight">{t('settingsTitle', 'Pengaturan')}</h2>
-          <p className="text-xs lg:text-sm font-semibold text-ink/65 mt-0.5">{t('settingsSubtitle', 'Konfigurasi AI cerdas, fitur kelas, dan preferensi smartboard')}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <motion.button
-            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-            onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2.5 bg-trido text-white rounded-xl font-bold text-sm shadow-md shadow-trido/20 hover:bg-trido-deep transition-colors cursor-pointer"
-          >
-            <AnimatePresence mode="wait">
-              {saved ? (
-                <motion.span key="saved" initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center gap-2">
-                  <CheckCircle2 size={16} /> {t('saved', 'Tersimpan')}
-                </motion.span>
-              ) : (
-                <motion.span key="save" className="flex items-center gap-2">
-                  <Save size={16} /> {t('save', 'Simpan')}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.button>
-          <button
-            onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-ink/5 text-ink/75 hover:bg-ink/10 transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-      </div>
-
-      {/* Modern Horizontal Navigation Tabs */}
-      <div className="bg-white border-b border-slate-200/80 px-6 lg:px-12 shrink-0">
-        <div className="flex items-center gap-2 overflow-x-auto py-2.5 custom-scrollbar">
-          {TABS.map(tab => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'bg-trido text-white shadow-sm shadow-trido/20'
-                    : 'text-ink/75 hover:bg-ink/5 hover:text-ink'
-                }`}
-              >
-                <Icon size={15} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto p-6 lg:p-10 custom-scrollbar">
-        <div className="max-w-3xl mx-auto space-y-6">
-
-          {/* ════════ TAB 1: KECERDASAN AI ════════ */}
-          {activeTab === 'ai' && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <AgentSettingsSection />
-              {/* Panduan Cepat Pemula & Pengingat Penting Model Trido / API Key */}
-              <div className="bg-white rounded-sheet border-2 border-trido/20 p-5 shadow-xs space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded-full bg-sun text-ink text-xs font-bold ">
-                      Penting untuk Pengguna
-                    </span>
-                    <span className="text-xs font-extrabold text-ink">
-                      Unduh Model Lokal Trido atau Gunakan Kunci API Pribadi Anda
-                    </span>
-                  </div>
-                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-trido/10 text-trido">
-                    trido-model:latest • trido-gemma:2b
-                  </span>
-                </div>
-                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200/90 text-xs font-semibold text-amber-950 leading-relaxed">
-                  ⚠️ <strong>Catatan Server Demo (gemma4good):</strong> Akses Cloud Demo bawaan saat ini diaktifkan untuk kemudahan evaluasi & uji coba, namun <strong>tidak akan gratis selamanya</strong>. Untuk penggunaan kelas sehari-hari tanpa batas, silakan pilih salah satu dari 2 opsi mandiri di bawah ini:
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3.5 rounded-2xl bg-paper/40 border border-ink/10">
-                    <div className="font-bold text-ink mb-1">1. Unduh Model Lokal Trido (100% Gratis Selamanya)</div>
-                    <p className="text-ink/75 font-medium leading-relaxed">
-                      Pilih <strong>🏠 Ollama Lokal</strong> di bawah, lalu klik <strong>Unduh & Kalibrasi Model Lokal Otomatis (`trido-model:latest` / `trido-gemma:2b`)</strong>. Berjalan 100% offline di laptop Anda tanpa biaya & tanpa internet.
-                    </p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-trido/5 border border-trido/15">
-                    <div className="font-bold text-trido mb-1">2. Gunakan Kunci API Google AI Studio Pribadi</div>
-                    <p className="text-ink/75 font-medium leading-relaxed">
-                      Pilih <strong>✨ Gemini Cloud</strong>, buat <strong>Kunci API (`GEMINI_API_KEY`)</strong> gratis milik Anda sendiri di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-trido underline font-bold">aistudio.google.com/apikey</a>, tempel di bawah, lalu klik <strong>Simpan</strong>.
-                    </p>
-                  </div>
-                </div>
+      <div className="space-y-4">
+        {tab === 'ai' && (
+          <>
+            <div role="status" className="flex items-start gap-3 rounded-sheet bg-white p-5 sm:p-6">
+              <span aria-hidden className={`mt-1.5 size-3 shrink-0 rounded-full ${status.ready ? 'bg-emerald-600' : 'bg-amber-500'}`} />
+              <div>
+                <p className="font-display text-lg font-bold text-ink">{status.ready ? 'Asisten siap dipakai' : 'Asisten belum siap'}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-ink/65">{status.detail || status.text}</p>
               </div>
+            </div>
 
-              <Section title={t('aiConfig', 'Penyedia Model AI (Dualitas Lokal & Cloud)')} subtitle={t('aiConfigSubtitle', 'Pilih antara mode offline privat lokal (Ollama) atau mode cloud berkecepatan tinggi')}>
-                
-                {/* AI Mode Selector */}
-                <Field label={t('aiMode', 'Mode AI')}>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {([
-                      { val: 'ollama', label: '🏠 Ollama Lokal', desc: '100% Offline & Privat' },
-                      { val: 'auto', label: '⚡ Otomatis', desc: 'Pilih yang tersedia' },
-                      { val: 'gemini', label: '✨ Gemini Cloud', desc: 'Google AI Studio' },
-                      { val: 'vertex', label: '🌐 Vertex Cloud', desc: 'Google Enterprise' },
-                    ] as const).map(opt => (
-                      <button
-                        key={opt.val}
-                        onClick={() => setLocalAiPref(opt.val)}
-                        className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                          localAiPref === opt.val
-                            ? 'border-trido bg-trido/3 shadow-xs'
-                            : 'border-ink/15 bg-white hover:border-ink/20'
-                        }`}
-                      >
-                        <div className={`font-bold text-xs ${localAiPref === opt.val ? 'text-trido-deep' : 'text-ink'}`}>
-                          {opt.label}
-                        </div>
-                        <div className="text-xs text-ink/65 font-medium mt-0.5 leading-tight">
-                          {opt.desc}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </Field>
+            <AgentSettingsSection />
 
-                {/* Status Indicator */}
-                <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className={`w-2.5 h-2.5 rounded-full ${
-                      aiStatus === 'online' ? 'bg-emerald-500' : aiStatus === 'checking' ? 'bg-amber-500 animate-pulse' : 'bg-rose-500'
-                    }`} />
-                    <span className="text-xs font-bold text-ink/85">
-                      {aiStatus === 'online' ? 'Layanan AI Terhubung & Siap' : aiStatus === 'checking' ? 'Memeriksa koneksi...' : 'Layanan AI Tidak Terhubung'}
-                    </span>
-                  </div>
-                  <button
-                    onClick={handleProbe}
-                    className="text-xs font-bold text-trido hover:text-trido-deep hover:underline cursor-pointer"
-                  >
-                    Uji Ulang Koneksi
-                  </button>
-                </div>
+            <details className="rounded-sheet bg-white px-5 sm:px-6">
+              <summary className="flex min-h-14 cursor-pointer items-center font-display text-base font-bold text-ink">Lanjutan: AI tanpa internet, model, server</summary>
+              <div className="space-y-5 pb-6">
+                <AgentAdvanced />
+                <SwitchRow label="Ubah diagram yang sudah ada" hint="Permintaan perbaikan mengubah diagram di papan, bukan membuat salinan baru." on={experimentalConfig.jevModeEnabled !== false} onToggle={() => experiment('jevModeEnabled')} />
+                <Choice
+                  label="AI cadangan bila tim agen tidak dipakai"
+                  value={aiPreference}
+                  options={[['auto', 'Otomatis'], ['ollama', 'Di komputer ini (Ollama)'], ['gemini', 'Gemini'], ['vertex', 'Vertex']]}
+                  onChange={(v) => { setAiPreference(v); keep('ai_preference', v); }}
+                />
 
-                {/* Ollama Section */}
-                {isOllamaMode && (
-                  <div className="p-4 bg-ink/3 rounded-2xl border border-slate-200/80 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="font-extrabold text-xs text-ink flex items-center gap-2">
-                        <HardDrive size={15} className="text-emerald-600" />
-                        Konfigurasi Model Lokal (Ollama)
-                      </div>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
-                        100% Offline
-                      </span>
-                    </div>
-
-                    <Field label="URL Server Ollama" hint="Default URL Ollama pada mesin lokal (http://localhost:11434)">
-                      <input
-                        type="text"
-                        value={localOllamaUrl}
-                        onChange={e => setLocalOllamaUrl(e.target.value)}
-                        placeholder="http://localhost:11434"
-                        className={inputCls}
-                      />
+                {usesOllama && (
+                  <>
+                    <Field label="Alamat Ollama">
+                      {(id) => <input id={id} className={inputClass} value={ollamaUrl} onChange={(e) => { setOllamaBaseUrl(e.target.value); keep('ollama_base_url', e.target.value); }} />}
                     </Field>
-
-                    <Field label="Pilihan Model Ollama Terdaftar" hint="Model lokal yang digunakan untuk eksekusi perintah dan visualisasi smartboard">
-                      <select
-                        value={localOllamaModel}
-                        onChange={e => setLocalOllamaModel(e.target.value)}
-                        className={inputCls}
-                      >
-                        <optgroup label="Model Rekomendasi Trido">
-                          <option value="trido-model:latest">trido-model:latest (Flagship 9B - 256K Context & Multimodal Vision)</option>
-                          <option value="trido-gemma:2b">trido-gemma:2b (Gemma 4 E2B - Ringan, Cepat & Hemat VRAM)</option>
-                        </optgroup>
-                        {detectedOllamaModels.length > 0 && (
-                          <optgroup label="Model Lain Terdeteksi di Laptop">
-                            {detectedOllamaModels.map(m => (
-                              <option key={m} value={m}>{m} (Lokal Terpasang)</option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
+                    <Field label="Model di komputer ini">
+                      {(id) => (
+                        <select id={id} className={inputClass} value={selectedOllamaModel} onChange={(e) => { setSelectedOllamaModel(e.target.value); keep('selected_ollama_model', e.target.value); }}>
+                          {!installed.includes(DOWNLOADABLE) && <option value={DOWNLOADABLE}>Gemma 4 ringan (bisa diunduh di sini)</option>}
+                          {selectedOllamaModel !== DOWNLOADABLE && !installed.includes(selectedOllamaModel) && <option value={selectedOllamaModel}>{selectedOllamaModel} (belum terpasang)</option>}
+                          {installed.map((m) => <option key={m} value={m}>{m} (terpasang)</option>)}
+                        </select>
+                      )}
                     </Field>
-
-                    {/* Model Status & 1-Click Pull/Calibration Card */}
-                    {isModelInstalled ? (
-                      <div className="p-3.5 bg-emerald-50 rounded-2xl border border-emerald-200/80 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5 text-xs font-bold text-emerald-900">
-                          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                          <span>Model <code>{localOllamaModel}</code> Terpasang & Siap Digunakan Secara Offline</span>
-                        </div>
-                        <span className="text-xs font-mono font-bold bg-white px-2.5 py-0.5 rounded-full border border-emerald-300 text-emerald-700 shadow-2xs">
-                          Siap 100%
-                        </span>
-                      </div>
+                    {hasModel ? (
+                      <p className="text-sm font-semibold text-emerald-800">Model sudah terpasang.</p>
                     ) : (
-                      <div className="p-4 bg-amber-50/90 rounded-2xl border border-amber-200 space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 shadow-2xs">
-                              <AlertCircle size={18} />
+                      <div>
+                        <Button onClick={handlePullModel} disabled={isPullingModel} icon={<Download size={16} />}>Unduh Gemma 4 ringan</Button>
+                        {pullProgress && (
+                          <div className="mt-2" role="status">
+                            <div className="h-2 overflow-hidden rounded-full bg-ink/10">
+                              <div className="h-full rounded-full bg-trido" style={{ width: `${pullProgress.percent || 5}%` }} />
                             </div>
-                            <div>
-                              <div className="font-extrabold text-xs text-amber-950">
-                                Model Belum Terpasang di Komputer Ini
-                              </div>
-                              <p className="text-xs text-amber-800 font-medium leading-relaxed mt-0.5">
-                                Untuk menggunakan smartboard secara 100% offline tanpa internet, unduh dan kalibrasi model lokal Trido langsung ke Ollama dengan 1 klik.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Download Trigger or Active Streaming Progress Bar */}
-                        {!isPullingModel && !pullProgress && (
-                          <button
-                            type="button"
-                            onClick={handlePullModel}
-                            className="w-full py-2.5 px-4 bg-trido hover:bg-ink text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
-                          >
-                            <Download size={14} className="text-sun" />
-                            <span>Unduh & Kalibrasi Model Lokal Otomatis (1-Klik)</span>
-                          </button>
-                        )}
-
-                        {(isPullingModel || pullProgress) && (
-                          <div className="p-3.5 bg-white rounded-xl border border-amber-300 space-y-2.5 font-sans shadow-2xs">
-                            <div className="flex items-center justify-between text-xs font-bold text-ink">
-                              <span className="flex items-center gap-2">
-                                <span className="w-2.5 h-2.5 rounded-full bg-trido animate-ping" />
-                                <span className="capitalize">{pullProgress?.status || 'Mengunduh model...'}</span>
-                              </span>
-                              <span className="font-mono text-trido">
-                                {pullProgress?.percent !== null && pullProgress?.percent !== undefined ? `${pullProgress.percent}%` : 'Memproses...'}
-                              </span>
-                            </div>
-
-                            {/* Animated Progress Bar */}
-                            <div className="w-full h-2.5 bg-ink/5 rounded-full overflow-hidden relative border border-ink/15">
-                              <div
-                                className="h-full bg-trido rounded-full transition-all duration-300"
-                                style={{ width: `${Math.max(5, pullProgress?.percent || (isPullingModel ? 25 : 0))}%` }}
-                              />
-                            </div>
-
-                            <div className="flex items-center justify-between text-xs text-ink/65 font-mono">
-                              <span>Model: {localOllamaModel}</span>
-                              {pullProgress?.total ? (
-                                <span>
-                                  {(pullProgress.completed ? (pullProgress.completed / 1024 / 1024).toFixed(0) : '0')} MB / {(pullProgress.total / 1024 / 1024).toFixed(0)} MB
-                                </span>
-                              ) : (
-                                <span>Menyiapkan layer...</span>
-                              )}
-                            </div>
+                            <p className="mt-1 text-sm text-ink/65">{pullProgress.error || pullProgress.status}{pullProgress.percent ? ` ${pullProgress.percent}%` : ''}</p>
                           </div>
                         )}
                       </div>
                     )}
-                  </div>
+                  </>
                 )}
 
-                {/* Gemini / Vertex Cloud Section */}
-                {(isGeminiMode || isVertexMode) && (
-                  <div className="p-4 bg-ink/3 rounded-2xl border border-slate-200/80 space-y-4">
-                    <div className="font-extrabold text-xs text-ink flex items-center gap-2">
-                      <Sparkles size={15} className="text-trido" />
-                      Konfigurasi Cloud Frontier (Google AI)
-                    </div>
-
-                    {isGeminiMode && (
-                      <Field label="Google AI Studio API Key" hint="Kunci API Gemini untuk mode cloud publik (tersimpan aman di browser lokal Anda)">
-                        <div className="relative">
-                          <input
-                            type={showKey ? "text" : "password"}
-                            value={localKey}
-                            onChange={e => setLocalKey(e.target.value)}
-                            placeholder="AIzaSy..."
-                            className={`${inputCls} pr-10`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowKey(!showKey)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-ink/60 hover:text-ink/75"
-                          >
-                            {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                          </button>
-                        </div>
-                      </Field>
+                {usesGemini && (
+                  <Field label="Kunci Gemini untuk server">
+                    {(id) => (
+                      <div className="flex items-center gap-1">
+                        <input id={id} type={showKey ? 'text' : 'password'} autoComplete="off" className={`${inputClass} font-mono`} value={geminiApiKey} placeholder="AIza…" onChange={(e) => { setGeminiApiKey(e.target.value); keep('gemini_api_key', e.target.value); }} />
+                        <IconButton label={showKey ? 'Sembunyikan kunci' : 'Tampilkan kunci'} icon={showKey ? <EyeOff size={18} /> : <Eye size={18} />} onClick={() => setShowKey(!showKey)} />
+                      </div>
                     )}
-
-                    <Field label="Model Cloud Aktif">
+                  </Field>
+                )}
+                {(usesGemini || usesVertex) && (
+                  <Field label="Model cloud">
+                    {(id) => (
                       <select
-                        value={isVertexMode ? localVertexModel : localGeminiModel}
-                        onChange={e => isVertexMode ? setLocalVertexModel(e.target.value) : setLocalGeminiModel(e.target.value)}
-                        className={inputCls}
+                        id={id}
+                        className={inputClass}
+                        value={current(usesVertex ? selectedVertexModel : selectedGeminiModel)}
+                        onChange={(e) => {
+                          if (usesVertex) { setSelectedVertexModel(e.target.value); keep('selected_vertex_model', e.target.value); }
+                          else { setSelectedGeminiModel(e.target.value); keep('selected_gemini_model', e.target.value); }
+                        }}
                       >
-                        <option value="gemini-3.8-flash">gemini-3.8-flash (Frontier Ultra-Fast Multimodal)</option>
-                        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                        <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                        {GEMINI_MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
                       </select>
-                    </Field>
-                  </div>
+                    )}
+                  </Field>
                 )}
-              </Section>
-            </motion.div>
-          )}
-
-          {/* ════════ TAB 2: FITUR CERDAS SMARTBOARD (CORE ENGINE) ════════ */}
-          {activeTab === 'features' && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <Section
-                title="✨ Fitur Cerdas Smartboard (Core Engine)"
-                subtitle="Kemampuan bawaan papan tulis: Diagram Mermaid, Jev System 1 Reflex, Inking Halus, Timer Visual, Presensi, dan Otomasi Multi-Task"
-              >
-                <div className="p-3.5 bg-trido/5 rounded-2xl border border-trido/16 flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-trido text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <Sparkles size={16} />
-                  </div>
-                  <div>
-                    <h5 className="text-xs font-bold text-ink">
-                      Seluruh Fitur Smartboard Aktif Penuh (Full Production Core)
-                    </h5>
-                    <p className="text-xs text-trido-deep font-medium leading-tight mt-0.5">
-                      Trido dirancang dengan kemampuan spasial lengkap: mutasi in-place, formula LaTeX KaTeX, presensi kelas, dan pembuatan materi otomatis tanpa batas.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  {/* 1. Mermaid.js Diagram */}
-                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-trido" />
-                        Mermaid Diagram & Mindmap
-                      </div>
-                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
-                        Peta konsep dan diagram alur dirender murni dalam format SVG tajam dengan zoom, pan, dan ekspor instan.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLocalExpConfig({ ...localExpConfig, mermaidEnabled: !localExpConfig.mermaidEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
-                        localExpConfig.mermaidEnabled
-                          ? 'bg-trido/5 border-trido/30 text-trido-deep'
-                          : 'bg-white border-ink/15 text-ink/60'
-                      }`}
-                    >
-                      <span>Status Engine</span>
-                      <span>{localExpConfig.mermaidEnabled ? 'Aktif ✓' : 'Nonaktif ✕'}</span>
-                    </button>
-                  </div>
-
-                  {/* 2. Jev-Mode System 1 Reflex */}
-                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-                        <Zap size={14} className="text-amber-500" />
-                        Jev-Mode (System 1 Reflex & In-Place Mutation)
-                      </div>
-                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
-                        Pengambilan keputusan sub-15ms: mengunci pengeditan diagram in-place agar tidak menduplikasi widget saat guru meminta revisi.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLocalExpConfig({ ...localExpConfig, jevModeEnabled: !localExpConfig.jevModeEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
-                        localExpConfig.jevModeEnabled
-                          ? 'bg-amber-50 border-amber-300 text-amber-700'
-                          : 'bg-white border-ink/15 text-ink/60'
-                      }`}
-                    >
-                      <span>Status Jev-Mode</span>
-                      <span>{localExpConfig.jevModeEnabled ? 'Aktif ✓' : 'Nonaktif ✕'}</span>
-                    </button>
-                  </div>
-
-                  {/* 3. Smooth Inking */}
-                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-trido" />
-                        Smooth Inking (Goresan Halus)
-                      </div>
-                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
-                        Goresan pena realistis dengan interpolasi kurva halus berujung lancip (tapering) untuk smartboard sentuh.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLocalExpConfig({ ...localExpConfig, smoothInkingEnabled: !localExpConfig.smoothInkingEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
-                        localExpConfig.smoothInkingEnabled
-                          ? 'bg-trido/5 border-trido/30 text-trido-deep'
-                          : 'bg-white border-ink/15 text-ink/60'
-                      }`}
-                    >
-                      <span>Status Inking</span>
-                      <span>{localExpConfig.smoothInkingEnabled ? 'Aktif ✓' : 'Nonaktif ✕'}</span>
-                    </button>
-                  </div>
-
-                  {/* 4. Visual Pie Timer */}
-                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                        Visual Countdown Timer
-                      </div>
-                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
-                        Timer lingkaran visual interaktif untuk manajemen fokus kelas dan pengerjaan tugas siswa.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLocalExpConfig({ ...localExpConfig, visualTimerEnabled: !localExpConfig.visualTimerEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
-                        localExpConfig.visualTimerEnabled
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                          : 'bg-white border-ink/15 text-ink/60'
-                      }`}
-                    >
-                      <span>Status Timer</span>
-                      <span>{localExpConfig.visualTimerEnabled ? 'Aktif ✓' : 'Nonaktif ✕'}</span>
-                    </button>
-                  </div>
-
-                  {/* 5. Smart Presensi */}
-                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-                        <Users size={14} className="text-trido" />
-                        Presensi & Absensi Kelas
-                      </div>
-                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
-                        Widget kehadiran siswa interaktif di kanvas dengan rekapitulasi Hadir, Izin, Sakit, Alpa, dan persentase.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLocalExpConfig({ ...localExpConfig, attendanceEnabled: !localExpConfig.attendanceEnabled })}
-                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
-                        localExpConfig.attendanceEnabled
-                          ? 'bg-trido/5 border-trido/30 text-trido-deep'
-                          : 'bg-white border-ink/15 text-ink/60'
-                      }`}
-                    >
-                      <span>Status Presensi</span>
-                      <span>{localExpConfig.attendanceEnabled ? 'Aktif ✓' : 'Nonaktif ✕'}</span>
-                    </button>
-                  </div>
-
-                  {/* 6. Multi-Task Orchestration */}
-                  <div className="p-3.5 bg-ink/3 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-                        <Workflow size={14} className="text-violet-600" />
-                        Orkestrasi Alur Multi-Tasking
-                      </div>
-                      <p className="text-xs text-ink/65 leading-relaxed mt-1">
-                        Memungkinkan AI mengeksekusi instruksi majemuk (Absensi + Timer + Mindmap + Rumus LaTeX) dalam satu putaran simultan.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLocalExpConfig({ ...localExpConfig, autoTaskAutomation: !localExpConfig.autoTaskAutomation })}
-                      className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-between cursor-pointer ${
-                        localExpConfig.autoTaskAutomation
-                          ? 'bg-violet-50 border-violet-300 text-violet-700'
-                          : 'bg-white border-ink/15 text-ink/60'
-                      }`}
-                    >
-                      <span>Status Multi-Task</span>
-                      <span>{localExpConfig.autoTaskAutomation ? 'Aktif ✓' : 'Nonaktif ✕'}</span>
-                    </button>
-                  </div>
-                </div>
-              </Section>
-            </motion.div>
-          )}
-
-          {/* ════════ TAB 3: AUDIO & AKSESIBILITAS INKLUSIF ════════ */}
-          {activeTab === 'audio' && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <Section title="🎙️ Speech-to-Text (STT) & Transkripsi Offline" subtitle="Pengenalan suara guru otomatis untuk kendali papan tulis tanpa mengetik">
-                <Field label="Mesin Transkripsi Suara (Speech-to-Text)">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setLocalTranscribeMode('faster_whisper')}
-                      className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                        localTranscribeMode === 'faster_whisper'
-                          ? 'border-trido bg-trido/3'
-                          : 'border-ink/15 bg-white hover:border-ink/20'
-                      }`}
-                    >
-                      <div className="font-bold text-xs text-ink flex items-center gap-1.5">
-                        <Mic size={14} className="text-emerald-600" />
-                        Faster-Whisper (100% Offline Lokal)
-                      </div>
-                      <div className="text-xs text-ink/65 font-medium mt-0.5">
-                        CTranslate2 INT8, VAD peredam bising, mendukung 99+ bahasa offline
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setLocalTranscribeMode('webspeech')}
-                      className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                        localTranscribeMode === 'webspeech'
-                          ? 'border-trido bg-trido/3'
-                          : 'border-ink/15 bg-white hover:border-ink/20'
-                      }`}
-                    >
-                      <div className="font-bold text-xs text-ink flex items-center gap-1.5">
-                        <Sparkles size={14} className="text-trido" />
-                        Web Speech Standard
-                      </div>
-                      <div className="text-xs text-ink/65 font-medium mt-0.5">
-                        Engine perekam audio bawaan browser standar
-                      </div>
-                    </button>
-                  </div>
-                </Field>
-              </Section>
-
-              <Section
-                title="♿ Aksesibilitas & Mode Guru Inklusif (Pak Damar Suite)"
-                subtitle="Dermaga tombol sentuh besar untuk guru dan siswa dengan keterbatasan motorik fisik"
-              >
-                <div className="p-4 bg-ink/3 rounded-2xl border border-slate-200/80 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <HeartHandshake size={20} className={isAssistiveMode ? 'text-amber-600' : 'text-ink/60'} />
-                    <div>
-                      <div className="font-bold text-xs text-ink">
-                        Large-Target Assistive Dock (56px)
-                      </div>
-                      <div className="text-xs text-ink/65 font-medium mt-0.5">
-                        Menampilkan dermaga tombol besar di sudut layar untuk presensi, timer, dan roda acak tanpa gerakan motorik halus.
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleAssistiveMode()}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${
-                      isAssistiveMode
-                        ? 'bg-amber-100 border-amber-300 text-amber-800'
-                        : 'bg-white border-ink/15 text-ink/65'
-                    }`}
-                  >
-                    {isAssistiveMode ? 'Aktif ✓' : 'Nonaktif ✕'}
-                  </button>
-                </div>
-              </Section>
-            </motion.div>
-          )}
-
-          {/* ════════ TAB 4: BAHASA & TEMA ════════ */}
-          {activeTab === 'language' && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <Section title="🌐 Bahasa & Internasionalisasi (UN & Global Languages)" subtitle="Dukungan 6 bahasa resmi PBB serta bahasa nasional dan regional">
-                <Field label={t('interfaceLanguage', 'Bahasa Antarmuka & Dialog AI')}>
-                  <select
-                    value={localLang}
-                    onChange={e => setLocalLang(e.target.value as SupportedLanguage)}
-                    className={inputCls}
-                  >
-                    <optgroup label="United Nations (UN) Official Languages">
-                      {SUPPORTED_LANGUAGES.filter(l => l.isUN).map(l => (
-                        <option key={l.code} value={l.code}>
-                          {l.flag} {l.nativeName} ({l.name}) - UN Official
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Global & Regional Languages">
-                      {SUPPORTED_LANGUAGES.filter(l => !l.isUN).map(l => (
-                        <option key={l.code} value={l.code}>
-                          {l.flag} {l.nativeName} ({l.name})
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </Field>
-              </Section>
-
-              <Section title={t('appearance', 'Tampilan & Suara')} subtitle="Tema kanvas dan efek audio interaksi">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Field label={t('theme', 'Tema Kanvas')}>
-                    <div className="flex bg-ink/3 p-1.5 rounded-2xl gap-1 border border-slate-200/80">
-                      <button
-                        onClick={() => theme === 'dark' && toggleTheme()}
-                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'light' ? 'bg-white shadow-xs text-trido' : 'text-ink/65 hover:text-ink/85'}`}
-                      >
-                        <Sun size={15} /> {t('light', 'Terang')}
-                      </button>
-                      <button
-                        onClick={() => theme === 'light' && toggleTheme()}
-                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${theme === 'dark' ? 'bg-white shadow-xs text-trido' : 'text-ink/65 hover:text-ink/85'}`}
-                      >
-                        <Moon size={15} /> {t('dark', 'Gelap')}
-                      </button>
-                    </div>
-                  </Field>
-
-                  <Field label={t('aiSoundEffects', 'Efek Suara Audio')}>
-                    <button
-                      onClick={() => setSoundEnabled(v => !v)}
-                      className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 font-bold text-xs transition-all w-full cursor-pointer ${soundEnabled ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-ink/15 text-ink/65 bg-white'}`}
-                    >
-                      {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                      {soundEnabled ? t('soundEnabled', 'Suara Interaksi Aktif') : t('soundDisabled', 'Suara Nonaktif')}
-                    </button>
-                  </Field>
-                </div>
-              </Section>
-            </motion.div>
-          )}
-
-          {/* ════════ TAB 5: DATA & HAK CIPTA ════════ */}
-          {activeTab === 'data' && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <Section title="💾 Profil Guru & Identitas Kelas" subtitle="Nama pengguna yang dicantumkan pada sesi papan tulis">
-                <Field label={t('yourName', 'Nama Pengajar / Fasilitator')}>
-                  <div className="relative">
-                    <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/60" />
-                    <input
-                      type="text"
-                      value={localName}
-                      onChange={e => setLocalName(e.target.value)}
-                      placeholder="Nama Guru"
-                      className={`${inputCls} pl-10`}
-                    />
-                  </div>
-                </Field>
-              </Section>
-
-              <Section
-                title="📊 Telemetri & Analisis Sesi Pembelajaran"
-                subtitle="Ekspor log riwayat aksi, estimasi token, latensi, dan statistik interaksi siswa"
-              >
-                <div className="bg-ink/3 p-4 rounded-2xl border border-slate-200/80 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Database size={16} className="text-trido" />
-                      <span className="font-extrabold text-ink text-xs">Live Analytics & Offline Telemetry</span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-trido/10 text-trido-deep">
-                      gemma4good-494311
-                    </span>
-                  </div>
-                  <p className="text-xs text-ink/75 leading-relaxed">
-                    Aktivitas papan tulis (kuis, pemanggilan alat visual, token, estimasi biaya, dan masukan pengalaman guru) tercatat dan dapat diunduh langsung untuk arsip sekolah.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <a
-                      href={getTelemetryDownloadUrl('csv')}
-                      download
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition-colors shadow-xs"
-                    >
-                      <Download size={13} /> Unduh Data (CSV / Excel)
-                    </a>
-                    <a
-                      href={getTelemetryDownloadUrl('json')}
-                      download
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-ink/15 text-ink/85 font-bold text-xs hover:bg-ink/3 transition-colors"
-                    >
-                      <Download size={13} /> Unduh Data (JSON)
-                    </a>
-                  </div>
-                </div>
-              </Section>
-
-              <Section title="⚖️ Hak Cipta & Informasi Resmi Trido">
-                <div className="p-4 bg-ink/3 border border-slate-200/80 rounded-2xl text-xs leading-relaxed text-ink/75 font-medium space-y-1">
-                  <div className="font-bold text-ink text-xs">TRIDO 2026</div>
-                  <div className="font-bold text-ink">Hak Cipta Terdaftar Kementerian Hukum Republik Indonesia</div>
-                  <div className="text-xs text-ink/60">(Ministry of Law, Republic of Indonesia)</div>
-                  <div className="text-xs text-ink/65 font-semibold pt-1">Copyright © 2026 TRIDO by Ardellio Satria Anindito. All rights reserved.</div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs font-bold text-ink/65 pt-1">
-                  <div className="bg-ink/3 rounded-xl p-3 border border-slate-200/60">
-                    <div className="text-ink font-bold text-sm">v1.0.0 Production</div>
-                    <div className="text-xs text-ink/60 font-medium">Versi Aplikasi</div>
-                  </div>
-                  <div className="bg-ink/3 rounded-xl p-3 border border-slate-200/60">
-                    <div className="text-ink font-bold text-sm">Trido AI Spatial Core</div>
-                    <div className="text-xs text-ink/60 font-medium">Engine Cerdas</div>
-                  </div>
-                </div>
-              </Section>
-
-              {/* Danger Zone */}
-              <div className="bg-rose-50/60 border border-rose-200 border-dashed rounded-sheet p-5 space-y-2">
-                <h3 className="font-display text-xs font-bold text-rose-600 ">{t('dangerZone', 'Zona Berbahaya')}</h3>
-                <button
-                  onClick={handleClearAllData}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-white text-rose-600 font-bold text-xs rounded-xl border border-rose-200 hover:bg-rose-600 hover:text-white transition-all cursor-pointer shadow-2xs"
-                >
-                  <Trash2 size={14} /> {t('clearAllLocalData', 'Hapus Semua Data Lokal & Reset')}
-                </button>
               </div>
-            </motion.div>
-          )}
+            </details>
+          </>
+        )}
 
-        </div>
+        {tab === 'suara' && (
+          <>
+            <Group title="Suara">
+              <Choice
+                label="Mengenali ucapan"
+                hint="Di perangkat ini bekerja tanpa internet. Bawaan browser lebih ringan."
+                value={transcribeMode}
+                options={[['faster_whisper', 'Di perangkat ini'], ['webspeech', 'Bawaan browser']]}
+                onChange={(v) => { setTranscribeMode(v); keep('trido_transcribe_mode', v); }}
+              />
+              <SwitchRow label="Bunyi saat Trido bekerja" on={sound} onToggle={() => { keep('trido_sound', sound ? 'off' : 'on'); setSound(!sound); }} />
+            </Group>
+            <Group title="Mudah dilihat dan disentuh">
+              <SwitchRow label="Mode Kelas" hint="Huruf dan tombol lebih besar, untuk mengajar jauh dari layar. Saat Mengajar, mode ini menyala sendiri." on={density === 'kelas'} onToggle={toggleDensity} />
+              <SwitchRow label="Tombol bantu besar" hint="Tombol besar di sudut layar untuk presensi, timer, dan roda acak, tanpa gerakan halus." on={isAssistiveMode} onToggle={toggleAssistiveMode} />
+            </Group>
+          </>
+        )}
+
+        {tab === 'tampilan' && (
+          <>
+            <Group title="Tampilan">
+              <Field label={t('interfaceLanguage', 'Bahasa aplikasi dan Asisten')}>
+                {(id) => (
+                  <select id={id} className={inputClass} value={language} onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}>
+                    {SUPPORTED_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.nativeName}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Choice label={t('theme', 'Warna papan')} value={theme === 'dark' ? 'dark' : 'light'} options={[['light', t('light', 'Terang')], ['dark', t('dark', 'Gelap')]]} onChange={(v) => { if (v !== theme) toggleTheme(); }} />
+            </Group>
+            <Group title="Menulis dan alat">
+              <SwitchRow label="Haluskan tulisan tangan" on={!!experimentalConfig.smoothInkingEnabled} onToggle={() => experiment('smoothInkingEnabled')} />
+              <SwitchRow label="Timer berbentuk lingkaran" hint="Sisa waktu terlihat dari belakang kelas." on={!!experimentalConfig.visualTimerEnabled} onToggle={() => experiment('visualTimerEnabled')} />
+            </Group>
+          </>
+        )}
+
+        {tab === 'data' && (
+          <>
+            <Group title="Profil">
+              <Field label={t('yourName', 'Nama guru')} hint="Tampil di papan yang Anda bagikan.">
+                {(id) => <input id={id} className={inputClass} value={userName} onChange={(e) => { setUserName(e.target.value); keep('trido_user_name', e.target.value); }} />}
+              </Field>
+            </Group>
+            <Group title="Catatan pemakaian" hint="Apa yang dikerjakan di papan, untuk arsip sekolah.">
+              <div className="flex flex-wrap gap-2">
+                <a href={getTelemetryDownloadUrl('csv')} download className={buttonClass('secondary')}><Download size={16} /> Unduh untuk Excel</a>
+                <a href={getTelemetryDownloadUrl('json')} download className={buttonClass('ghost')}>Unduh JSON</a>
+              </div>
+            </Group>
+            <Group title="Hapus data di perangkat ini" hint="Menghapus semua papan tersimpan dan kunci AI. Tidak bisa dibatalkan.">
+              <Button onClick={handleClearAllData} icon={<Trash2 size={16} />} className="border-rose-300 text-rose-700 hover:bg-rose-50">{t('clearAllLocalData', 'Hapus semua data')}</Button>
+            </Group>
+            <p className="px-2 text-sm leading-relaxed text-ink/65">
+              Trido 1.0.0. Copyright © 2026 TRIDO by Ardellio Satria Anindito. All rights reserved. Hak Cipta Terdaftar Kementerian Hukum Republik Indonesia.
+            </p>
+          </>
+        )}
       </div>
-    </motion.div>
+    </Screen>
   );
 };

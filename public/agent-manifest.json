@@ -21,7 +21,8 @@
         "Pasang timer 10 menit dan roda acak dengan nama Ani, Budi, Citra, Dewi.",
         "Jelaskan gunung api untuk kelas 5 di papan, dengan gambar dan sumbernya.",
         "Bacakan tujuan pembelajaran hari ini untuk murid.",
-        "Masukkan nilai rapor murid saya ke Dapodik."
+        "Masukkan nilai rapor murid saya ke Dapodik.",
+        "Tanya VoiceLoom: jadikan penjelasan siklus air ini kalimat-kalimat pendek untuk dibacakan."
       ]
     }
   ],
@@ -31,11 +32,13 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": [],
+  "allowed_peers": [
+    "https://linhnguyen-gt.github.io"
+  ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Local agents and page-local board actions only."
+    "note": "One partner, VoiceLoom, and only after the teacher approves each call."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -45,7 +48,7 @@
     "reason": "This is a static bundle; a public MCP facade requires an application host."
   },
   "theme": {
-    "primary": "#1f3a32"
+    "primary": "#1550aa"
   },
   "linking": {
     "protocol": "nsdeploy-link/v1",
@@ -93,7 +96,8 @@
       "start_new_board",
       "search_web",
       "add_image",
-      "read_aloud"
+      "read_aloud",
+      "point_at_board"
     ],
     "agentToolsByAgent": {
       "trido_assistant": [
@@ -111,7 +115,8 @@
         "start_new_board",
         "search_web",
         "add_image",
-        "read_aloud"
+        "read_aloud",
+        "point_at_board"
       ],
       "lesson_designer": [
         "search_knowledge",

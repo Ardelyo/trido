@@ -2,26 +2,31 @@
  * Default AI for Trido's agent network (spec §4 "Default inference").
  *
  * The open agentic web runtime in the teacher's browser sends OpenAI-style chat requests to a
- * router. With no key of their own, it sends them here. This forwards them to Vertex AI's
- * OpenAI-compatible endpoint, which Trido's own server AI already pays for, with hard limits:
+ * router. With no key of their own, it sends them here. This translates them for the Claude API
+ * (see claudeChat.ts), which the publisher pays for, with hard limits:
  *  - the model, output size and request fields are fixed or allowlisted by the server
+ *  - everyday commands go to the fast model; writing lessons and questions goes to the careful one
  *  - per-client and global daily budgets (in memory: best effort on serverless instances)
  *  - same-origin requests only
  *  - a kill switch (AGENT_GATEWAY=off)
+ *  - a pause after the provider refuses the key or the credit has run out
  *
  * Shared by the Vercel handler (api/agent/v1/*) and the Express server (server.ts).
  * Relative imports use ".js" suffixes so the module also resolves in a native-ESM bundle.
  */
-import { CONFIG } from '../constants.js';
+import Anthropic from '@anthropic-ai/sdk';
+import { SERVER_AI_COOKIE, SERVER_AI_EFFORTS, SERVER_AI_MODELS } from '../constants.js';
+import { toClaudeMessages, toClaudeTools, toCompletion, toOpenAiStream } from './claudeChat.js';
 import { combineSignals } from './abortUtil.js';
 import { SlidingWindowLimiter } from './rateLimit.js';
-import {
-  getInlineCredentials,
-  isVertexConfigured,
-  resolveVertexLocation,
-  resolveVertexProject,
-} from './vertexConfig.js';
-import { sanitizeGcpIdentifier, sanitizeModelId } from './modelAllowlist.js';
+
+const FAST_MODEL = 'claude-haiku-5-5';
+const CAREFUL_MODEL = 'claude-sonnet-5-5';
+/** The agents in the classroom network that write teaching material. */
+export const WRITER_ROLES = /You design lessons for|You write assessment items for/;
+
+const offered = (value: string | undefined, fallback: string): string =>
+  SERVER_AI_MODELS.some((m) => m.id === value) ? (value as string) : fallback;
 
 const num = (value: string | undefined, fallback: number): number => {
   const n = Number(value);
@@ -34,15 +39,14 @@ export const gatewayConfig = () => ({
   /** Model calls per client per minute (one teacher request is several calls). */
   perMinute: num(process.env.AGENT_RATE_PER_MIN, 20),
   /** Model calls per client per day. */
-  perClientDaily: num(process.env.AGENT_DAILY_PER_IP, 200),
+  perClientDaily: num(process.env.AGENT_DAILY_PER_IP, 100),
   /** Model calls for everyone per day: the worst-case spend is this many calls. */
-  globalDaily: num(process.env.AGENT_DAILY_GLOBAL, 3000),
-  model: sanitizeModelId(process.env.AGENT_MODEL, CONFIG.ai.vertex.model),
-  maxOutputTokens: Math.min(num(process.env.AGENT_MAX_TOKENS, 4096), 8192),
-  /** How long the model may think before answering. "low" keeps a sub-agent call well under the
-   *  function time limit (a call at the default took 60 s and timed out with 504 in production). */
-  reasoningEffort: (['none', 'low', 'medium', 'high'].includes(String(process.env.AGENT_REASONING || '').toLowerCase())
-    ? String(process.env.AGENT_REASONING).toLowerCase() : 'low') as 'none' | 'low' | 'medium' | 'high',
+  globalDaily: num(process.env.AGENT_DAILY_GLOBAL, 300),
+  model: offered(process.env.AGENT_MODEL, FAST_MODEL),
+  writerModel: offered(process.env.AGENT_WRITER_MODEL, CAREFUL_MODEL),
+  /** Includes the model's thinking, which counts as output. */
+  maxOutputTokens: Math.min(num(process.env.AGENT_MAX_TOKENS, 8192), 16_000),
+  effort: SERVER_AI_EFFORTS.find((e) => e === String(process.env.AGENT_EFFORT || '').toLowerCase()) ?? 'medium',
   /** Extra browser origins allowed besides the site itself (comma separated). */
   extraOrigins: (process.env.AGENT_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 });
@@ -51,6 +55,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 let minuteLimiter: SlidingWindowLimiter | null = null;
 let dayLimiter: SlidingWindowLimiter | null = null;
 let globalDay = { key: '', count: 0 };
+/** Until when no call is sent, after the provider refused the key or the credit. */
+let pausedUntil = 0;
+const PAUSE_MS = 10 * 60_000;
 
 const today = (now = Date.now()): string => new Date(now).toISOString().slice(0, 10);
 
@@ -59,6 +66,7 @@ export const resetGatewayLimits = (): void => {
   minuteLimiter = null;
   dayLimiter = null;
   globalDay = { key: '', count: 0 };
+  pausedUntil = 0;
 };
 
 export interface GatewayResult {
@@ -79,10 +87,11 @@ const fail = (status: number, code: string, message: string, headers: Record<str
   json(status, { error: { message, type: code, code } }, headers);
 
 /** Whether the default AI can serve requests right now (cheap: no upstream call). */
-export const gatewayStatus = (): { available: boolean; reason?: string } => {
+export const gatewayStatus = (now = Date.now()): { available: boolean; reason?: string } => {
   const cfg = gatewayConfig();
   if (!cfg.enabled) return { available: false, reason: 'disabled' };
-  if (!isVertexConfigured() || !resolveVertexProject()) return { available: false, reason: 'not_configured' };
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return { available: false, reason: 'not_configured' };
+  if (now < pausedUntil) return { available: false, reason: 'paused' };
   return { available: true };
 };
 
@@ -102,6 +111,20 @@ export const originAllowed = (origin: string | null | undefined, host: string | 
   if (host && originHost === host.toLowerCase()) return true;
   if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(originHost)) return true;
   return gatewayConfig().extraOrigins.some((o) => hostOf(o) === originHost || o === origin);
+};
+
+/**
+ * The model and thinking time a visitor chose to try (cookie "model:effort"). Anything outside the
+ * lists is ignored, so the cookie can never pick a model the site did not offer.
+ */
+export const trialChoice = (cookie: string | null | undefined): { model?: string; effort?: (typeof SERVER_AI_EFFORTS)[number] } => {
+  const found = String(cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${SERVER_AI_COOKIE}=`));
+  if (!found) return {};
+  const [model, effort] = found.slice(SERVER_AI_COOKIE.length + 1).split(':');
+  return {
+    model: SERVER_AI_MODELS.some((m) => m.id === model) ? model : undefined,
+    effort: SERVER_AI_EFFORTS.find((e) => e === effort),
+  };
 };
 
 const ALLOWED_ROLES = new Set(['system', 'user', 'assistant', 'tool']);
@@ -132,41 +155,47 @@ export const buildUpstreamPayload = (
   if (size > MAX_BODY_CHARS) return { ok: false, reason: 'The request is too large.' };
 
   const requestedMax = Number(b.max_tokens ?? b.max_completion_tokens);
-  const temperature = Number(b.temperature);
   const payload: Record<string, unknown> = {
     messages: b.messages,
     max_tokens: Number.isFinite(requestedMax) && requestedMax > 0 ? Math.min(Math.floor(requestedMax), cfg.maxOutputTokens) : cfg.maxOutputTokens,
-    temperature: Number.isFinite(temperature) ? Math.min(Math.max(temperature, 0), 1) : 0.3,
-    reasoning_effort: cfg.reasoningEffort,
   };
   if (b.tools !== undefined && b.tools.length) payload.tools = b.tools;
-  if (b.tool_choice !== undefined && (typeof b.tool_choice === 'string' || typeof b.tool_choice === 'object')) payload.tool_choice = b.tool_choice;
-  const stream = b.stream === true;
-  if (stream) {
-    payload.stream = true;
-    payload.stream_options = { include_usage: true };
-  }
-  return { ok: true, payload, stream };
+  // The current models refuse a forced tool call, so only "let it decide" and "no tools" are passed on.
+  if (b.tool_choice === 'none') payload.tool_choice = 'none';
+  return { ok: true, payload, stream: b.stream === true };
 };
 
-const getAccessToken = async (): Promise<string | null | undefined> => {
-  const { GoogleAuth } = await import('google-auth-library');
-  const credentials = getInlineCredentials();
-  const auth = new GoogleAuth({
-    ...(credentials ? { credentials } : {}),
-    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-  });
-  const client = await auth.getClient();
-  return (await client.getAccessToken()).token;
-};
-
-/** Vertex AI's OpenAI-compatible chat endpoint for the configured project and location. */
-export const buildOpenAiUrl = (projectId: string, location: string): string => {
-  const proj = sanitizeGcpIdentifier(projectId, '');
-  const loc = sanitizeGcpIdentifier(location, '');
-  if (!proj || !loc) throw new Error('Invalid Vertex AI project or location.');
-  const host = loc === 'global' ? 'aiplatform.googleapis.com' : `${loc}-aiplatform.googleapis.com`;
-  return `https://${host}/v1/projects/${encodeURIComponent(proj)}/locations/${encodeURIComponent(loc)}/endpoints/openapi/chat/completions`;
+/**
+ * The Claude request for one shaped payload.
+ *
+ * :param payload: What buildUpstreamPayload accepted.
+ * :param choice: The model and effort a visitor asked to try, if any.
+ * :param cfg: The gateway limits and models.
+ * :return: Parameters for the Messages API, without "stream".
+ */
+export const buildClaudeRequest = (
+  payload: Record<string, any>,
+  choice: ReturnType<typeof trialChoice> = {},
+  cfg = gatewayConfig(),
+) => {
+  const { system, messages } = toClaudeMessages(payload.messages);
+  const model = choice.model ?? (WRITER_ROLES.test(system) ? cfg.writerModel : cfg.model);
+  const tools = toClaudeTools(payload.tools);
+  // Only Sonnet offers the server-side retry on another model after a safety refusal.
+  const fallback = model === CAREFUL_MODEL;
+  return {
+    model,
+    max_tokens: payload.max_tokens as number,
+    ...(system ? { system } : {}),
+    messages,
+    ...(tools.length ? { tools, tool_choice: { type: payload.tool_choice === 'none' ? ('none' as const) : ('auto' as const) } } : {}),
+    // "drop_block": if the history was edited, leave the old thinking out instead of failing.
+    thinking: { type: 'adaptive' as const, block_binding: { prefix_mismatch_behavior: 'drop_block' as const } },
+    output_config: { effort: choice.effort ?? cfg.effort },
+    cache_control: { type: 'ephemeral' as const },
+    betas: ['thinking-binding-controls-2026-08-01', ...(fallback ? ['server-side-fallback-2026-07-01'] : [])],
+    ...(fallback ? { fallbacks: 'default' as const } : {}),
+  };
 };
 
 /**
@@ -177,13 +206,12 @@ export const buildOpenAiUrl = (projectId: string, location: string): string => {
  * :return: The status, headers and body to send back.
  */
 export async function handleAgentChat(
-  input: { ip: string; origin?: string | null; host?: string | null; body: unknown; signal?: AbortSignal },
+  input: { ip: string; origin?: string | null; host?: string | null; cookie?: string | null; body: unknown; signal?: AbortSignal },
   fetchImpl: typeof fetch = fetch,
   now: number = Date.now(),
-  getToken: () => Promise<string | null | undefined> = getAccessToken,
 ): Promise<GatewayResult> {
   const cfg = gatewayConfig();
-  const state = gatewayStatus();
+  const state = gatewayStatus(now);
   if (!state.available) {
     return fail(503, 'default_ai_unavailable', 'Trido belum menyediakan AI bawaan di server ini. Isi kunci AI sendiri di Pengaturan → Agen Kelas.');
   }
@@ -191,6 +219,7 @@ export async function handleAgentChat(
     return fail(403, 'origin_not_allowed', 'AI bawaan Trido hanya bisa dipakai dari situs Trido sendiri.');
   }
 
+  const choice = trialChoice(input.cookie);
   const built = buildUpstreamPayload(input.body, cfg);
   if (built.ok === false) return fail(400, 'invalid_request', built.reason);
 
@@ -218,43 +247,49 @@ export async function handleAgentChat(
   }
   globalDay.count += 1;
 
+  const abort = new AbortController();
+  const signal = combineSignals(110_000, input.signal, abort.signal);
   try {
-    const projectId = resolveVertexProject();
-    if (!projectId) throw new Error('no project');
-    const url = buildOpenAiUrl(projectId, resolveVertexLocation());
-    const token = await getToken();
-    const timeoutMs = Math.min(((CONFIG.ai.vertex as any).generateTimeoutMs ?? 120_000), 110_000);
-    const upstream = await fetchImpl(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...built.payload, model: `google/${cfg.model}` }),
-      signal: combineSignals(timeoutMs, input.signal),
+    const client = new Anthropic({
+      apiKey: process.env.ANTHROPIC_API_KEY?.trim(),
+      authToken: null,
+      fetch: fetchImpl,
+      maxRetries: 1,
+      timeout: 110_000,
     });
-    if (!upstream.ok) {
-      // Never forward the provider's body: it can name the project.
-      await upstream.body?.cancel().catch(() => {});
-      const status = upstream.status === 429 ? 429 : upstream.status >= 500 ? 502 : 400;
-      console.error('[agent-gateway] upstream error', { status: upstream.status });
-      return fail(status, 'upstream_error', status === 429
-        ? 'Penyedia AI Trido sedang penuh. Coba lagi sebentar lagi.'
-        : 'AI bawaan Trido sedang bermasalah. Coba lagi, atau isi kunci AI sendiri di Pengaturan → Agen Kelas.');
-    }
-    if (built.stream && upstream.body) {
+    const request = buildClaudeRequest(built.payload, choice, cfg);
+    if (built.stream) {
+      // Resolves once Claude has accepted the request, so a refusal still gets a proper status.
+      const events = await client.beta.messages.create({ ...request, stream: true }, { signal });
       return {
         status: 200,
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },
-        body: upstream.body,
+        body: toOpenAiStream(events, () => abort.abort()),
       };
     }
-    return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: await upstream.text() };
+    const message = await client.beta.messages.create(request, { signal });
+    return json(200, toCompletion(message));
   } catch (err: any) {
-    console.error('[agent-gateway] failed', { name: err?.name });
-    const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
-    return fail(timedOut ? 504 : 502, 'gateway_error', timedOut
-      ? 'AI bawaan Trido terlalu lama menjawab. Coba permintaan yang lebih kecil.'
-      : 'AI bawaan Trido tidak bisa dihubungi. Coba lagi nanti.');
+    return upstreamFailure(err, now);
   }
 }
+
+/** A provider error as a message for the teacher. The provider's own text is never passed on. */
+const upstreamFailure = (err: any, now: number): GatewayResult => {
+  const status: number | undefined = err instanceof Anthropic.APIError ? err.status : undefined;
+  console.error('[agent-gateway] upstream error', { status, name: err?.name, type: err?.type });
+  const ownKey = 'Isi kunci AI sendiri di Pengaturan → Agen Kelas, atau coba lagi nanti.';
+  if (status === 401 || status === 402 || status === 403 || /credit balance/i.test(String(err?.message))) {
+    pausedUntil = now + PAUSE_MS;
+    return fail(503, 'default_ai_unavailable', `AI bawaan Trido sedang tidak tersedia. ${ownKey}`);
+  }
+  if (status === 429) return fail(429, 'upstream_error', 'Penyedia AI Trido sedang penuh. Coba lagi sebentar lagi.');
+  if (err instanceof Anthropic.APIConnectionTimeoutError || err instanceof Anthropic.APIUserAbortError) {
+    return fail(504, 'gateway_error', 'AI bawaan Trido terlalu lama menjawab. Coba permintaan yang lebih kecil.');
+  }
+  if (status !== undefined && status < 500) return fail(400, 'upstream_error', `AI bawaan Trido menolak permintaan itu. ${ownKey}`);
+  return fail(502, 'gateway_error', `AI bawaan Trido tidak bisa dihubungi. ${ownKey}`);
+};
 
 /** Write a GatewayResult to a Node response (Vercel and Express share these methods). */
 export async function sendGatewayResult(res: any, result: GatewayResult): Promise<void> {
