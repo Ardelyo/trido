@@ -16,7 +16,7 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
   const [submitted, setSubmitted] = useState(false);
 
   const statementText = config?.statement || config?.question || config?.title || 'Pernyataan Konsep Pembelajaran';
-  const expectedBool = config?.isTrue !== undefined ? config.isTrue : (config?.correct !== undefined ? Boolean(config.correct) : true);
+  const expectedBool = config?.isTrue !== undefined ? config.isTrue : (config?.correct !== undefined ? Boolean(config.correct) : null);
 
   const getBtnClass = (val: boolean) => {
     if (submitted) {
@@ -69,7 +69,9 @@ export const QuizTrueFalse: React.FC<QuizTrueFalseProps> = ({ config }) => {
       </div>
       
       <div className="mt-4 border-t border-ink/10 pt-3 flex flex-col gap-2">
-        {!submitted ? (
+        {expectedBool === null ? (
+           <p className="text-sm text-ink/65">Kunci jawaban belum diisi, jadi jawaban tidak dinilai.</p>
+        ) : !submitted ? (
            <button 
              disabled={selected === null}
              onClick={() => setSubmitted(true)}

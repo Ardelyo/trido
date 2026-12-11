@@ -35,9 +35,7 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
 
   // Extract options
   const rawOptions = config?.options || config?.questions?.[0]?.options;
-  const options = Array.isArray(rawOptions) && rawOptions.length > 0 
-    ? rawOptions 
-    : ['Pilihan A', 'Pilihan B', 'Pilihan C', 'Pilihan D'];
+  const options = Array.isArray(rawOptions) ? rawOptions : [];
 
   // Extract correct index
   const correctIdx = config?.correctIndex ?? 
@@ -45,8 +43,8 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
     config?.rightAnswerIndex ?? 
     config?.questions?.[0]?.correctIndex ?? 
     config?.questions?.[0]?.correct ?? 
-    config?.questions?.[0]?.rightAnswerIndex ?? 
-    0;
+    config?.questions?.[0]?.rightAnswerIndex;
+  const hasKey = typeof correctIdx === 'number' && correctIdx >= 0 && correctIdx < options.length;
 
   const explanation = config?.explanation || config?.questions?.[0]?.explanation;
   const isCorrect = selected === correctIdx;
@@ -72,6 +70,7 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
       </h3>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto pr-2 custom-scrollbar">
+        {!options.length && <p className="text-sm text-ink/65">Soal ini belum punya pilihan jawaban.</p>}
         {options.map((opt, i) => {
           let optClass = "border-ink/15 text-ink/85 hover:border-trido/70 hover:bg-trido/3";
           if (submitted) {
@@ -113,7 +112,9 @@ export const QuizMultipleChoice: React.FC<QuizMultipleChoiceProps> = ({ config }
       </div>
       
       <div className="mt-4 border-t border-ink/10 pt-3 flex flex-col gap-2">
-        {!submitted ? (
+        {!hasKey ? (
+           <p className="text-sm text-ink/65">Kunci jawaban belum diisi, jadi jawaban tidak dinilai.</p>
+        ) : !submitted ? (
            <button 
              disabled={selected === null}
              onClick={() => setSubmitted(true)}
