@@ -5,6 +5,7 @@ import { Point } from '../types';
 import { sounds } from '../utils/sounds';
 import { applyComponentEdit, resolveComponent, componentFamily } from '../utils/boardEdit';
 import { sanitizeMermaidCode } from '../utils/mermaidSanitizer';
+import { appProblem } from '../services/boardValidation';
 import { toast } from '../utils/toast';
 
 // CONFIG: High-Speed Agent Action Emulation
@@ -764,6 +765,15 @@ export const useAgentProcessor = (canvasRef: React.MutableRefObject<any>) => {
                 mergedConfig.students = [...existingConfig.students, ...config.students];
               }
             }
+            // New code for an app is checked like a new app. Other changes to an older app are not.
+            const changesCode = ['html', 'css', 'js'].some((k) => config && k in config);
+            const problem = changesCode ? appProblem({ componentType: doms[targetDomId].componentType, config: mergedConfig }) : null;
+            if (problem) {
+              txRef.current?.failures.push(problem);
+              storeState.addMessage({ role: 'model', text: `"${existingConfig.title || 'Aplikasi'}" tidak saya ubah karena kode barunya bermasalah. Coba minta sekali lagi.` });
+              break;
+            }
+
             const target = canvas.getObjects().find((o: any) => o.id === targetDomId);
             const posX = target ? target.left : doms[targetDomId].x;
             const posY = target ? target.top : doms[targetDomId].y;
