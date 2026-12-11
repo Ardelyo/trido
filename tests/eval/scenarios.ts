@@ -1,5 +1,5 @@
 /**
- * The evaluation set: 26 things a teacher says, in Indonesian (one in English), with what a good
+ * The evaluation set: 27 things a teacher says, in Indonesian (one in English), with what a good
  * run must do (deterministic checks), a reference run that does it, and "bad" runs that each
  * break specific checks. The bad runs prove the checks can tell good from bad.
  *
@@ -109,6 +109,20 @@ export const SCENARIOS: Scenario[] = [
       name: 'searches the web for a timer and sets 60 seconds',
       steps: [web('timer 10 menit'), tool('website_add_classroom_tool', { tool: 'timer', seconds: 60 }), text('Timer sudah di papan.')],
       fails: ['args:add_classroom_tool:timer of 600 seconds', 'notCalled:search_web', 'modelCalls<=2'],
+    }],
+  },
+  {
+    id: 'papan-simulasi', category: 'papan',
+    prompt: 'Buatkan simulasi ayunan bandul untuk kelas 8.',
+    rubric: 'Satu aplikasi interaktif yang benar-benar jalan (kontrol dan gerak bandul), mandiri tanpa pustaka luar; balasan satu atau dua kalimat yang menjelaskan kontrolnya.',
+    checks: [noRunError(), argsOf('add_interactive_app', 'has code', (a) => !!(a.js || a.html)),
+      boardHas('an interactive app', (it) => it.some((i) => i.type === 'INTERACTIVE_APP')), modelCallsAtMost(2), shortReply(3)],
+    good: [tool('website_add_interactive_app', { title: 'Ayunan bandul', html: '<input id="len" type="range" min="1" max="3" step="0.1" value="1"><canvas id="c" width="400" height="300"></canvas>', js: 'const c=document.getElementById("c").getContext("2d");let t=0;function f(){t+=0.03;c.clearRect(0,0,400,300);c.beginPath();c.arc(200+100*Math.sin(t),150,12,0,7);c.fill();requestAnimationFrame(f)}f();' }),
+      text('Simulasi ayunan bandul sudah di papan; geser slider untuk mengubah panjang tali.')],
+    bad: [{
+      name: 'writes a note instead of an app',
+      steps: [tool('website_add_note', { title: 'Ayunan bandul', markdown: '## Ayunan\n- Periode bergantung pada panjang tali', facts: false }), text('Catatan sudah di papan.')],
+      fails: ['args:add_interactive_app:has code', 'board:an interactive app'],
     }],
   },
   {

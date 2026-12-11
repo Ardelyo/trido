@@ -57,6 +57,7 @@ export function describeTool(name: string, args: any): { label: string; detail?:
       const detail = a.tool === 'timer' && a.seconds ? `${Math.round(a.seconds / 60) || 1} menit` : short(a.title);
       return { label: `Memasang ${tools[a.tool] || 'alat kelas'}`, detail };
     }
+    case 'add_interactive_app': return { label: 'Membuat aplikasi interaktif', detail: short(a.title) };
     case 'edit_board_item': {
       const ops: Record<string, string> = { update_content: 'Mengubah isi', move: 'Memindahkan', resize: 'Mengubah ukuran', delete: 'Menghapus' };
       return { label: `${ops[a.operation] || 'Mengubah'} objek` };

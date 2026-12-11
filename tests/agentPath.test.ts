@@ -54,6 +54,7 @@ describe('step labels and outcomes', () => {
     expect(describeTool('website_search_web', { query: 'gunung api' })).toEqual({ label: 'Mencari sumber di Wikipedia', detail: 'gunung api' });
     expect(describeTool('website_add_quiz', { kind: 'multiple_choice', questions: [{}, {}], title: 'IPA' }).detail).toBe('2 butir · IPA');
     expect(describeTool('website_add_classroom_tool', { tool: 'timer', seconds: 600 }).detail).toBe('10 menit');
+    expect(describeTool('website_add_interactive_app', { title: 'Ayunan bandul' })).toEqual({ label: 'Membuat aplikasi interaktif', detail: 'Ayunan bandul' });
     expect(describeTool('website_unknown_thing', null).label).toBe('unknown thing');
   });
 

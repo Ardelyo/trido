@@ -96,6 +96,7 @@ class SiteActions {
     actions.register(slimAction(SiteActions.addDiagram()));
     actions.register(slimAction(SiteActions.addQuiz()));
     actions.register(slimAction(SiteActions.addClassroomTool()));
+    actions.register(slimAction(SiteActions.addInteractiveApp()));
     actions.register(slimAction(SiteActions.editBoardItem()));
     actions.register(slimAction(SiteActions.updateClassroom()));
     actions.register(slimAction(SiteActions.managePages()));
@@ -313,6 +314,27 @@ class SiteActions {
         },
       },
       execute: (args) => board("addClassroomTool", args),
+    };
+  }
+
+  static addInteractiveApp() {
+    return {
+      name: "add_interactive_app",
+      description: "A working app or simulation on the board: inline html, css, js; no libraries or network. Only when asked.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title"],
+        properties: {
+          title: TEXT(120, "Title."),
+          html: { type: "string", maxLength: 30000 },
+          css: { type: "string", maxLength: 8000 },
+          js: { type: "string", maxLength: 30000 },
+          position: POSITION,
+        },
+      },
+      execute: (args) => board("addInteractiveApp", args),
     };
   }
 
