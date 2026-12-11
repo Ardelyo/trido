@@ -234,6 +234,36 @@
   background-size: 22px 22px;
 }
 
+/* Landing type scale. Declared after .display so they set its size and leading. */
+.land-h1 { font-size: clamp(2.6rem, 8vw, 6.75rem); line-height: 1.02; letter-spacing: -0.05em; }
+.land-h2 { font-size: clamp(2.1rem, 4.8vw, 4.25rem); line-height: 1.05; text-wrap: balance; }
+.land-h3 { font-size: clamp(1.5rem, 2.4vw, 2.1rem); line-height: 1.1; }
+
+/* The tight display spacing is for headlines; small display text needs air. */
+.display.text-base, .display.text-lg, .display.text-xl, .display.text-2xl { letter-spacing: -0.015em; }
+
+/* The sun marker that is drawn under the second line of the headline. */
+.land-sweep {
+  background: linear-gradient(var(--color-sun), var(--color-sun)) no-repeat 0 88% / 0% 0.32em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: land-sweep 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes land-sweep { to { background-size: 100% 0.32em; } }
+
+/* The line to the picked agent runs towards it. */
+.land-flow { stroke-dasharray: 7 6; animation: land-flow 0.8s linear infinite; }
+@keyframes land-flow { to { stroke-dashoffset: -26; } }
+
+/* Slider with a finger-sized thumb. */
+.land-range { -webkit-appearance: none; appearance: none; background: transparent; height: 2.75rem; cursor: pointer; }
+.land-range::-webkit-slider-runnable-track { height: 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+.land-range::-webkit-slider-thumb { -webkit-appearance: none; width: 1.75rem; height: 1.75rem; margin-top: -0.625rem; border-radius: 999px; background: var(--color-sun); border: 3px solid var(--color-ink); transition: transform 0.15s; }
+.land-range:active::-webkit-slider-thumb { transform: scale(1.25); }
+.land-range::-moz-range-track { height: 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+.land-range::-moz-range-thumb { width: 1.4rem; height: 1.4rem; border-radius: 999px; background: var(--color-sun); border: 3px solid var(--color-ink); }
+.land-range:focus-visible { outline: 2px solid var(--color-trido); outline-offset: 2px; border-radius: 999px; }
+
 /* Voice waveform */
 @keyframes wave {
   0%, 100% { transform: scaleY(0.25); }
@@ -243,20 +273,6 @@
   transform-origin: center;
   animation: wave 1s ease-in-out infinite;
 }
-
-/* Marquee */
-@keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-@keyframes marquee-rev {
-  from { transform: translateX(-50%); }
-  to { transform: translateX(0); }
-}
-.marquee { animation: marquee 48s linear infinite; }
-.marquee-rev { animation: marquee-rev 56s linear infinite; }
-.marquee-wrap:hover .marquee,
-.marquee-wrap:hover .marquee-rev { animation-play-state: paused; }
 
 /* Mic pulse */
 @keyframes ring {
@@ -271,7 +287,8 @@
 .caret { animation: blink 0.9s steps(1) infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .marquee, .marquee-rev, .wave-bar, .mic-ring { animation: none; }
+  .wave-bar, .mic-ring, .caret, .land-flow, .land-sweep { animation: none; }
+  .land-sweep { background-size: 100% 0.32em; }
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
