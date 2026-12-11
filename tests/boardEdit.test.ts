@@ -145,16 +145,16 @@ describe('quiz editing', () => {
   });
   it('never hands the key to another option when the right one is removed', () => {
     const r = applyComponentEdit(explained, { operation: 'remove_option', index: 2 });
-    expect(r.ok && 'correctIndex' in r.config).toBe(false);
-    expect(r.ok && 'explanation' in r.config).toBe(false);
+    expect(r.ok && r.config.correctIndex).toBeUndefined();
+    expect(r.ok && r.config.explanation).toBeUndefined();
     const keyless = applyComponentEdit({ componentType: 'QUIZ_MULTIPLE_CHOICE', config: { question: 'Q?', options: ['a', 'b', 'c'] } }, { operation: 'remove_option', index: 1 });
-    expect(keyless.ok && 'correctIndex' in keyless.config).toBe(false);
+    expect(keyless.ok && keyless.config.correctIndex).toBeUndefined();
   });
   it('drops the old explanation when another answer becomes the right one', () => {
     const r = applyComponentEdit(explained, { operation: 'set_correct', index: 3 });
     expect(r.ok && r.config.correctIndex).toBe(2);
-    expect(r.ok && 'explanation' in r.config).toBe(false);
-    expect(r.ok && 'why' in r.config).toBe(false);
+    expect(r.ok && r.config.explanation).toBeUndefined();
+    expect(r.ok && r.config.why).toBeUndefined();
   });
   it('edits a specific question of a multi-question quiz', () => {
     const multi = { componentType: 'QUIZ_APP', config: { questions: [{ question: 'A', options: ['1', '2'], correctIndex: 0 }, { question: 'B', options: ['x', 'y'], correctIndex: 0 }] } };

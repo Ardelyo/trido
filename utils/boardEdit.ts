@@ -9,6 +9,7 @@
  * Index convention for anything human-facing (options, items, questions): 1-based.
  * No DOM / React / store imports — safe to unit-test and to reuse on the server.
  */
+import { keyOf } from '../services/quiz';
 
 export type EditOperation =
   // documents (markdown)
@@ -446,11 +447,15 @@ function pickQuestion(cfg: Record<string, any>, itemIndex?: number): { q: Record
   return { q: cfg, set: nq => nq };
 }
 
-/** A question with its answer key, and everything that argued for it, taken out. */
-function withoutKey(q: Record<string, any>): Record<string, any> {
-  const { correctIndex, correct, rightAnswerIndex, answerIndex, explanation, why, ...rest } = q;
-  return rest;
-}
+/*
+ * The processor lays an edit over the card's old config, so a field is only removed by saying so:
+ * these are set to undefined, not left out.
+ */
+const OLD_KEY_NAMES = { correct: undefined, rightAnswerIndex: undefined, answerIndex: undefined };
+/** No answer key, and nothing that argued for one. */
+const NO_KEY = { ...OLD_KEY_NAMES, correctIndex: undefined, explanation: undefined, why: undefined };
+/** The key at its new place, under the one name; older names must not outlive the change. */
+const keyAt = (correctIndex: number) => ({ ...OLD_KEY_NAMES, correctIndex });
 
 function editQuiz(cfg: Record<string, any>, a: EditArgs): EditResult {
   const picked = pickQuestion(cfg, a.itemIndex);
@@ -479,31 +484,31 @@ function editQuiz(cfg: Record<string, any>, a: EditArgs): EditResult {
       const at = a.index && a.index >= 1 && a.index <= options.length + 1 ? a.index - 1 : options.length;
       const why = Array.isArray(q.why) ? options.map((_, k) => q.why[k] || '') : undefined;
       why?.splice(at, 0, '');
+      const correct = keyOf(q, options.length);
       options.splice(at, 0, a.text.trim());
-      let correct = q.correctIndex;
-      if (a.index && typeof correct === 'number' && a.index - 1 <= correct) correct += 1;
-      return ok(set({ ...q, options, ...(why ? { why } : {}), ...(typeof correct === 'number' ? { correctIndex: correct } : {}) }), 'Pilihan ditambahkan.');
+      const key = correct === null ? {} : keyAt(at <= correct ? correct + 1 : correct);
+      return ok(set({ ...q, options, ...(why ? { why } : {}), ...key }), 'Pilihan ditambahkan.');
     }
     case 'remove_option': {
       if (oi < 0 || oi >= options.length) return fail(`Pilihan ${a.index} tidak ada.`, range);
       if (options.length <= 2) return fail('Minimal 2 pilihan jawaban harus tersisa.');
       const why = Array.isArray(q.why) ? options.map((_, k) => q.why[k] || '') : undefined;
       why?.splice(oi, 1);
+      const correct = keyOf(q, options.length);
       options.splice(oi, 1);
       const next = { ...q, options, ...(why ? { why } : {}) };
-      const correct = q.correctIndex;
-      if (typeof correct !== 'number') return ok(set(next), `Pilihan ${a.index} dihapus.`);
+      if (correct === null) return ok(set(next), `Pilihan ${a.index} dihapus.`);
       if (oi === correct) {
         // Never hand the key to whichever option happens to be first.
-        return ok(set(withoutKey(next)), `Pilihan ${a.index} dihapus. Itu jawaban yang benar: pilih jawaban benar yang baru.`);
+        return ok(set({ ...next, ...NO_KEY }), `Pilihan ${a.index} dihapus. Itu jawaban yang benar: pilih jawaban benar yang baru.`);
       }
-      return ok(set({ ...next, correctIndex: oi < correct ? correct - 1 : correct }), `Pilihan ${a.index} dihapus.`);
+      return ok(set({ ...next, ...keyAt(oi < correct ? correct - 1 : correct) }), `Pilihan ${a.index} dihapus.`);
     }
     case 'set_correct': {
       if (oi < 0 || oi >= options.length) return fail(`Pilihan ${a.index} tidak ada.`, range);
-      if (oi === q.correctIndex) return ok(set(q), `Jawaban benar: pilihan ${a.index}.`);
+      if (oi === keyOf(q, options.length)) return ok(set(q), `Jawaban benar: pilihan ${a.index}.`);
       // The explanation and reasons were written for the other answer.
-      return ok(set({ ...withoutKey(q), correctIndex: oi }), `Jawaban benar: pilihan ${a.index}. Penjelasan lama dihapus.`);
+      return ok(set({ ...q, ...NO_KEY, correctIndex: oi }), `Jawaban benar: pilihan ${a.index}. Penjelasan lama dihapus.`);
     }
     default:
       return fail(`Operasi "${a.operation}" tidak berlaku untuk kuis.`);

@@ -46,3 +46,44 @@ describe('updating an app', () => {
     expect(config().title).toBe('Baru');
   });
 });
+
+describe('editing a quiz card', () => {
+  const quiz = { title: 'K', question: 'Q?', options: ['a', 'b', 'c', 'd'], correctIndex: 1, explanation: 'karena b', why: ['bukan a', '', 'bukan c', 'bukan d'] };
+  const edit = (operation: string, index: number) => run('EDIT_COMPONENT', { objectId: 'w1', operation, index, text: 'z' });
+
+  it('leaves no key behind when the right answer is removed', async () => {
+    place('QUIZ_MULTIPLE_CHOICE', quiz);
+    await edit('remove_option', 2);
+    expect(config().options).toEqual(['a', 'c', 'd']);
+    expect(config().correctIndex).toBeUndefined();
+    expect(config().explanation).toBeUndefined();
+  });
+
+  it('leaves no old explanation when another answer becomes right', async () => {
+    place('QUIZ_MULTIPLE_CHOICE', quiz);
+    await edit('set_correct', 4);
+    expect(config().correctIndex).toBe(3);
+    expect(config().explanation).toBeUndefined();
+    expect(config().why).toBeUndefined();
+  });
+
+  it.each([
+    ['remove_option', 1, 1],
+    ['add_option', 1, 3],
+    ['add_option', -1, 2],
+  ])('keeps a key saved under an old name on the same answer: %s %i', async (operation, index, expected) => {
+    place('QUIZ_MULTIPLE_CHOICE', { question: 'Q?', options: ['a', 'b', 'c', 'd'], correct: 2 });
+    await edit(operation, index);
+    expect(config().correctIndex).toBe(expected);
+    expect(config().options[config().correctIndex]).toBe('c');
+    expect(config().correct).toBeUndefined();
+  });
+
+  it('removes an old-named key together with its answer', async () => {
+    place('QUIZ_MULTIPLE_CHOICE', { question: 'Q?', options: ['a', 'b', 'c', 'd'], rightAnswerIndex: '2' });
+    await edit('remove_option', 3);
+    expect(config().rightAnswerIndex).toBeUndefined();
+    expect(config().correctIndex).toBeUndefined();
+  });
+});
+

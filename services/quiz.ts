@@ -15,7 +15,7 @@ export type QuizItem =
 const text = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 
 /** The first key field that points at one of the options, or null. */
-function keyOf(raw: Record<string, any>, count: number): number | null {
+export function keyOf(raw: Record<string, any>, count: number): number | null {
   for (const value of [raw.correctIndex, raw.correct, raw.rightAnswerIndex, raw.answerIndex]) {
     const n = typeof value === 'number' ? value : /^\d+$/.test(text(value)) ? Number(value) : NaN;
     if (Number.isInteger(n) && n >= 0 && n < count) return n;
