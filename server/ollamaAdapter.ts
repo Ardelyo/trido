@@ -468,7 +468,7 @@ Rules:
   } else if (toolId === 'website') {
     promptText = `Generate a JSON object for a single-page interactive web app about: "${prompt}".
     Format EXACTLY: { "html": "<div ...>...</div>", "title": "string" }
-    Use Tailwind CSS classes.
+    Plain HTML, CSS and JavaScript only: no libraries, CDN, images from the web, links or network calls.
     RETURN ONLY THE JSON OBJECT. NO PREAMBLE. NO MARKDOWN. JUST { ... }`;
   } else if (toolId === 'summary') {
     promptText = `Summarize the following text clearly and concisely, suitable for presentation notes.

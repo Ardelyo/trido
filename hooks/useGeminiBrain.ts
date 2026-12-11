@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
 import { buildComponentPayload, attendanceAction, scoreAction } from '../services/componentPayload';
+import { appProblem } from '../services/boardValidation';
 import { agentModeReady, runAgentPrompt, agentFallbackNotice, noServerAiReply } from '../services/agentChat';
 import { isLocalApp } from '../utils/electron';
 import { createLogger } from '../utils/logger';
@@ -1193,7 +1194,12 @@ ${jevDirective}
       });
 
       // Stage 4: Enqueue in correct order — shapes first, then connections, then everything else
-      [...shapeActions, ...pathActions, ...otherActions].forEach(a => addAction(a));
+      [...shapeActions, ...pathActions, ...otherActions].forEach(a => {
+        const problem = a.type === 'RENDER_HTML' ? appProblem(a.payload) : null;
+        if (!problem) return addAction(a);
+        addLog(`App refused: ${problem}`);
+        addMessage({ role: 'model', text: `Simulasi "${a.payload?.config?.title || 'tanpa judul'}" tidak saya pasang karena kodenya bermasalah. Coba minta sekali lagi.` });
+      });
 
     } catch (error: any) {
       if (error?.name === 'AbortError' || error?.message?.includes('dibatalkan') || (thinkingStarted && !useStore.getState().isThinking)) {

@@ -35,7 +35,7 @@ export const QuizEssay: React.FC<QuizEssayProps> = ({ config }) => {
         {submitted && (
            <div className="absolute top-4 right-4 bg-emerald-100 text-emerald-700 px-3 py-1 rounded shadow-sm text-xs font-bold border border-emerald-200 flex items-center gap-1">
              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-             Terkirim
+             Selesai ditulis. Tidak dikirim ke mana pun.
            </div>
         )}
       </div>
@@ -47,7 +47,7 @@ export const QuizEssay: React.FC<QuizEssayProps> = ({ config }) => {
              onClick={() => setSubmitted(true)}
              className="w-full bg-slate-800 font-bold text-white py-3 rounded-xl shadow-[0_4px_14px_0_rgba(15,23,42,0.39)] hover:bg-slate-900 transition disabled:opacity-50 disabled:shadow-none no-print"
            >
-             Kumpulkan Jawaban
+             Selesai menulis
            </button>
         ) : (
            <button 

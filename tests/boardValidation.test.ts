@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkInteractiveApp, checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from '../services/boardValidation';
+import { appProblem, checkInteractiveApp, checkLesson, checkNoteText, checkQuestions, isUnverified, resolveName } from '../services/boardValidation';
 import { layoutRows, placeBlock } from '../services/lessonLayout';
 
 const q = (over: Record<string, unknown> = {}) => ({ question: 'Apa ibu kota Indonesia?', options: ['Jakarta', 'Bandung', 'Medan', 'Surabaya'], correctIndex: 0, ...over });
@@ -245,5 +245,60 @@ describe('interactive app contract', () => {
     const r = checkInteractiveApp(input as any);
     expect(r).toMatchObject({ ok: false, field });
     if (r.ok === false) expect(r.reason).toMatch(/self-contained/);
+  });
+});
+
+describe('checkInteractiveApp: reaching outside the card, and code that cannot run', () => {
+  it.each([
+    ['an image beacon', { js: "new Image().src='https://x.example/a'" }, 'js'],
+    ['a remote image', { html: '<img src="https://x.example/a.png">' }, 'html'],
+    ['a protocol-relative image', { html: "<img src='//x.example/a.png'>" }, 'html'],
+    ['a remote css url', { html: '<p>a</p>', css: "p{background:url('https://x.example/a.png')}" }, 'css'],
+    ['fetch.call', { js: "fetch.call(window,'https://x.example')" }, 'js'],
+    ['changing location.href', { js: "location.href='https://x.example'" }, 'js'],
+    ['window.location', { js: "window.location = 'https://x.example'" }, 'js'],
+    ['window.open', { js: "window.open('https://x.example')" }, 'js'],
+    ['a meta refresh', { html: '<meta http-equiv="refresh" content="0;url=https://x.example">' }, 'html'],
+    ['a form that posts away', { html: '<form action="https://x.example"><input></form>' }, 'html'],
+    ['a peer connection', { js: 'new RTCPeerConnection({})' }, 'js'],
+    ['a handler that calls out', { html: `<button onclick="fetch('/x')">a</button>` }, 'html'],
+    ['js that does not parse', { js: 'function draw( { oops' }, 'js'],
+    ['an inline script that does not parse', { html: '<p>a</p><script>let = ;</script>' }, 'html'],
+  ])('refuses %s', (_name, input, field) => {
+    const r = checkInteractiveApp(input as any);
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.field).toBe(field);
+  });
+
+  it('says what does not parse', () => {
+    const r = checkInteractiveApp({ js: 'function draw( { oops' });
+    expect(r.ok === false && r.reason).toMatch(/does not parse/i);
+  });
+
+  it.each([
+    ['the word WebSocket in a lesson', { js: "document.body.textContent = 'Apa itu WebSocket?'" }],
+    ['a variable called location', { js: "const location = 'sawah'; document.body.textContent = location" }],
+    ['location.reload', { js: "function ulang(){ location.reload() }" }],
+    ['an inline data image', { html: '<img src="data:image/png;base64,AAAA">' }],
+    ['a JSON data script', { html: '<script type="application/json">{"a":1}</script><p>a</p>' }],
+    ['a module script', { html: '<p>a</p><script type="module">export const a = 1</script>' }],
+    ['a plain https address shown as text', { html: '<p>Sumber: https://id.wikipedia.org</p>' }],
+  ])('accepts %s', (_name, input) => {
+    expect(checkInteractiveApp(input as any).ok).toBe(true);
+  });
+});
+
+describe('appProblem: widgets placed without an agent receipt', () => {
+  it('names the problem of a broken app, whatever its widget type or config shape', () => {
+    const broken = { title: 'A', js: 'function (' };
+    for (const componentType of ['INTERACTIVE_APP', 'STEM_SIMULATION', 'APP_BUILDER']) {
+      expect(appProblem({ componentType, config: broken })).toMatch(/does not parse/);
+    }
+    expect(appProblem({ componentType: 'INTERACTIVE_APP', config: JSON.stringify(broken) })).toMatch(/does not parse/);
+  });
+
+  it('is silent about good apps and about other widgets', () => {
+    expect(appProblem({ componentType: 'INTERACTIVE_APP', config: { html: '<p>a</p>' } })).toBeNull();
+    expect(appProblem({ componentType: 'TIMER', config: {} })).toBeNull();
   });
 });

@@ -2,6 +2,7 @@
  * Checks the agent's board writes against rules the model should follow but cannot be trusted to.
  * Each check names the exact item that is wrong, so the model can fix the call and try again.
  */
+import { normalizeWidgetConfig } from '../utils/widgetConfig';
 
 export interface Question {
   question: string;
@@ -87,16 +88,42 @@ export interface InteractiveApp {
 /** Most characters (html + css + js together) one interactive app may hold. */
 export const MAX_APP_CHARS = 40_000;
 
-const NOT_SELF_CONTAINED = 'Interactive apps must be self-contained: no external scripts, stylesheets or network calls. Write the code inline.';
-const NETWORK_CALL = /\bfetch\s*\(|XMLHttpRequest|\bWebSocket\b|\bEventSource\b|sendBeacon|\bimport\s*\(/i;
+const NOT_SELF_CONTAINED = 'Interactive apps must be self-contained: no external scripts, stylesheets, images, links or network calls. Write the code inline.';
+
+/** Script that tries to load, send or go somewhere. Words alone ("Apa itu WebSocket?") do not count. */
+const REACHES_OUT = new RegExp([
+  /\bfetch\s*(?:\(|\.\s*(?:call|apply|bind)\b)/,
+  /\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection)\b/,
+  /\.\s*sendBeacon\b/,
+  /\bimport\s*\(/,
+  /\.src\s*=\s*["'`]\s*(?:https?:)?\/\//,
+  /(?<![\w$.])(?:(?:window|document|self|top|parent)\s*\.\s*)?location\s*\.\s*(?:href\s*=(?!=)|(?:assign|replace)\s*\()/,
+  /(?<![\w$.])(?:window|document|self|top|parent)\s*\.\s*location\s*=(?!=)/,
+  /\bwindow\s*\.\s*open\s*\(/,
+].map((r) => r.source).join('|'));
+
+/** Markup that loads or leads somewhere outside the card. */
+const OUTSIDE_MARKUP = /<\s*script\b[^>]*\bsrc\s*=|<\s*link\b[^>]*\bhref\s*=|<\s*iframe\b|<\s*meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh|<[a-z][^>]*\s(?:src|srcset|href|action|formaction|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\//i;
+const OUTSIDE_CSS = /@import|url\(\s*["']?\s*(?:https?:)?\/\//i;
+
+/** The message of a syntax error in classic script, or null. The code is parsed, never run. */
+function parseError(code: string): string | null {
+  try {
+    new Function(code);
+    return null;
+  } catch (e) {
+    // Anything but a SyntaxError means the browser would not let us check (a strict page policy).
+    return e instanceof SyntaxError ? e.message : null;
+  }
+}
 
 /**
  * Check an interactive app (simulation, mini web page) before it goes on the board.
  *
- * Rules: some html or js; at most MAX_APP_CHARS in all; nothing that loads remote code or talks to
- * the network (script src, stylesheet link, iframe, @import, fetch, XMLHttpRequest, WebSocket,
- * EventSource, sendBeacon, dynamic import). The widget is also sandboxed; this keeps what the model
- * writes from depending on, or reaching, anything outside the card.
+ * Rules: some html or js; at most MAX_APP_CHARS in all; nothing that loads from or leads to another
+ * address; JavaScript that parses. The browser is what keeps the app off the network (see
+ * services/appDocument.ts); these checks tell the model while it can still fix the code, instead of
+ * the class finding a dead card.
  *
  * :param args: The app as the agent sent it.
  * :return: The trimmed app, or the first problem with the field to fix.
@@ -107,17 +134,42 @@ export function checkInteractiveApp(args: { title?: unknown; html?: unknown; css
   const css = text(args?.css);
   const js = text(args?.js);
   const title = text(args?.title).slice(0, 120) || 'Aplikasi Interaktif';
-  if (!html && !js) return { ok: false, reason: 'The app has no code. Give html (the page) and/or js (what it does).', field: 'html' };
+  const refuse = (reason: string, field: string) => ({ ok: false as const, reason, field });
+  if (!html && !js) return refuse('The app has no code. Give html (the page) and/or js (what it does).', 'html');
   if (html.length + css.length + js.length > MAX_APP_CHARS) {
-    return { ok: false, reason: `The app is too big. Keep html, css and js together under ${MAX_APP_CHARS.toLocaleString('en-US')} characters; make it simpler.`, field: 'html' };
+    return refuse(`The app is too big. Keep html, css and js together under ${MAX_APP_CHARS.toLocaleString('en-US')} characters; make it simpler.`, 'html');
   }
-  const inlineScripts = [...html.matchAll(/<\s*script\b[^>]*>([\s\S]*?)<\s*\/\s*script\s*>/gi)].map((m) => m[1]).join('\n');
-  if (/<\s*script\b[^>]*\bsrc\s*=|<\s*link\b[^>]*\bhref\s*=|<\s*iframe\b/i.test(html) || NETWORK_CALL.test(inlineScripts)) {
-    return { ok: false, reason: NOT_SELF_CONTAINED, field: 'html' };
+  const scripts = [...html.matchAll(/<\s*script\b([^>]*)>([\s\S]*?)<\s*\/\s*script\s*>/gi)].map((m) => ({ attributes: m[1], code: m[2] }));
+  const handlers = [...html.matchAll(/\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map((m) => m[1] ?? m[2]);
+  if (OUTSIDE_MARKUP.test(html) || OUTSIDE_CSS.test(html) || [...scripts.map((x) => x.code), ...handlers].some((c) => REACHES_OUT.test(c))) {
+    return refuse(NOT_SELF_CONTAINED, 'html');
   }
-  if (/@import/i.test(css)) return { ok: false, reason: NOT_SELF_CONTAINED, field: 'css' };
-  if (NETWORK_CALL.test(js)) return { ok: false, reason: NOT_SELF_CONTAINED, field: 'js' };
+  if (OUTSIDE_CSS.test(css)) return refuse(NOT_SELF_CONTAINED, 'css');
+  if (REACHES_OUT.test(js)) return refuse(NOT_SELF_CONTAINED, 'js');
+  const classic = (attributes: string) => !/\btype\s*=/i.test(attributes) || /\btype\s*=\s*["']?(?:text|application)\/javascript/i.test(attributes);
+  for (const script of scripts.filter((x) => classic(x.attributes))) {
+    const error = parseError(script.code);
+    if (error) return refuse(`A script in html does not parse: ${error}. Fix it and send the app again.`, 'html');
+  }
+  const error = parseError(js);
+  if (error) return refuse(`The JavaScript does not parse: ${error}. Fix it and send the app again.`, 'js');
   return { ok: true, value: { title, html, css, js } };
+}
+
+/** Widget types whose config is a program. */
+const APP_TYPES = ['INTERACTIVE_APP', 'APP_BUILDER', 'STEM_SIMULATION', 'SIMULASI_FISIKA', 'SIMULASI_KIMIA'];
+
+/**
+ * Why a widget must not be placed, for the paths that place widgets without giving the model a
+ * receipt it could act on.
+ *
+ * :param payload: The RENDER_HTML payload about to be queued.
+ * :return: The problem with an app's code, or null.
+ */
+export function appProblem(payload: { componentType?: string; config?: unknown } | undefined): string | null {
+  if (!APP_TYPES.includes(String(payload?.componentType))) return null;
+  const checked = checkInteractiveApp(normalizeWidgetConfig(payload?.config));
+  return checked.ok === false ? checked.reason : null;
 }
 
 /** The three moments of a Pembelajaran Mendalam lesson, in teaching order. */

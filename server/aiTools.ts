@@ -408,7 +408,7 @@ STEM_SIMULATION or INTERACTIVE_APP: {"title":"string","html":"HTML string with c
         title: { type: Type.STRING, description: "App display title shown in its header bar" },
         html: {
           type: Type.STRING,
-          description: "Complete body HTML. Tailwind CSS v3 CDN is pre-loaded. Keep code self-contained."
+          description: "Complete body HTML. Plain HTML, CSS and JavaScript only: no libraries, CDN, images from the web, links or network calls."
         },
         css: { type: Type.STRING, description: "Additional CSS styles (optional)" },
         js: {
