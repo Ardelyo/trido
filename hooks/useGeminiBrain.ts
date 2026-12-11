@@ -3,7 +3,8 @@ import { useStore } from '../store';
 import { AiServiceError, generateAgentActions, buildHistory } from '../services/aiService';
 import { Point, CanvasObjectData, AgentAction, LessonPlan } from '../types';
 import { buildComponentPayload, attendanceAction, scoreAction } from '../services/componentPayload';
-import { agentModeReady, runAgentPrompt, agentFallbackNotice } from '../services/agentChat';
+import { agentModeReady, runAgentPrompt, agentFallbackNotice, noServerAiReply } from '../services/agentChat';
+import { isLocalApp } from '../utils/electron';
 import { createLogger } from '../utils/logger';
 import { sounds } from '../utils/sounds';
 import { layoutMindmap, expandMindmapNodes, findMatchingMindmapNode, NODE_STYLE_CONFIG, MindmapInputNode, MindmapLayoutNode } from '../utils/mindmapLayout';
@@ -551,6 +552,11 @@ export const useGeminiBrain = () => {
       thinkingStarted = true;
       const handled = await runAgentPrompt(prompt);
       if (handled) return;
+    } else if (!isLocalApp()) {
+      const reply = noServerAiReply(!!(storeState.attachedDocument || storeState.lastUploadedImage));
+      addMessage({ role: 'model', text: reply });
+      setAgentMessage(reply);
+      return;
     } else {
       // The server AI answers. Say so once, so the teacher knows why there is no agent team,
       // no Wikipedia sources and no pictures in this reply.

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, Trash2 } from 'lucide-react';
 import { AGENT_PROVIDERS, resolveAgentSetup, testAgentConnection, useAgentConfig, type AgentProviderId } from '../services/agentConfig';
 import { useStore } from '../store';
-import { SERVER_AI_MODELS } from '../constants';
+import { useDefaultAi } from '../services/agentConfig';
 import { Button, IconButton } from './ui/Button';
 import { Choice, Field, Group, inputClass } from './ui/Form';
 
@@ -11,6 +11,7 @@ export const AgentSettingsSection: React.FC = () => {
   const cfg = useAgentConfig();
   const geminiKey = useStore((s) => s.geminiApiKey);
   const [showKey, setShowKey] = useState(false);
+  const siteAi = useDefaultAi((st) => st.available);
   const [test, setTest] = useState<{ state: 'idle' | 'running' | 'ok' | 'fail'; message?: string }>({ state: 'idle' });
   const preset = AGENT_PROVIDERS.find((p) => p.id === cfg.provider) || AGENT_PROVIDERS[0];
   const setup = resolveAgentSetup(cfg);
@@ -27,7 +28,7 @@ export const AgentSettingsSection: React.FC = () => {
   return (
     <>
       <Group title="AI yang dipakai" hint="Kunci Anda hanya tersimpan di browser ini dan hanya dikirim ke penyedia yang Anda pilih.">
-        <Field label="Penyedia" hint={preset.note}>
+        <Field label="Pakai AI dari" hint={cfg.provider === 'trido' && siteAi === false ? 'AI Trido sedang tidak tersedia. Pilih yang lain, lalu tempel kuncinya.' : preset.note}>
           {(id) => (
             // A key belongs to one provider: it is never carried over to another.
             <select id={id} className={inputClass} value={cfg.provider} onChange={(e) => edit({ provider: e.target.value as AgentProviderId, apiKey: '', model: '', router: '' })}>
@@ -36,26 +37,9 @@ export const AgentSettingsSection: React.FC = () => {
           )}
         </Field>
 
-        {cfg.provider === 'trido' ? (
+        {cfg.provider !== 'trido' && (
           <>
-            <Field label="Model" hint="Otomatis: Haiku untuk perintah, Sonnet untuk menyusun pelajaran dan soal.">
-              {(id) => (
-                <select id={id} className={inputClass} value={cfg.serverModel} onChange={(e) => edit({ serverModel: e.target.value })}>
-                  <option value="">Otomatis</option>
-                  {SERVER_AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                </select>
-              )}
-            </Field>
-            <Choice
-              label="Waktu berpikir"
-              value={cfg.serverEffort}
-              options={[['', 'Otomatis'], ['low', 'Cepat'], ['medium', 'Lebih teliti']]}
-              onChange={(serverEffort) => edit({ serverEffort })}
-            />
-          </>
-        ) : (
-          <>
-            <Field label="Kunci">
+            <Field label="Kunci API">
               {(id) => (
                 <div className="flex items-center gap-1">
                   <input
@@ -64,7 +48,7 @@ export const AgentSettingsSection: React.FC = () => {
                     autoComplete="off"
                     spellCheck={false}
                     value={cfg.apiKey}
-                    placeholder={reusesGeminiKey ? 'Memakai kunci Gemini dari AI cadangan' : preset.keyHint || 'Tempel kunci di sini'}
+                    placeholder={reusesGeminiKey ? 'Memakai kunci Gemini yang tersimpan' : preset.keyHint || 'Tempel kunci di sini'}
                     onChange={(e) => edit({ apiKey: e.target.value })}
                     className={`${inputClass} font-mono`}
                   />
@@ -78,13 +62,17 @@ export const AgentSettingsSection: React.FC = () => {
                 {(id) => <input id={id} className={inputClass} value={cfg.router} placeholder="https://…/v1" onChange={(e) => edit({ router: e.target.value })} />}
               </Field>
             )}
-            <Field label="Model" hint={preset.model ? 'Boleh dikosongkan.' : undefined}>
-              {(id) => <input id={id} className={inputClass} value={cfg.model} placeholder={preset.model || 'nama-model'} onChange={(e) => edit({ model: e.target.value })} />}
-            </Field>
-            {(!setup || setup.isDefault) && (
-              <p role="status" className="text-sm font-semibold text-amber-800">
-                Kunci Anda belum dipakai: isi {cfg.provider === 'custom' ? 'kunci, alamat penyedia, dan model' : 'kunci'}.
-              </p>
+            {cfg.provider === 'claude' ? (
+              <Choice
+                label="Model"
+                value={cfg.model}
+                options={[['', 'Haiku: cepat dan murah'], ['claude-sonnet-5-5', 'Sonnet: lebih teliti, lebih mahal']]}
+                onChange={(model) => edit({ model })}
+              />
+            ) : (
+              <Field label="Model" hint={preset.model ? 'Boleh dikosongkan.' : undefined}>
+                {(id) => <input id={id} className={inputClass} value={cfg.model} placeholder={preset.model || 'nama-model'} onChange={(e) => edit({ model: e.target.value })} />}
+              </Field>
             )}
             <div className="flex flex-wrap items-center gap-3">
               <Button disabled={!setup || setup.isDefault || test.state === 'running'} onClick={runTest} icon={test.state === 'running' ? <Loader2 size={16} className="animate-spin" /> : undefined}>Uji koneksi</Button>

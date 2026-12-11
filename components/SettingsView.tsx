@@ -13,7 +13,9 @@ import { useAiStatus } from '../hooks/useAiStatus';
 import { useAiStatusView } from '../services/aiStatus';
 import { useDensity } from '../services/density';
 import { AgentSettingsSection } from './AgentSettingsSection';
-import { useAgentConfig } from '../services/agentConfig';
+import { AGENT_PROVIDERS, useAgentConfig } from '../services/agentConfig';
+import { useDefaultAi } from '../services/agentConfig';
+import { SERVER_AI_MODELS } from '../constants';
 import { isLocalApp } from '../utils/electron';
 
 interface SettingsViewProps {
@@ -61,6 +63,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   const density = useDensity((s) => s.density);
   const toggleDensity = useDensity((s) => s.toggleDensity);
   const status = useAiStatusView((s) => s.status);
+  const siteAi = useDefaultAi((s) => s.available);
   const installed = useAiStatus().ollamaStatus?.models || [];
   const ollamaUrl = ollamaBaseUrl || 'http://localhost:11434';
   const hasModel = installed.some((m) => m === selectedOllamaModel || m.startsWith(selectedOllamaModel.split(':')[0]));
@@ -187,6 +190,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
   const usesGemini = aiPreference === 'gemini' || aiPreference === 'auto';
   const usesVertex = aiPreference === 'vertex';
 
+  // What to do next, said for the screen the teacher is already on.
+  const providerName = AGENT_PROVIDERS.find((p) => p.id === agents.provider)?.name ?? 'penyedia';
+  const statusLine = status.ready
+    ? `${status.detail || status.text}${status.mode === 'agent' && agents.provider !== 'trido' ? ' Tekan "Uji koneksi" untuk memastikan kuncinya benar.' : ''}`
+    : typeof navigator !== 'undefined' && !navigator.onLine ? status.detail
+      : !agents.enabled ? 'Tim agen sedang dimatikan. Nyalakan di bagian Lanjutan.'
+        : agents.provider === 'trido' ? 'AI Trido sedang tidak tersedia. Pilih penyedia lain di bawah, lalu tempel kuncinya.'
+          : agents.provider === 'custom' ? 'Isi kunci, alamat penyedia, dan model di bawah.'
+            : `Tempel kunci ${providerName} di bawah.`;
+  const showSiteModel = agents.provider === 'trido' && siteAi === true;
+  // The public website has no backup AI, so there is only something to show if a switch needs undoing.
+  const showAdvanced = local || showSiteModel || !agents.enabled || aiPreference === 'ollama';
+
   return (
     <Screen
       title={t('settingsTitle', 'Pengaturan')}
@@ -204,20 +220,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               <span aria-hidden className={`mt-1.5 size-3 shrink-0 rounded-full ${status.ready ? 'bg-emerald-600' : 'bg-amber-500'}`} />
               <div>
                 <p className="font-display text-lg font-bold text-ink">{status.ready ? 'Asisten siap dipakai' : 'Asisten belum siap'}</p>
-                <p className="mt-0.5 text-sm leading-relaxed text-ink/65">{status.detail || status.text}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-ink/65">{statusLine}</p>
               </div>
             </div>
 
             <AgentSettingsSection />
 
+            {showAdvanced && (
             <details className="rounded-sheet bg-white px-5 sm:px-6">
-              <summary className="flex min-h-14 cursor-pointer items-center font-display text-base font-bold text-ink">AI cadangan dan tanpa internet</summary>
+              <summary className="flex min-h-14 cursor-pointer items-center font-display text-base font-bold text-ink">{local ? 'Lanjutan: AI cadangan dan tanpa internet' : 'Lanjutan'}</summary>
               <div className="space-y-5 pb-6">
-                <SwitchRow label="Pakai tim agen di Asisten" hint="Kalau mati, Asisten memakai AI cadangan di bawah." on={agents.enabled} onToggle={() => agents.setConfig({ enabled: !agents.enabled })} />
+                {showSiteModel && (
+                  <>
+                    <Field label="Model AI Trido" hint="Otomatis: Haiku untuk perintah, Sonnet untuk menyusun pelajaran dan soal.">
+                      {(id) => (
+                        <select id={id} className={inputClass} value={agents.serverModel} onChange={(e) => agents.setConfig({ serverModel: e.target.value })}>
+                          <option value="">Otomatis</option>
+                          {SERVER_AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        </select>
+                      )}
+                    </Field>
+                    <Choice label="Waktu berpikir" value={agents.serverEffort} options={[['', 'Otomatis'], ['low', 'Cepat'], ['medium', 'Lebih teliti']]} onChange={(serverEffort) => agents.setConfig({ serverEffort })} />
+                  </>
+                )}
+                {(local || !agents.enabled) && (
+                  <SwitchRow label="Pakai tim agen di Asisten" hint={local ? 'Kalau mati, Asisten memakai AI cadangan di bawah.' : 'Harus menyala supaya Asisten bisa menjawab.'} on={agents.enabled} onToggle={() => agents.setConfig({ enabled: !agents.enabled })} />
+                )}
+                {!local && aiPreference === 'ollama' && (
+                  <div>
+                    <p className="mb-2 text-sm text-ink/65">Mode tanpa internet masih aktif, dan itu tidak jalan di situs web.</p>
+                    <Button onClick={() => { setAiPreference('auto'); keep('ai_preference', 'auto'); }}>Pakai AI lewat internet</Button>
+                  </div>
+                )}
+                {local && (
+                  <>
                 <Choice
                   label="AI cadangan"
                   value={aiPreference}
-                  options={[['auto', 'Otomatis'], ['ollama', 'Di komputer ini (Ollama)'], ['gemini', 'Gemini'], ...(local || usesVertex ? [['vertex', 'Vertex'] as [typeof aiPreference, string]] : [])]}
+                  options={[['auto', 'Otomatis'], ['ollama', 'Di komputer ini (Ollama)'], ['gemini', 'Gemini'], ['vertex', 'Vertex']]}
                   onChange={(v) => { setAiPreference(v); keep('ai_preference', v); }}
                 />
 
@@ -280,14 +320,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                     )}
                   </Field>
                 )}
+                  </>
+                )}
               </div>
             </details>
+            )}
           </>
         )}
 
         {tab === 'suara' && (
           <>
-            <Group title="Suara">
+            <Group title="Suara" hint={(window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+              ? 'Tekan tombol mik di bawah papan, lalu bicara. Ucapan dikenali oleh browser ini.'
+              : 'Browser ini tidak bisa mengenali suara. Pakai Chrome atau Edge, atau ketik perintahnya.'}>
               {/* Only the desktop or locally run app can recognise speech by itself. */}
               {local && (
                 <Choice
@@ -334,12 +379,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
                 {(id) => <input id={id} className={inputClass} value={userName} onChange={(e) => { setUserName(e.target.value); keep('trido_user_name', e.target.value); }} />}
               </Field>
             </Group>
+            {local && (
             <Group title="Catatan pemakaian" hint="Apa yang dikerjakan di papan, untuk arsip sekolah.">
               <div className="flex flex-wrap gap-2">
                 <a href={getTelemetryDownloadUrl('csv')} download className={buttonClass('secondary')}><Download size={16} /> Unduh untuk Excel</a>
                 <a href={getTelemetryDownloadUrl('json')} download className={buttonClass('ghost')}>Unduh JSON</a>
               </div>
             </Group>
+            )}
             <Group title="Hapus data di perangkat ini" hint="Menghapus semua papan tersimpan dan kunci AI. Tidak bisa dibatalkan.">
               <Button onClick={handleClearAllData} icon={<Trash2 size={16} />} className="border-rose-300 text-rose-700 hover:bg-rose-50">{t('clearAllLocalData', 'Hapus semua data')}</Button>
             </Group>

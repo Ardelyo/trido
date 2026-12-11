@@ -2,10 +2,18 @@ import { useStore } from '../store';
 import { sounds } from '../utils/sounds';
 import { AgentUnavailableError, agentModeReady, explainAgentError, runAgentTurn } from './agentRuntime';
 import { resolveAgentSetup, useAgentConfig } from './agentConfig';
+import { isLocalApp } from '../utils/electron';
 
 export { agentModeReady };
 
 let noticeShown = false;
+
+/** What the website says when the agents cannot take a request: it has no other AI behind them. */
+export function noServerAiReply(hasAttachment: boolean): string {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'Tidak ada internet. Papan tetap bisa dipakai.';
+  if (hasAttachment && agentModeReady()) return 'Gambar dan dokumen terlampir belum bisa dibaca AI di situs ini. Hapus lampirannya, lalu kirim lagi.';
+  return 'AI belum siap. Buka Pengaturan → Asisten AI, pilih AI, lalu tempel kuncinya.';
+}
 
 /**
  * Why the server AI (not the agent team) is answering, as a one-time chat note.
@@ -22,7 +30,7 @@ export function agentFallbackNotice(hasAttachment: boolean): string | null {
   }
   if (!resolveAgentSetup()) {
     noticeShown = true;
-    return 'Agen Kelas belum aktif: AI bawaan Trido tidak tersedia di server ini dan belum ada kunci AI, jadi permintaan ini dijawab AI server Trido (tanpa tim agen, sumber Wikipedia, dan gambar). Isi kunci di **Pengaturan → Kecerdasan AI → Agen Kelas** untuk mengaktifkannya.';
+    return 'Agen Kelas belum aktif: AI bawaan Trido tidak tersedia di server ini dan belum ada kunci AI, jadi permintaan ini dijawab AI server Trido (tanpa tim agen, sumber Wikipedia, dan gambar). Isi kunci di **Pengaturan → Asisten AI** untuk mengaktifkannya.';
   }
   return null;
 }
@@ -80,18 +88,19 @@ export async function runAgentPrompt(prompt: string): Promise<boolean> {
   } catch (err) {
     if (err instanceof AgentUnavailableError) {
       // Nothing ran: say why, then let the server AI answer this request.
+      const backup = isLocalApp();
       useStore.getState().updateMessage(messageId, {
-        text: `${err.message} Permintaan ini dijawab oleh AI server Trido.`,
+        text: `${err.message} ${backup ? 'Permintaan ini dijawab oleh AI server Trido.' : 'Periksa Pengaturan → Asisten AI.'}`,
         agentRun: { status: 'error', steps: [], provider },
       });
-      return false;
+      return !backup;
     }
     const current = useStore.getState().messages.find((m) => m.id === messageId);
     const steps = (current?.agentRun?.steps || []).map((s) => (s.status === 'running' ? { ...s, status: 'error' as const } : s));
     const wrote = steps.some((s) => s.kind === 'tool' && s.status === 'done' && !/^(Membaca|Mencari)/.test(s.label));
     const reason = explainAgentError(err);
     const aborted = (err as any)?.name === 'AbortError' || /abort/i.test(String((err as any)?.message || ''));
-    if (!wrote && !aborted) {
+    if (!wrote && !aborted && isLocalApp()) {
       // Nothing was written, so it is safe to try again somewhere else: let the server AI answer.
       useStore.getState().updateMessage(messageId, {
         text: `${reason} Permintaan ini dijawab oleh AI server Trido.`,

@@ -213,7 +213,7 @@ export async function handleAgentChat(
   const cfg = gatewayConfig();
   const state = gatewayStatus(now);
   if (!state.available) {
-    return fail(503, 'default_ai_unavailable', 'Trido belum menyediakan AI bawaan di server ini. Isi kunci AI sendiri di Pengaturan → Agen Kelas.');
+    return fail(503, 'default_ai_unavailable', 'Trido belum menyediakan AI bawaan di server ini. Isi kunci AI sendiri di Pengaturan → Asisten AI.');
   }
   if (!originAllowed(input.origin, input.host)) {
     return fail(403, 'origin_not_allowed', 'AI bawaan Trido hanya bisa dipakai dari situs Trido sendiri.');
@@ -234,14 +234,14 @@ export async function handleAgentChat(
   }
   const day = dayLimiter.hit(key, now);
   if (!day.allowed) {
-    return fail(429, 'daily_limit', 'Jatah AI bawaan Trido untuk Anda hari ini sudah habis. Isi kunci AI sendiri di Pengaturan → Agen Kelas untuk lanjut, atau coba lagi besok.', {
+    return fail(429, 'daily_limit', 'Jatah AI bawaan Trido untuk Anda hari ini sudah habis. Isi kunci AI sendiri di Pengaturan → Asisten AI untuk lanjut, atau coba lagi besok.', {
       'Retry-After': String(Math.ceil(day.retryAfterMs / 1000)),
     });
   }
   const dayKey = today(now);
   if (globalDay.key !== dayKey) globalDay = { key: dayKey, count: 0 };
   if (globalDay.count >= cfg.globalDaily) {
-    return fail(429, 'global_daily_limit', 'Jatah AI bawaan Trido hari ini sudah habis untuk semua pengguna. Isi kunci AI sendiri di Pengaturan → Agen Kelas, atau coba lagi besok.', {
+    return fail(429, 'global_daily_limit', 'Jatah AI bawaan Trido hari ini sudah habis untuk semua pengguna. Isi kunci AI sendiri di Pengaturan → Asisten AI, atau coba lagi besok.', {
       'Retry-After': '3600',
     });
   }
@@ -278,7 +278,7 @@ export async function handleAgentChat(
 const upstreamFailure = (err: any, now: number): GatewayResult => {
   const status: number | undefined = err instanceof Anthropic.APIError ? err.status : undefined;
   console.error('[agent-gateway] upstream error', { status, name: err?.name, type: err?.type });
-  const ownKey = 'Isi kunci AI sendiri di Pengaturan → Agen Kelas, atau coba lagi nanti.';
+  const ownKey = 'Isi kunci AI sendiri di Pengaturan → Asisten AI, atau coba lagi nanti.';
   if (status === 401 || status === 402 || status === 403 || /credit balance/i.test(String(err?.message))) {
     pausedUntil = now + PAUSE_MS;
     return fail(503, 'default_ai_unavailable', `AI bawaan Trido sedang tidak tersedia. ${ownKey}`);

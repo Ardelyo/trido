@@ -213,7 +213,7 @@ export function explainAgentError(err: unknown): string {
     const sentence = msg.match(/(AI bawaan Trido|Jatah AI|Terlalu cepat|Penyedia AI Trido)[^]*?[.!]/i);
     return sentence ? sentence[0].trim() : msg.slice(0, 200);
   }
-  if (/401|unauthori[sz]ed|invalid.*key|API key not valid|PERMISSION_DENIED/i.test(msg)) return 'Kunci AI ditolak penyedia. Periksa kunci di Pengaturan → Agen Kelas.';
+  if (/401|unauthori[sz]ed|invalid.*key|API key not valid|PERMISSION_DENIED/i.test(msg)) return 'Kunci AI ditolak penyedia. Periksa kunci di Pengaturan → Asisten AI.';
   if (/429|quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(msg)) return 'Kuota penyedia AI habis atau terlalu banyak permintaan. Coba lagi sebentar lagi, atau ganti penyedia di Pengaturan.';
   if (/Failed to fetch|NetworkError|CORS|Load failed/i.test(msg)) return 'Penyedia AI tidak bisa dihubungi dari browser (jaringan atau CORS). Periksa koneksi, atau pilih penyedia lain di Pengaturan.';
   if (/model/i.test(msg) && /not found|does not exist|404/i.test(msg)) return 'Model AI tidak ditemukan di penyedia ini. Kosongkan kolom model di Pengaturan untuk memakai model bawaan.';

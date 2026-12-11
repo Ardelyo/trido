@@ -21,8 +21,8 @@ export interface AgentProvider {
 /** Presets match the providers the runtime knows (public/runtime/ui.js API_KEY_PROVIDERS). */
 export const AGENT_PROVIDERS: AgentProvider[] = [
   { id: 'trido', name: 'AI Trido (tanpa kunci)', router: '', model: '', keyUrl: '', keyHint: '', note: 'Sudah termasuk di situs ini, dengan batas harian.' },
-  { id: 'claude', name: 'Claude (Anthropic)', router: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5', keyUrl: 'https://platform.claude.com/settings/keys', keyHint: 'sk-ant-…', note: 'Berbayar. Cukup tempel kuncinya.' },
-  { id: 'gemini', name: 'Google Gemini', router: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'models/gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', note: 'Ada kuota gratis. Kunci Gemini dari AI cadangan juga bisa dipakai.' },
+  { id: 'claude', name: 'Claude (Anthropic)', router: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5', keyUrl: 'https://platform.claude.com/settings/keys', keyHint: 'sk-ant-…', note: 'Berbayar, memakai kredit API Anda.' },
+  { id: 'gemini', name: 'Google Gemini', router: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'models/gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', note: 'Ada kuota gratis.' },
   { id: 'otari', name: 'Mozilla Otari', router: 'https://api.otari.ai/api/v1', model: 'alibaba/qwen3.8-flash', keyUrl: 'https://otari.ai/keys', keyHint: 'otk_…', note: 'Penyedia bawaan kompetisi Open Agentic Web.' },
   { id: 'openrouter', name: 'OpenRouter', router: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', note: 'Banyak model, termasuk model gratis.' },
   { id: 'groq', name: 'Groq', router: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', note: 'Sangat cepat, ada kuota gratis.' },
@@ -182,9 +182,12 @@ export async function testAgentConnection(setup: ResolvedAgentSetup): Promise<{ 
       return { ok: false, message: 'Server Trido tidak bisa dihubungi.' };
     }
   }
-  if (/anthropic\.com/.test(setup.router)) return { ok: true, message: 'Penyedia ini tidak bisa diuji dari sini. Coba langsung di Asisten.' };
   try {
-    const res = await fetch(`${setup.router}/models`, { headers: { Authorization: `Bearer ${setup.key}` } });
+    // Claude takes its key in its own header, and needs to be told the call comes from a browser.
+    const headers: Record<string, string> = /\/\/api\.anthropic\.com/.test(setup.router)
+      ? { 'x-api-key': setup.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
+      : { Authorization: `Bearer ${setup.key}` };
+    const res = await fetch(`${setup.router}/models`, { headers });
     if (res.ok) return { ok: true, message: `Terhubung ke ${setup.providerName}. Agen siap dipakai.` };
     if (res.status === 401 || res.status === 403) return { ok: false, message: 'Kunci ditolak penyedia. Periksa lagi kuncinya.' };
     if (res.status === 404) return { ok: true, message: 'Penyedia menjawab, tapi tidak punya daftar model. Coba langsung di Asisten.' };
