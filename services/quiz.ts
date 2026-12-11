@@ -36,7 +36,7 @@ function readItem(componentType: string, raw: Record<string, any>, fallback: str
     return pairs.length ? { kind: 'match', question: text(raw.question) || 'Cocokkan pasangan', pairs, hint, explanation } : null;
   }
   if (componentType === 'QUIZ_ESSAY' || raw.type === 'essay') {
-    return question ? { kind: 'open', question, placeholder: text(raw.placeholder), sample: text(raw.expectedAnswer) || text(raw.sample), hint } : null;
+    return question ? { kind: 'open', question, placeholder: text(raw.placeholder), sample: text(raw.expectedAnswer) || text(raw.sampleAnswer) || text(raw.sample), hint } : null;
   }
   if (componentType === 'QUIZ_TRUE_FALSE' || raw.type === 'true_false' || typeof raw.isTrue === 'boolean') {
     if (!question) return null;
