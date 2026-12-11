@@ -67,8 +67,47 @@ describe('hold right Alt to talk', () => {
     render(<VoiceHost />);
     act(() => { press(); });
     act(() => { release(); });
-    act(() => { vi.advanceTimersByTime(3000); });
+    act(() => { vi.advanceTimersByTime(6000); });
     expect(useVoice.getState().say).toContain('Tidak terdengar');
+    expect(useVoice.getState().say).toContain('Izinkan'); // first use: the browser asks for the microphone
+    expect(rec().aborted).toBe(1); // and it is not left on
+  });
+
+  it('waits for slow recognition before giving up on the last words', () => {
+    vi.useFakeTimers();
+    render(<VoiceHost />);
+    act(() => { press(); });
+    act(() => { release(); });
+    act(() => { vi.advanceTimersByTime(4000); });
+    act(() => { rec().hear('buka kalkulator'); rec().onend?.(); });
+    expect(calculatorOpen()).toBe(true);
+  });
+
+  it('a second press while the first is still closing starts a new turn', () => {
+    render(<VoiceHost />);
+    act(() => { press(); });
+    act(() => { rec().hear('buka kalkulator'); });
+    act(() => { release(); });
+    act(() => { press(); }); // the browser has not ended the first one yet
+    expect(calculatorOpen()).toBe(true);
+    expect(FakeRecognition.instances).toHaveLength(2);
+    expect(FakeRecognition.instances[1].started).toBe(1);
+  });
+
+  it('says when words were thrown away by another key or by leaving the window', () => {
+    render(<VoiceHost />);
+    act(() => { press(); });
+    act(() => { rec().hear('jelaskan siklus air'); });
+    act(() => { fireEvent.keyDown(window, { code: 'ArrowLeft', key: 'ArrowLeft' }); });
+    expect(useVoice.getState().say).toContain('Dibatalkan');
+  });
+
+  it('answers when what was said cannot be run', () => {
+    render(<VoiceHost />);
+    act(() => { press(); });
+    act(() => { rec().hear('ya'); });
+    act(() => { release(); rec().onend?.(); });
+    expect(useVoice.getState().say).toContain('"ya"');
   });
 
   it('is dropped when another key joins (AltGr typing) or the window is left', () => {

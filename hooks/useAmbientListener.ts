@@ -65,17 +65,19 @@ function placeWidget(id: string, componentType: string, config: Record<string, a
 
 export function matchAndExecuteHandsFreeCommand(
   rawText: string,
-  pendingRef: { current: PendingConfirm } = defaultPendingRef
+  pendingRef: { current: PendingConfirm } = defaultPendingRef,
+  /** Said with the talk key held: meant for Trido, so never dropped as overheard talk. */
+  held = false
 ): HandsFreeCommandResult {
   // Trido may be waiting for a bare "ya" or "batal".
   if (pendingRef.current?.action !== 'CLEAR_CANVAS' && answerWaiting(rawText)) return { matched: true, action: 'ANSWER' };
 
   const { command, pending } = parseAmbientCommand(rawText, pendingRef.current);
   pendingRef.current = pending;
-  return runCommand(command);
+  return runCommand(command, held);
 }
 
-function runCommand(command: AmbientCommand): HandsFreeCommandResult {
+function runCommand(command: AmbientCommand, held = false): HandsFreeCommandResult {
   const store = useStore.getState();
 
   switch (command.kind) {
@@ -123,7 +125,8 @@ function runCommand(command: AmbientCommand): HandsFreeCommandResult {
     }
     case 'confirm_request': {
       sounds.play('pop');
-      toast.warning(`🧹 Hapus seluruh papan? Ucapkan "ya" dalam ${Math.round(CONFIRM_WINDOW_MS / 1000)} detik untuk mengonfirmasi.`);
+      const how = held ? 'Tahan Alt kanan lalu bilang "ya"' : 'Ucapkan "ya"';
+      toast.warning(`🧹 Hapus seluruh papan? ${how} dalam ${Math.round(CONFIRM_WINDOW_MS / 1000)} detik untuk mengonfirmasi.`);
       return { matched: true, action: 'CONFIRM_CLEAR_CANVAS' };
     }
     case 'confirmed': {
@@ -158,7 +161,7 @@ function runCommand(command: AmbientCommand): HandsFreeCommandResult {
       return { matched: true, action: 'AI_ASSISTANT', detail: command.prompt };
     }
     case 'unknown': {
-      void interpretAndRun(command.prompt, command.chatText, runCommand);
+      void interpretAndRun(command.prompt, command.chatText, runCommand, held);
       return { matched: true, action: 'INTERPRETING', detail: command.prompt };
     }
     default: {
@@ -211,7 +214,7 @@ const transcribeAudioSnippet = async (audioBlob: Blob): Promise<string> => {
 
 const FATAL_RECOGNITION_ERRORS = ['not-allowed', 'service-not-allowed', 'audio-capture'];
 /** How long to wait for the last words after the talk key is let go. */
-const TALK_FLUSH_MS = 2500;
+const TALK_FLUSH_MS = 5000;
 
 const speechRecognition = (): any =>
   typeof window === 'undefined' ? null : (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -299,32 +302,43 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
       talk.own.onresult = null;
       talk.own.onerror = null;
       talk.own.onend = null;
+      try { talk.own.abort?.(); } catch {} // never leave its microphone on
     }
     setIsTalking(false);
     setInterimCaption('');
     if (!run) return;
     const said = [...talk.heard, talk.interim].join(' ').trim();
     const request = stripWakeWord(said) ?? said;
+    if (!said) {
+      announce('Tidak terdengar apa-apa. Kalau browser meminta mikrofon, tekan Izinkan, lalu tahan Alt kanan lagi.');
+      return;
+    }
     if (!request) {
-      announce('Tidak terdengar apa-apa. Tahan Alt kanan sambil bicara.');
+      announce('Sebutkan perintahnya sambil menahan Alt kanan.');
       return;
     }
     useStore.getState().setLastVoiceCommand(said);
-    matchAndExecuteHandsFreeCommand(`trido ${request}`, pendingConfirmRef);
+    const { matched } = matchAndExecuteHandsFreeCommand(`trido ${request}`, pendingConfirmRef, true);
+    if (!matched) announce(`Terdengar "${said}", belum ada perintah yang bisa dijalankan.`);
     optionsRef.current.onTranscriptDetected?.(said);
   }, []);
 
   const cancelTalk = useCallback(() => {
     const talk = talkRef.current;
     if (!talk) return;
-    const recognition = talk.own ?? speechRecognitionRef.current;
+    const lost = talk.heard.length > 0 || !!talk.interim;
+    const borrowed = talk.own ? null : speechRecognitionRef.current;
     finishTalk(false);
-    try { recognition?.abort?.(); } catch {}
+    try { borrowed?.abort?.(); } catch {}
+    if (lost) announce('Dibatalkan karena tombol lain atau pindah jendela. Tahan Alt kanan lagi.');
   }, [finishTalk]);
 
   /** The talk key went down: listen, with no wake word needed. */
   const startTalk = useCallback(() => {
-    if (talkRef.current) return;
+    if (talkRef.current) {
+      if (!talkRef.current.released) return;
+      finishTalk(true); // the last turn is still closing: run what it has, then listen again
+    }
     const SpeechRecognition = speechRecognition();
     if (!SpeechRecognition) {
       announce('Browser ini tidak bisa mengenali suara. Pakai Chrome atau Edge.');

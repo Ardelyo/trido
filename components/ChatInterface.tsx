@@ -33,6 +33,8 @@ import { announce } from '../services/voice';
 
 /** How long dictation waits for a first word before giving up. */
 const NOTHING_HEARD_MS = 10_000;
+/** The longest one dictation runs, for a room that never goes quiet. */
+const LONGEST_DICTATION_MS = 90_000;
 
 interface ChatInterfaceProps {
   canvasRef: React.MutableRefObject<any>;
@@ -63,6 +65,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   const [lastShape, setLastShape] = useState<CreatorTool>('RECTANGLE');
 
   const autoStopTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const dictationStartedRef = useRef(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -271,7 +274,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   const sendAfterSilence = (waitMs?: number) => {
     if (!isListeningRef.current) return;
     if (autoStopTimerRef.current) clearTimeout(autoStopTimerRef.current);
-    const pause = (useStore.getState().voiceConfig.silenceDetectionTimeout || 2.5) * 1000;
+    const quiet = (useStore.getState().voiceConfig.silenceDetectionTimeout || 2.5) * 1000;
+    const pause = Math.max(0, Math.min(quiet, dictationStartedRef.current + LONGEST_DICTATION_MS - Date.now()));
     autoStopTimerRef.current = setTimeout(() => {
       autoStopTimerRef.current = null;
       if (isListeningRef.current) void latestHandlersRef.current?.toggleListening();
@@ -451,8 +455,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       if (!promptText) return;
       // Voice commands must not stack on top of a running AI turn
       if (useStore.getState().isThinking) return;
-      setInput(promptText);
-      useStore.getState().setChatInputText(promptText);
+      // Sent, so the typing box is emptied: Enter must not send it a second time.
+      useStore.getState().setChatInputText('');
       void latestHandlersRef.current?.handleSubmitInternal(promptText);
     };
     window.addEventListener('start-mic', handleStartMic);
@@ -553,6 +557,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
         if (isWebSpeech) {
           if (recognitionRef.current) {
+            dictationStartedRef.current = Date.now();
             sendAfterSilence(NOTHING_HEARD_MS);
             const targetLang = voiceConfig.language === 'en-US' ? 'en-US' : (voiceConfig.language === 'id-ID' ? 'id-ID' : (language === 'en' ? 'en-US' : 'id-ID'));
             recognitionRef.current.lang = targetLang;

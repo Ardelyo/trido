@@ -77,7 +77,12 @@ export async function interpretCommand(sentence: string, cardTitles: string[]): 
   const url = setup.isDefault ? `${DEFAULT_AI_PATH}/chat/completions` : `${setup.router}/chat/completions`;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(setup.key ? { Authorization: `Bearer ${setup.key}` } : {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(setup.key ? { Authorization: `Bearer ${setup.key}` } : {}),
+      // Claude refuses a call from a page unless it is told so.
+      ...(/\/\/api\.anthropic\.com/.test(url) ? { 'anthropic-dangerous-direct-browser-access': 'true' } : {}),
+    },
     signal: AbortSignal.timeout(10_000),
     body: JSON.stringify({
       ...(setup.model ? { model: setup.model } : {}),

@@ -47,16 +47,23 @@ function assistantBusy(): boolean {
 
 export function sendToAssistant(prompt: string, chatText: string): void {
   const store = useStore.getState();
-  if (assistantBusy()) { announce(BUSY); return; }
-  store.setChatInputText(chatText);
+  // The teacher's own words; `prompt` is lower-cased for matching.
+  const words = chatText || prompt;
+  store.setChatInputText(words);
   if (!store.isAiDrawerOpen) store.toggleAiDrawer();
+  if (assistantBusy()) {
+    announce('Asisten masih bekerja. Kalimat Anda ada di kolom ketik; kirim setelah selesai.');
+    return;
+  }
   if (sending) clearTimeout(sending);
-  announce('Mengirim ke Asisten… ucapkan "batal" untuk membatalkan.');
+  announce(store.isHandsFreeListening
+    ? 'Mengirim ke Asisten… ucapkan "batal" untuk membatalkan.'
+    : 'Mengirim ke Asisten… tekan Batal bila salah.');
   useVoice.setState({ pending: true });
   sending = setTimeout(() => {
     sending = null;
     useVoice.setState({ pending: false });
-    window.dispatchEvent(new CustomEvent('execute-voice-prompt', { detail: { prompt } }));
+    window.dispatchEvent(new CustomEvent('execute-voice-prompt', { detail: { prompt: words } }));
   }, SEND_DELAY_MS);
 }
 
@@ -229,7 +236,7 @@ export function runAppCommand(command: AmbientCommand): string | null {
 }
 
 /** Layer 2: ask the model what was meant, then run it. */
-export async function interpretAndRun(prompt: string, chatText: string, run: (c: AmbientCommand) => void): Promise<void> {
+export async function interpretAndRun(prompt: string, chatText: string, run: (c: AmbientCommand) => void, held = false): Promise<void> {
   announce('Sebentar…');
   const cards = Object.values(useStore.getState().domElements).map((el) => String(el.config?.title || el.componentType || ''));
   const mine = ++turn;
@@ -237,7 +244,9 @@ export async function interpretAndRun(prompt: string, chatText: string, run: (c:
   const meant = await interpretCommand(chatText, cards).catch(() => null);
   if (mine !== turn) return;
   asking = false;
-  if (!meant) announce(`Saya belum mengerti "${chatText}".`);
+  // With the talk key held it was meant for Trido: the Asisten answers, or says what is wrong.
+  if (held && (!meant || meant.kind === 'ignore')) sendToAssistant(prompt, chatText);
+  else if (!meant) announce(`Saya belum mengerti "${chatText}".`);
   else if (meant.kind === 'content') sendToAssistant(prompt, chatText);
   else if (meant.kind === 'ignore') announce(`Belum ada yang saya jalankan dari "${chatText}".`);
   else run(meant);

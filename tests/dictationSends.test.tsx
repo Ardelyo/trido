@@ -69,6 +69,17 @@ describe('the microphone button', () => {
     expect(processUserPrompt).toHaveBeenCalledWith('jelaskan siklus air untuk kelas lima', expect.anything());
   });
 
+  it('sends anyway in a room that never goes quiet', async () => {
+    open();
+    await pressMic();
+    // A new word every 2 s, so the 2.5 s pause never happens.
+    for (let i = 0; i < 50 && !processUserPrompt.mock.calls.length; i++) {
+      act(() => { FakeRecognition.last.hear('bla'); });
+      await pass(2000);
+    }
+    expect(processUserPrompt).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
   it('does not stay on forever when nothing is heard, and says so', async () => {
     open();
     await pressMic();
