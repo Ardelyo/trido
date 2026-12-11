@@ -30,6 +30,8 @@ export const APP_CSP = [
 
 /** `type` of the message the app posts to Trido when its code throws or does not parse. */
 export const APP_ERROR_MESSAGE = 'trido-app-error';
+/** Posted shortly after the app has loaded: it did not lock up the page on the way in. */
+export const APP_READY_MESSAGE = 'trido-app-ready';
 
 export interface AppSource {
   title?: string;
@@ -64,6 +66,8 @@ const REPORT_ERRORS = `
 var send=function(m){parent.parent.postMessage({type:'${APP_ERROR_MESSAGE}',message:String(m).slice(0,300)},'*')};
 addEventListener('error',function(e){send(e.message||'Error')});
 addEventListener('unhandledrejection',function(e){send((e.reason&&e.reason.message)||e.reason)});
+var later=setTimeout;
+addEventListener('load',function(){later(function(){parent.parent.postMessage({type:'${APP_READY_MESSAGE}'},'*')},500)});
 })();
 `;
 

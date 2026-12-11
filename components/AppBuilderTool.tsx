@@ -4,10 +4,14 @@
  * The card is for a class: the app, "Ulangi", and a way for the teacher to read the code. The code
  * runs in the sandbox built by services/appDocument.ts; when it throws, the card says so instead of
  * sitting there dead.
+ *
+ * An app with an endless loop freezes the whole page, and would again each time the board is opened,
+ * with no chance to delete it. So the card notes that it is starting an app and clears the note when
+ * the app reports in; a note left behind means last time never came back, and the card waits.
  */
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Code2, RotateCcw, TriangleAlert } from 'lucide-react';
-import { APP_ERROR_MESSAGE, buildAppDocument } from '../services/appDocument';
+import { Code2, Play, RotateCcw, TriangleAlert } from 'lucide-react';
+import { APP_ERROR_MESSAGE, APP_READY_MESSAGE, buildAppDocument } from '../services/appDocument';
 import { useStore } from '../store';
 import { Button } from './ui/Button';
 
@@ -20,6 +24,20 @@ interface AppBuilderToolProps {
   };
 }
 
+/** Where the note for one app is kept: by its code, so a repaired app starts afresh. */
+function startingKey(doc: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < doc.length; i++) h = Math.imul(h ^ doc.charCodeAt(i), 16777619);
+  return `trido-app-starting:${(h >>> 0).toString(36)}`;
+}
+
+/** Storage can be full or switched off; the app should run all the same. */
+const note = {
+  has: (key: string) => { try { return localStorage.getItem(key) !== null; } catch { return false; } },
+  set: (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* run without the guard */ } },
+  clear: (key: string) => { try { localStorage.removeItem(key); } catch { /* nothing to clear */ } },
+};
+
 export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
   const [run, setRun] = useState(0);
   const [showCode, setShowCode] = useState(false);
@@ -31,19 +49,29 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
     [title, config.html, config.css, config.js],
   );
 
+  const key = useMemo(() => startingKey(doc), [doc]);
+  // Read while rendering, before any card on this board has written its own note.
+  const [held, setHeld] = useState(() => note.has(key));
+
   // A layout effect, so the card is listening before the app has had a chance to run.
   useLayoutEffect(() => {
     setError('');
+    if (held) return;
+    note.set(key);
     const hear = (e: MessageEvent) => {
       const outer = frame.current?.contentWindow;
       const from = e.source as Window | null;
       // The app is the frame inside our frame; nothing else may speak for it.
       if (!outer || !from || (from !== outer && from.parent !== outer)) return;
       if (e.data?.type === APP_ERROR_MESSAGE) setError(String(e.data.message || 'Error').slice(0, 300));
+      if (e.data?.type === APP_READY_MESSAGE) note.clear(key);
     };
     window.addEventListener('message', hear);
-    return () => window.removeEventListener('message', hear);
-  }, [doc, run]);
+    return () => {
+      window.removeEventListener('message', hear);
+      note.clear(key); // A page that is frozen never gets this far.
+    };
+  }, [key, run, held]);
 
   const askForFix = () => {
     const store = useStore.getState();
@@ -70,7 +98,16 @@ export const AppBuilderTool: React.FC<AppBuilderToolProps> = ({ config }) => {
       )}
 
       <div className="relative min-h-0 flex-1">
-        <iframe key={run} ref={frame} title={title} srcDoc={doc} sandbox="allow-scripts allow-forms" className="h-full w-full border-0" />
+        {held ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="max-w-sm text-sm text-ink">
+              <strong>Aplikasi ini terakhir tidak selesai dimuat</strong> dan mungkin membuat papan macet, jadi tidak dijalankan otomatis.
+            </p>
+            <Button icon={<Play size={16} />} onClick={() => setHeld(false)}>Jalankan</Button>
+          </div>
+        ) : (
+          <iframe key={run} ref={frame} title={title} srcDoc={doc} sandbox="allow-scripts allow-forms" className="h-full w-full border-0" />
+        )}
         {showCode && (
           <div className="absolute inset-0 space-y-4 overflow-auto bg-white p-4 select-text">
             {files.map(([name, source]) => (
