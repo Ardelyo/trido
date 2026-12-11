@@ -1,6 +1,6 @@
 # Sistem artefak belajar Trido: review dan usulan
 
-Status: **usulan, belum disetujui.** Belum ada kode artefak yang diubah.
+Status: **tahap 0 dan 1 disetujui pemilik pada 2026-12-11.** Tahap 2 sampai 4 masih usulan.
 Tanggal: 2026-12-11. Basis: `main` setelah PR #28 (agen bisa membuat aplikasi interaktif).
 
 ## 1. Tujuan
