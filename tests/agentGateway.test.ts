@@ -3,7 +3,7 @@
  * The default-AI gateway. Claude is always a pretend fetch here: no test reaches the real API.
  */
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildClaudeRequest,
   buildUpstreamPayload,
@@ -277,6 +277,14 @@ describe('what comes back to the browser', () => {
     expect((await run({}, fetchImpl, 2_000)).status).toBe(503);
     expect(sent).toHaveLength(1);
     expect(gatewayStatus(11 * 60_000 + 1_000)).toEqual({ available: true });
+  });
+
+  it('writes why Claude rejected a request to the server log, not to the browser', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await run({}, claude(refusal(400, 'thinking.block_binding: Extra inputs are not permitted')).fetchImpl);
+    expect(JSON.stringify(log.mock.calls)).toContain('thinking.block_binding');
+    expect(String(result.body)).not.toContain('block_binding');
+    log.mockRestore();
   });
 
   it('hides other provider errors without pausing', async () => {
