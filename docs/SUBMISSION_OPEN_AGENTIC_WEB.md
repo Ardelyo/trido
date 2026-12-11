@@ -66,8 +66,8 @@ The interface is in Indonesian. No account or key is needed.
 ## Third-party services
 
 nsDeploy browser runtime and agentify-website tools (see their LICENSE files), Wikipedia and
-Wikimedia Commons (cited, under their licences), Google Vertex AI (default model), VoiceLoom (public
-peer network, contacted only with consent).
+Wikimedia Commons (cited, under their licences), Anthropic Claude API (default models), the browser's
+own speech recognition (voice), VoiceLoom (public peer network, contacted only with consent).
 
 ## Demo video outline (under 2 minutes, your own voice)
 

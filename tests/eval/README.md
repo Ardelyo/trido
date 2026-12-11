@@ -32,8 +32,9 @@ EVAL_JUDGE=off              # optional: another model name, or off to skip the q
 EVAL_ONLY=papan-timer,aman-injeksi
 ```
 
-**Vertex AI with this computer's sign-in.** `scripts/vertex-eval-proxy.ts` shapes requests like the
-production gateway; the usage is in its header.
+**Trido's own AI** is Claude, reached through `server/agentGateway.ts`. `claude.eval.test.ts` runs the
+real runtime through that gateway against a pretend Claude, so it checks plumbing only. How well Claude
+follows the agents' instructions has not been measured.
 
 **Rules for live runs.** Use a project that nothing published depends on. Say how many calls the run
 will make (scenarios x trials x about 4) and get the owner's yes first. One run at a time. The first 401

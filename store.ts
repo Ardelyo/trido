@@ -424,7 +424,8 @@ const getInitialTranscribeMode = (): TranscribeMode => {
   if (typeof window === 'undefined') return 'faster_whisper';
   const saved = localStorage.getItem('trido_transcribe_mode') as TranscribeMode;
   if (saved === 'faster_whisper' || saved === 'record_gemini' || saved === 'gemini_live' || saved === 'upload_audio' || saved === 'webspeech') return saved;
-  return 'faster_whisper';
+  // The browser's own speech recognition needs no server. Recording is for browsers without it.
+  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition ? 'webspeech' : 'faster_whisper';
 };
 
 const defaultVoiceConfig: VoiceConfig = {
