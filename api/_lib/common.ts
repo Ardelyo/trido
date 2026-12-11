@@ -112,6 +112,7 @@ export const callVertex = async (model: string, payload: unknown, signal?: Abort
   if (!hostedVertexOn()) {
     const err: any = new Error('Vertex AI is switched off on this site.');
     err.status = 503;
+    err.switchedOff = true;
     throw err;
   }
   const { projectId, location } = getVertexTarget();
@@ -143,6 +144,10 @@ export const callVertex = async (model: string, payload: unknown, signal?: Abort
 /** Logs a sanitised line (never the message/body) and answers with the shared error shape. */
 export const sendHandlerError = (res: any, endpoint: string, err: any) => {
   if (res.headersSent) return;
+  if (err?.switchedOff) {
+    res.status(503).json({ error: 'AI cadangan tidak ada di situs ini. Pilih AI di Pengaturan → Asisten AI.', code: 'unavailable', retryable: false });
+    return;
+  }
   const classified = classifyAiError(err);
   console.error(`[${endpoint}] failed`, { name: err?.name, status: normalizeStatus(err), code: classified.code });
   if (classified.status === 429 || classified.status === 503) {

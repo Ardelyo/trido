@@ -35,12 +35,14 @@ export const AppHeader: React.FC<Props> = ({ title, lessonReady, onTogglePanel, 
         <p className="hidden sm:block truncate text-xs text-ink/65">{lessonReady ? 'Periksa, lalu ajarkan' : 'Papan bebas'}</p>
       </div>
       <div className="hidden min-w-0 flex-1 justify-center lg:flex">
-        <Stepper current={lessonReady ? 1 : 0} />
+        <Stepper current={1} />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <SaveMenu onExportClick={() => useScreens.getState().openScreen('export')} />
         <IconButton label={t('share', 'Bagikan')} icon={<Share2 size={18} />} onClick={() => useScreens.getState().openScreen('share')} className="hidden sm:inline-flex" />
-        <IconButton label={t('assistant', 'Asisten')} pressed={drawerOpen} icon={<MessageSquare size={18} />} onClick={toggleDrawer} className={drawerOpen ? 'bg-trido/10 text-trido' : ''} />
+        <Button variant="ghost" aria-label={t('assistant', 'Asisten')} pressed={drawerOpen} icon={<MessageSquare size={18} />} onClick={toggleDrawer} className={`px-3 ${drawerOpen ? 'bg-trido/10 text-trido' : ''}`}>
+          <span className="hidden xl:inline">{t('assistant', 'Asisten')}</span>
+        </Button>
         <AppMenu onLanding={onLanding} />
         <Button variant={lessonReady ? 'primary' : 'secondary'} onClick={startTeaching} icon={<Play size={16} />} aria-label={running ? 'Lanjut mengajar' : 'Mulai mengajar'}>
           <span className="hidden sm:inline">{running ? 'Lanjut mengajar' : 'Mulai mengajar'}</span>

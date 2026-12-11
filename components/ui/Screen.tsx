@@ -92,7 +92,7 @@ export const Screen: React.FC<ScreenProps> = ({ title, subtitle, icon, tabs, tab
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         {tabs && (
-          <div role="tablist" aria-label={title} className="shrink-0 flex lg:flex-col gap-1 p-2 lg:p-4 lg:w-60 overflow-x-auto lg:overflow-y-auto bg-white border-b lg:border-b-0 lg:border-r border-ink/10">
+          <div role="tablist" aria-label={title} className="shrink-0 grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap lg:flex-col gap-1 p-2 lg:p-4 lg:w-60 lg:overflow-y-auto bg-white border-b lg:border-b-0 lg:border-r border-ink/10">
             {tabs.map((t) => (
               <Button
                 key={t.id}
