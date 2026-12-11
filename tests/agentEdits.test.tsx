@@ -1,8 +1,12 @@
 /** Edits from the server-path AI, run through the real action processor onto the board. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useAgentProcessor } from '../hooks/useAgentProcessor';
 import { useStore } from '../store';
+
+// The processor plays its cursor animation for each action, about 3 s here and longer on a busy machine.
+vi.setConfig({ testTimeout: 40_000 });
+const PATIENCE = { timeout: 15_000 };
 
 const canvas = { getObjects: () => [], requestRenderAll: () => {}, discardActiveObject: () => {}, setActiveObject: () => {}, toJSON: () => ({}) };
 
@@ -11,8 +15,8 @@ const place = (componentType: string, config: Record<string, unknown>) =>
 
 const run = async (type: string, payload: Record<string, unknown>) => {
   useStore.getState().addAction({ id: `a_${Math.random()}`, type, payload, status: 'PENDING' } as any);
-  await waitFor(() => expect(useStore.getState().actionQueue).toHaveLength(0), { timeout: 4000 });
-  await waitFor(() => expect(useStore.getState().isActing).toBe(false), { timeout: 4000 });
+  await waitFor(() => expect(useStore.getState().actionQueue).toHaveLength(0), PATIENCE);
+  await waitFor(() => expect(useStore.getState().isActing).toBe(false), PATIENCE);
 };
 
 const config = () => useStore.getState().domElements.w1.config as any;

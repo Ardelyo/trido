@@ -338,6 +338,9 @@ const App: React.FC = () => {
             />
           )}
 
+          {/* Outside the section below, so what the microphone does is seen on every screen. */}
+          <VoiceHost planning={planning} />
+
           {/* LOWER SECTION */}
           <div inert={planning} className={`flex-1 flex min-h-0 relative overflow-hidden ${teaching ? '' : 'gap-3 p-2 lg:p-3'}`}>
 
@@ -356,7 +359,6 @@ const App: React.FC = () => {
             />
             <ToolOverlay />
             <AssistiveDock />
-            <VoiceHost />
 
             {/* 2. LEFT: the lesson in order */}
             {!teaching && isPanelOpen && !isWide && <div onClick={() => setPanelOpen(false)} className="fixed inset-0 z-30 bg-ink/20" />}

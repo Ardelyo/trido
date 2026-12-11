@@ -29,6 +29,12 @@ import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
 import { useAiStatusView } from '../services/aiStatus';
 import { spring } from '../design/motion';
+import { announce } from '../services/voice';
+
+/** How long dictation waits for a first word before giving up. */
+const NOTHING_HEARD_MS = 10_000;
+/** The longest one dictation runs, for a room that never goes quiet. */
+const LONGEST_DICTATION_MS = 90_000;
 
 interface ChatInterfaceProps {
   canvasRef: React.MutableRefObject<any>;
@@ -59,6 +65,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
   const [lastShape, setLastShape] = useState<CreatorTool>('RECTANGLE');
 
   const autoStopTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const dictationStartedRef = useRef(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -260,6 +267,21 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
     }
   }, [logs, agentMessage]);
 
+  /**
+   * Dictation sends by itself: after a pause once words were heard, or after a longer wait with none,
+   * so the microphone never stays on with nothing happening.
+   */
+  const sendAfterSilence = (waitMs?: number) => {
+    if (!isListeningRef.current) return;
+    if (autoStopTimerRef.current) clearTimeout(autoStopTimerRef.current);
+    const quiet = (useStore.getState().voiceConfig.silenceDetectionTimeout || 2.5) * 1000;
+    const pause = Math.max(0, Math.min(quiet, dictationStartedRef.current + LONGEST_DICTATION_MS - Date.now()));
+    autoStopTimerRef.current = setTimeout(() => {
+      autoStopTimerRef.current = null;
+      if (isListeningRef.current) void latestHandlersRef.current?.toggleListening();
+    }, waitMs ?? pause);
+  };
+
   const requestMicPermission = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -312,6 +334,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
               interimTranscript += result[0].transcript;
             }
           }
+
+          sendAfterSilence();
 
           if (finalTranscript) {
             const trimmed = finalTranscript.trim();
@@ -431,8 +455,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
       if (!promptText) return;
       // Voice commands must not stack on top of a running AI turn
       if (useStore.getState().isThinking) return;
-      setInput(promptText);
-      useStore.getState().setChatInputText(promptText);
+      // Sent, so the typing box is emptied: Enter must not send it a second time.
+      useStore.getState().setChatInputText('');
       void latestHandlersRef.current?.handleSubmitInternal(promptText);
     };
     window.addEventListener('start-mic', handleStartMic);
@@ -472,6 +496,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
         const finalLocalTranscript = transcriptBufferRef.current.trim() || interimBufferRef.current.trim();
         if (finalLocalTranscript || useStore.getState().attachedDocument || useStore.getState().lastUploadedImage) {
           if (voiceConfig.autoSubmit) {
+            // Where the answer, or the reason there is none, will appear.
+            if (!teaching && !useStore.getState().isAiDrawerOpen) useStore.getState().toggleAiDrawer();
             handleSubmitInternal(finalLocalTranscript);
           } else {
             setInput(finalLocalTranscript);
@@ -479,6 +505,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
             if (!isAiDrawerOpen) useStore.getState().toggleAiDrawer();
             toast.info('Hasil suara dimasukkan ke kolom input.');
           }
+        } else {
+          announce('Tidak terdengar apa-apa. Tekan mik lalu bicara lagi.');
         }
         transcriptBufferRef.current = '';
         interimBufferRef.current = '';
@@ -529,6 +557,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
 
         if (isWebSpeech) {
           if (recognitionRef.current) {
+            dictationStartedRef.current = Date.now();
+            sendAfterSilence(NOTHING_HEARD_MS);
             const targetLang = voiceConfig.language === 'en-US' ? 'en-US' : (voiceConfig.language === 'id-ID' ? 'id-ID' : (language === 'en' ? 'en-US' : 'id-ID'));
             recognitionRef.current.lang = targetLang;
             try { recognitionRef.current.stop(); } catch(e) {}
@@ -883,7 +913,10 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ canvasRef }) => {
                 {progress.active && !isThinking ? (currentActionLabel || t('applyingChanges', 'Menerapkan perubahan')) :
                   isThinking ? t('processingWithModel', 'Memproses dengan AI...') :
                   isTranscribing ? t('transcribingVoice', 'Menerjemahkan...') :
-                  speechSupported ? t('listening', 'Mendengarkan...') : t('recordingVoice', 'Merekam...')}
+                  !speechSupported ? t('recordingVoice', 'Merekam...') :
+                  transcribeMode !== 'webspeech' ? t('listening', 'Mendengarkan...') :
+                  input || interimInput ? (language === 'en' ? 'Pause to send' : 'Diam sebentar untuk mengirim') :
+                  (language === 'en' ? 'Go ahead, speak' : 'Silakan bicara…')}
               </span>
             </div>
           )}

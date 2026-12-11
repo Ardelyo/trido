@@ -2,7 +2,8 @@
  * Trido Hands-Free Ambient Classroom Listener Hook
  * Enables hands-free ambient classroom voice interaction for teachers (Pak Damar Standard).
  *
- * Every command MUST start with the wake word ("Trido", "Tri do", "Hey Trido"). Examples:
+ * Every command MUST start with the wake word ("Trido", "Hey Trido"), except while the teacher holds the
+ * talk key (startTalk/endTalk). Examples:
  *  - "Trido, buka timer 5 menit"
  *  - "Trido, presensi siswa"
  *  - "Trido, acak giliran" (Spin wheel)
@@ -21,8 +22,11 @@ import { toast } from '../utils/toast';
 import { sounds } from '../utils/sounds';
 import { createLogger } from '../utils/logger';
 import { getAiAuthHeaders } from '../services/aiService';
-import { parseAmbientCommand, PendingConfirm, CONFIRM_WINDOW_MS, type AmbientCommand } from './ambientCommands';
-import { answerWaiting, interpretAndRun, runAppCommand, sendToAssistant, undoLast } from '../services/voice';
+import {
+  parseAmbientCommand, saysTrido, stripWakeWord, hasWakeWord,
+  PendingConfirm, CONFIRM_WINDOW_MS, type AmbientCommand,
+} from './ambientCommands';
+import { announce, answerWaiting, interpretAndRun, runAppCommand, sendToAssistant, undoLast, useVoice } from '../services/voice';
 import { boardCanvas } from '../services/boardCanvas';
 
 const logger = createLogger('ambient-listener');
@@ -61,20 +65,27 @@ function placeWidget(id: string, componentType: string, config: Record<string, a
 
 export function matchAndExecuteHandsFreeCommand(
   rawText: string,
-  pendingRef: { current: PendingConfirm } = defaultPendingRef
+  pendingRef: { current: PendingConfirm } = defaultPendingRef,
+  /** Said with the talk key held: meant for Trido, so never dropped as overheard talk. */
+  held = false
 ): HandsFreeCommandResult {
   // Trido may be waiting for a bare "ya" or "batal".
-  if (!pendingRef.current && answerWaiting(rawText)) return { matched: true, action: 'ANSWER' };
+  if (pendingRef.current?.action !== 'CLEAR_CANVAS' && answerWaiting(rawText)) return { matched: true, action: 'ANSWER' };
 
   const { command, pending } = parseAmbientCommand(rawText, pendingRef.current);
   pendingRef.current = pending;
-  return runCommand(command);
+  return runCommand(command, held);
 }
 
-function runCommand(command: AmbientCommand): HandsFreeCommandResult {
+function runCommand(command: AmbientCommand, held = false): HandsFreeCommandResult {
   const store = useStore.getState();
 
   switch (command.kind) {
+    case 'wake': {
+      sounds.play('pop');
+      announce('Ya? Sebutkan perintahnya.');
+      return { matched: true, action: 'WAKE' };
+    }
     case 'timer': {
       placeWidget(`timer_${Date.now()}`, 'TIMER', { seconds: command.seconds, mode: 'TIMER' }, 320, 380);
       sounds.play('success');
@@ -114,7 +125,8 @@ function runCommand(command: AmbientCommand): HandsFreeCommandResult {
     }
     case 'confirm_request': {
       sounds.play('pop');
-      toast.warning(`🧹 Hapus seluruh papan? Ucapkan "ya" dalam ${Math.round(CONFIRM_WINDOW_MS / 1000)} detik untuk mengonfirmasi.`);
+      const how = held ? 'Tahan Alt kanan lalu bilang "ya"' : 'Ucapkan "ya"';
+      toast.warning(`🧹 Hapus seluruh papan? ${how} dalam ${Math.round(CONFIRM_WINDOW_MS / 1000)} detik untuk mengonfirmasi.`);
       return { matched: true, action: 'CONFIRM_CLEAR_CANVAS' };
     }
     case 'confirmed': {
@@ -149,7 +161,7 @@ function runCommand(command: AmbientCommand): HandsFreeCommandResult {
       return { matched: true, action: 'AI_ASSISTANT', detail: command.prompt };
     }
     case 'unknown': {
-      void interpretAndRun(command.prompt, command.chatText, runCommand);
+      void interpretAndRun(command.prompt, command.chatText, runCommand, held);
       return { matched: true, action: 'INTERPRETING', detail: command.prompt };
     }
     default: {
@@ -201,6 +213,38 @@ const transcribeAudioSnippet = async (audioBlob: Blob): Promise<string> => {
 };
 
 const FATAL_RECOGNITION_ERRORS = ['not-allowed', 'service-not-allowed', 'audio-capture'];
+/** How long to wait for the last words after the talk key is let go. */
+const TALK_FLUSH_MS = 5000;
+
+const speechRecognition = (): any =>
+  typeof window === 'undefined' ? null : (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+function configure(recognition: any): void {
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 5;
+  const locales: Record<string, string> = {
+    id: 'id-ID', en: 'en-US', ar: 'ar-SA', zh: 'zh-CN', fr: 'fr-FR',
+    ru: 'ru-RU', es: 'es-ES', ja: 'ja-JP', ko: 'ko-KR', de: 'de-DE', pt: 'pt-BR'
+  };
+  recognition.lang = locales[useStore.getState().language || 'id'] || 'id-ID';
+}
+
+/** The browser's best guess, unless only another guess has the name in it. */
+function bestGuess(result: any): string {
+  const guesses: string[] = Array.from(result as ArrayLike<{ transcript?: string }>, (g) => g?.transcript || '');
+  const top = guesses[0] || '';
+  return saysTrido(top) ? top : guesses.find(saysTrido) || top;
+}
+
+/** What is being said while the talk key is held. `own` is null when "Hey Trido" lends its microphone. */
+interface Talk {
+  own: any;
+  heard: string[];
+  interim: string;
+  released: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+}
 const MAX_CONSECUTIVE_RESTART_FAILURES = 5;
 const QUICK_END_MS = 1000;
 
@@ -234,8 +278,120 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
+  const talkRef = useRef<Talk | null>(null);
+  const [isTalking, setIsTalking] = useState(false);
+
+  const collect = useCallback((talk: Talk, event: any) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; ++i) {
+      const text = bestGuess(event.results[i]).trim();
+      if (!event.results[i].isFinal) interim += `${text} `;
+      else if (text) talk.heard.push(text);
+    }
+    talk.interim = interim.trim();
+    setInterimCaption([...talk.heard, talk.interim].join(' ').trim());
+  }, []);
+
+  /** Closes a held-key turn; `run` carries out what was said. */
+  const finishTalk = useCallback((run: boolean) => {
+    const talk = talkRef.current;
+    if (!talk) return;
+    talkRef.current = null;
+    clearTimeout(talk.timer);
+    if (talk.own) {
+      talk.own.onresult = null;
+      talk.own.onerror = null;
+      talk.own.onend = null;
+      try { talk.own.abort?.(); } catch {} // never leave its microphone on
+    }
+    setIsTalking(false);
+    setInterimCaption('');
+    if (!run) return;
+    const said = [...talk.heard, talk.interim].join(' ').trim();
+    const request = stripWakeWord(said) ?? said;
+    if (!said) {
+      announce('Tidak terdengar apa-apa. Kalau browser meminta mikrofon, tekan Izinkan, lalu tahan Alt kanan lagi.');
+      return;
+    }
+    if (!request) {
+      announce('Sebutkan perintahnya sambil menahan Alt kanan.');
+      return;
+    }
+    useStore.getState().setLastVoiceCommand(said);
+    const { matched } = matchAndExecuteHandsFreeCommand(`trido ${request}`, pendingConfirmRef, true);
+    if (!matched) announce(`Terdengar "${said}", belum ada perintah yang bisa dijalankan.`);
+    optionsRef.current.onTranscriptDetected?.(said);
+  }, []);
+
+  const cancelTalk = useCallback(() => {
+    const talk = talkRef.current;
+    if (!talk) return;
+    const lost = talk.heard.length > 0 || !!talk.interim;
+    const borrowed = talk.own ? null : speechRecognitionRef.current;
+    finishTalk(false);
+    try { borrowed?.abort?.(); } catch {}
+    if (lost) announce('Dibatalkan karena tombol lain atau pindah jendela. Tahan Alt kanan lagi.');
+  }, [finishTalk]);
+
+  /** The talk key went down: listen, with no wake word needed. */
+  const startTalk = useCallback(() => {
+    if (talkRef.current) {
+      if (!talkRef.current.released) return;
+      finishTalk(true); // the last turn is still closing: run what it has, then listen again
+    }
+    const SpeechRecognition = speechRecognition();
+    if (!SpeechRecognition) {
+      announce('Browser ini tidak bisa mengenali suara. Pakai Chrome atau Edge.');
+      return;
+    }
+    if (useStore.getState().isVoiceListening) {
+      announce('Selesaikan dikte dulu, lalu tahan Alt kanan lagi.');
+      return;
+    }
+    const talk: Talk = { own: null, heard: [], interim: '', released: false };
+    if (!(isAmbientActiveRef.current && speechRecognitionRef.current)) {
+      const recognition = new SpeechRecognition();
+      configure(recognition);
+      recognition.onresult = (event: any) => collect(talk, event);
+      recognition.onerror = (e: any) => {
+        if (e?.error === 'no-speech' || e?.error === 'aborted') return;
+        announce(e?.error === 'network'
+          ? 'Pengenalan suara perlu internet. Coba lagi.'
+          : 'Mikrofon tidak bisa dipakai. Periksa izinnya di browser.');
+        finishTalk(false);
+      };
+      // The browser also ends a session by itself after a silence: carry on while the key is down.
+      recognition.onend = () => {
+        if (talk.released) finishTalk(true);
+        else try { recognition.start(); } catch {}
+      };
+      talk.own = recognition;
+    }
+    talkRef.current = talk;
+    try {
+      talk.own?.start();
+    } catch (err) {
+      logger.warn('[Ambient Listener] talk key could not start the microphone', err);
+      finishTalk(false);
+      announce('Mikrofon tidak bisa dihidupkan.');
+      return;
+    }
+    setIsTalking(true);
+    sounds.play('mic_on');
+  }, [collect, finishTalk]);
+
+  /** The talk key was let go: collect the last words, then act. */
+  const endTalk = useCallback(() => {
+    const talk = talkRef.current;
+    if (!talk || talk.released) return;
+    talk.released = true;
+    talk.timer = setTimeout(() => finishTalk(true), TALK_FLUSH_MS);
+    try { (talk.own ?? speechRecognitionRef.current)?.stop(); } catch {}
+  }, [finishTalk]);
+
   /** Stops every microphone resource without touching UI/state. Safe to call repeatedly and on unmount. */
   const teardown = useCallback(() => {
+    cancelTalk();
     isAmbientActiveRef.current = false;
     startGenerationRef.current += 1; // cancels a start() that is still awaiting getUserMedia
     pendingConfirmRef.current = null;
@@ -276,12 +432,19 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     }
 
     audioChunksRef.current = [];
-  }, []);
+  }, [cancelTalk]);
 
   /** Single entry point for a final transcript, whichever engine produced it. */
   const handleTranscript = useCallback((transcript: string) => {
     setLastVoiceCommand(transcript);
-    matchAndExecuteHandsFreeCommand(transcript, pendingConfirmRef);
+    const { matched } = matchAndExecuteHandsFreeCommand(transcript, pendingConfirmRef);
+    // Never silent about a sentence. A single word is classroom noise, and a request waiting to be
+    // sent keeps its own message on screen.
+    const sentence = transcript.trim().split(/\s+/).length > 1;
+    if (!matched && sentence && !hasWakeWord(transcript) && !useVoice.getState().pending) {
+      const heard = transcript.length > 60 ? `${transcript.slice(0, 60)}…` : transcript;
+      announce(`Terdengar "${heard}", belum dijalankan. Awali dengan "Trido", atau tahan Alt kanan.`);
+    }
     optionsRef.current.onTranscriptDetected?.(transcript);
   }, [setLastVoiceCommand]);
 
@@ -364,14 +527,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
 
   const startRecognition = useCallback((SpeechRecognition: any) => {
     const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    const langLocaleMap: Record<string, string> = {
-      id: 'id-ID', en: 'en-US', ar: 'ar-SA', zh: 'zh-CN', fr: 'fr-FR',
-      ru: 'ru-RU', es: 'es-ES', ja: 'ja-JP', ko: 'ko-KR', de: 'de-DE', pt: 'pt-BR'
-    };
-    const activeLang = useStore.getState().language || 'id';
-    recognition.lang = langLocaleMap[activeLang] || 'id-ID';
+    configure(recognition);
 
     let startedAt = Date.now();
     let gotResult = false;
@@ -379,9 +535,13 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     recognition.onresult = (event: any) => {
       gotResult = true;
       restartFailuresRef.current = 0;
+      if (talkRef.current && !talkRef.current.own) {
+        collect(talkRef.current, event);
+        return;
+      }
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
-        const transcript = event.results[i][0]?.transcript || '';
+        const transcript = bestGuess(event.results[i]);
         if (event.results[i].isFinal) {
           const final = transcript.trim();
           if (final.length >= 2) { // "ya" has two letters
@@ -431,6 +591,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
 
     recognition.onend = () => {
       if (!isAmbientActiveRef.current || speechRecognitionRef.current !== recognition) return;
+      if (talkRef.current && !talkRef.current.own && talkRef.current.released) finishTalk(true);
       // Sessions that die almost immediately without any result count as failures (e.g. network/service errors).
       if (!gotResult && Date.now() - startedAt < QUICK_END_MS) {
         restartFailuresRef.current += 1;
@@ -446,17 +607,18 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
 
     speechRecognitionRef.current = recognition;
     recognition.start();
-  }, [handleTranscript, stopAmbient]);
+  }, [handleTranscript, stopAmbient, collect, finishTalk]);
 
   const startAmbient = useCallback(async () => {
     if (startingRef.current || isAmbientActiveRef.current) return; // double-start guard
     startingRef.current = true;
+    cancelTalk();
     const generation = ++startGenerationRef.current;
     restartFailuresRef.current = 0;
     pendingConfirmRef.current = null;
 
     try {
-      const SpeechRecognition = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+      const SpeechRecognition = speechRecognition();
 
       if (SpeechRecognition) {
         // 1. Real-time continuous Web Speech API
@@ -499,7 +661,7 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     } finally {
       startingRef.current = false;
     }
-  }, [startRecognition, startSegment, teardown, setHandsFreeListening]);
+  }, [startRecognition, startSegment, teardown, setHandsFreeListening, cancelTalk]);
 
   const toggleAmbient = useCallback(() => {
     if (useStore.getState().isHandsFreeListening || isAmbientActiveRef.current) {
@@ -523,7 +685,11 @@ export function useAmbientListener(options: UseAmbientListenerOptions = {}) {
     interimCaption,
     startAmbient,
     stopAmbient,
-    toggleAmbient
+    toggleAmbient,
+    isTalking,
+    startTalk,
+    endTalk,
+    cancelTalk
   };
 }
 

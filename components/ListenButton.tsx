@@ -16,7 +16,7 @@ export const ListenButton: React.FC<{ iconOnly?: boolean }> = ({ iconOnly }) => 
       // One microphone at a time: dictation first, then "Hey Trido".
       onClick={() => (!active && useStore.getState().isVoiceListening ? announce('Selesaikan dikte dulu, lalu tekan Hey Trido lagi.') : toggle())}
       aria-label="Hey Trido: perintah suara"
-      title='Dengarkan perintah suara. Mulai dengan "Trido".'
+      title='Dengarkan perintah suara. Mulai dengan "Trido". Atau tahan Alt kanan lalu bicara.'
       className={iconOnly ? 'size-(--hit) shrink-0 px-0' : 'shrink-0'}
     >
       {!iconOnly && <span className="hidden sm:inline">Hey Trido</span>}
