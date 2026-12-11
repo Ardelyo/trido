@@ -208,7 +208,7 @@ CRITICAL EXECUTION RULES:
           type: "OBJECT",
           properties: {
             title: { type: "STRING", description: "Widget title" },
-            html: { type: "STRING", description: "Complete HTML snippet with Tailwind & script" },
+            html: { type: "STRING", description: "Complete HTML snippet with inline style and script. Plain HTML, CSS and JavaScript only: no libraries, CDN, images from the web, links or network calls." },
             width: { type: "NUMBER", description: "Width" },
             height: { type: "NUMBER", description: "Height" }
           },
