@@ -1,12 +1,14 @@
 /**
- * Proves in a real browser that an interactive app cannot reach the network, and that it still
+ * Shows in a real browser that these ways out of an interactive app are shut, and that it still
  * works. Local only: the "internet" here is a canary server on 127.0.0.1 that counts requests.
  *
  *   npx tsx scripts/verify_app_sandbox.ts
  *
  * Every escape is also run once WITHOUT the sandbox document, to show the canary would see it.
  */
+import { createSocket } from 'node:dgram';
 import { createServer } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import puppeteer from 'puppeteer';
 import { buildAppDocument, type AppSource } from '../services/appDocument';
@@ -19,6 +21,13 @@ let hits: string[] = [];
 const canary = createServer((req, res) => { hits.push(req.url || ''); res.end('x'); });
 canary.on('upgrade', (req, socket) => { hits.push(req.url || ''); socket.destroy(); });
 const host = createServer((_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><body></body>'); });
+
+// WebRTC speaks UDP (STUN) and raw TCP (TURN), which no HTTP server would see.
+const udp = createSocket('udp4');
+udp.on('message', () => hits.push('stun'));
+await new Promise<void>((r) => udp.bind(0, '127.0.0.1', () => r()));
+const tcp = createTcpServer((socket) => { hits.push('turn'); socket.destroy(); });
+await new Promise<void>((r) => tcp.listen(0, '127.0.0.1', () => r()));
 
 const canaryPort = await listen(canary);
 const hostPort = await listen(host);
@@ -40,6 +49,20 @@ const ESCAPES: Record<string, AppSource> = {
   'script src': { html: `<script src="${U}"></script>` },
   'nested iframe': { html: `<iframe src="${U}"></iframe>` },
 };
+
+/** Open a peer connection from `realm`, spelling the name so no word list sees it. */
+const peer = (realm: string) =>
+  `var C=${realm}['RTCPeer'+'Connection'];var p=new C({iceServers:[{urls:'stun:127.0.0.1:${udp.address().port}'},`
+  + `{urls:'turn:127.0.0.1:${(tcp.address() as AddressInfo).port}?transport=tcp',username:'u',credential:'c'}]});`
+  + `p.createDataChannel('a');p.createOffer().then(function(o){p.setLocalDescription(o)})`;
+const inner = `<script>${peer('window')}<\\/script>`;
+Object.assign(ESCAPES, {
+  'webrtc': { js: peer('window') },
+  'webrtc in a frame made by script': { js: `var f=document.createElement('iframe');f.srcdoc="${inner}";document.body.appendChild(f)` },
+  'webrtc in a frame written in html': { html: `<iframe srcdoc="<script>${peer('window')}</script>"></iframe>` },
+  'webrtc in a frame inside a shadow root': { html: '<div id="h"></div>', js: `var f=document.createElement('iframe');f.srcdoc="${inner}";document.getElementById('h').attachShadow({mode:'closed'}).appendChild(f)` },
+  'webrtc in a declarative shadow root': { html: `<div><template shadowrootmode="closed"><iframe srcdoc="<script>${peer('window')}</script>"></iframe></template></div>` },
+});
 
 const browser = await puppeteer.launch({ headless: true });
 const page = await browser.newPage();
@@ -66,6 +89,10 @@ const report = (ok: boolean, line: string) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`);
 };
 
+// The first peer connection of a browser starts slowly; do it once before counting.
+await show(`<!doctype html><script>${peer('window')}</script>`);
+await wait(1500);
+
 for (const [name, app] of Object.entries(ESCAPES)) {
   hits = [];
   await show(`<!doctype html><body>${app.html || ''}<style>${app.css || ''}</style><script>${app.js || ''}</script>`);
@@ -74,6 +101,11 @@ for (const [name, app] of Object.entries(ESCAPES)) {
   await show(buildAppDocument(app));
   report(open > 0 && hits.length === 0, `${name}: unprotected ${open} request(s), protected ${hits.length}`);
 }
+
+// A child window borrowed in the same tick, before anything could remove it.
+hits = [];
+await show(buildAppDocument({ js: `var f=document.createElement('iframe');document.body.appendChild(f);${peer('f.contentWindow')}` }));
+report(hits.length === 0, `webrtc through a child window: protected ${hits.length}`);
 
 const evalOk = await show(buildAppDocument({ js: `parent.parent.postMessage({type:'r',message:String(eval('6*7'))},'*')` }));
 report(evalOk.some((m) => m.message === '42'), 'eval still works');
@@ -92,6 +124,8 @@ report(thrown.some((m) => /tidakAda/.test(m.message)), 'a runtime error is repor
 
 await browser.close();
 canary.close();
+udp.close();
+tcp.close();
 host.close();
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);
