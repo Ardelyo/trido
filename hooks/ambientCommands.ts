@@ -2,7 +2,8 @@
  * Pure parsing of hands-free (ambient classroom) voice commands.
  *
  * Safety model (audit B4): the microphone hears the whole classroom, so NOTHING is executed or sent to the
- * paid AI unless the utterance starts with the wake word ("Trido", "Tri do", "Hey Trido"...). After the wake
+ * paid AI unless the utterance starts with the wake word ("Trido", "Hey Trido", or how speech recognition
+ * tends to mishear it), or the teacher is holding the talk key, or has just said the wake word alone. After the wake
  * word is stripped, commands must match the WHOLE remaining phrase (anchored regexes, never substring
  * matches), and destructive commands (clear board) need a spoken confirmation within 8 seconds.
  */
@@ -13,11 +14,15 @@ import type { MarkStyle } from '../types';
 export type MoveDirection = 'left' | 'right' | 'up' | 'down' | 'center';
 
 export const CONFIRM_WINDOW_MS = 8000;
+/** How long "Hey Trido" said alone waits for the command. */
+export const LISTEN_WINDOW_MS = 6000;
 
-export type PendingConfirm = { action: 'CLEAR_CANVAS'; expiresAt: number } | null;
+export type PendingConfirm = { action: 'CLEAR_CANVAS' | 'LISTEN'; expiresAt: number } | null;
 
 export type AmbientCommand =
   | { kind: 'none' }
+  /** The wake word alone: the next sentence is the command. */
+  | { kind: 'wake' }
   | { kind: 'timer'; seconds: number; label: string }
   | { kind: 'attendance' }
   | { kind: 'spin_wheel' }
@@ -62,9 +67,23 @@ export interface ParseResult {
   hadWakeWord: boolean;
 }
 
-// Wake word within the first three words: "Trido, ...", "Hai Trido ...", "tri do ...", "ok pak trido ...".
-const WAKE_WORD =
-  /^\s*(?:[\p{L}]+[,.!?\s]+){0,2}?(?:trido|tri[\s-]?do|tridho)(?![\p{L}\p{N}])[,.!?:;\s]*/iu;
+// Speech recognition does not know the name, so it writes what sounds close. Four levels of trust:
+/** Spellings of the name: anywhere in the first three words ("ok pak trido ..."). */
+const NAME_ITSELF = 'trido|tri[\\s-]?do|tridho|tridoh|tridu|trydo|treedo|tredo';
+/** Mishearings that are not words: at the start. */
+const GARBLED = 'ndro|hadro|nedro|drido|tidro|adro|edro';
+/** Real words: after "hai"/"ok", otherwise only for an exact command. */
+const REAL_WORDS = 'hidro|hydro|idro|trio|tiro';
+/** Names a student may have: only ever for an exact command. */
+const PEOPLE = 'hendro|indro|andro|rido|ridho';
+
+const GREETING = String.raw`(?:hey|hei|hai|hay|halo|hallo|okay|oke|ok)[,.!?\s]+`;
+const wake = (start: string, words: string) =>
+  new RegExp(String.raw`^\s*${start}(?:${words})(?![\p{L}\p{N}])[,.!?:;\s]*`, 'iu');
+
+const SAYS_TRIDO = wake(String.raw`(?:[\p{L}]+[,.!?\s]+){0,2}?`, NAME_ITSELF);
+const SURE = [SAYS_TRIDO, wake(`(?:${GREETING})?`, GARBLED), wake(GREETING, REAL_WORDS)];
+const MAYBE = wake(`(?:${GREETING})?`, `${REAL_WORDS}|${PEOPLE}`);
 
 const POLITE_PREFIX = /^(?:(?:tolong|coba|bisa|mohon|please|bantu(?:\s+saya)?|kamu|anda|dong)\s+)+/i;
 const POLITE_SUFFIX = /\s+(?:dong|donk|sekarang|please|saja|aja|ya)$/i;
@@ -163,15 +182,40 @@ const cleanPhrase = (phrase: string): string => {
   return out;
 };
 
+const commandIn = (words: string): AmbientCommand =>
+  matchCommand(cleanPhrase(normalizeSpokenNumbers(words.toLowerCase())));
+
+/**
+ * A fixed command said as at least two words. Single words ("lanjut", "berhenti") and clearing the
+ * board are everyday things to say to a pupil, so they are not enough on their own.
+ */
+function isClearCommand(words: string): boolean {
+  const { kind } = commandIn(words);
+  return words.trim().split(/\s+/).length > 1 && kind !== 'none' && kind !== 'confirm_request';
+}
+
 /** Strips the wake word (and greeting fillers before it). Returns null if the utterance has no wake word. */
 export function stripWakeWord(text: string): string | null {
-  const m = WAKE_WORD.exec(text);
-  if (!m) return null;
-  return text.slice(m[0].length).trim();
+  const sure = SURE.map((pattern) => pattern.exec(text)).find(Boolean);
+  if (sure) return text.slice(sure[0].length).trim();
+  const maybe = MAYBE.exec(text);
+  if (!maybe) return null;
+  const rest = text.slice(maybe[0].length).trim();
+  return isClearCommand(rest) ? rest : null;
 }
 
 export function hasWakeWord(text: string): boolean {
-  return WAKE_WORD.test(text);
+  return stripWakeWord(text) !== null;
+}
+
+/** The name itself was recognised: used to pick among the browser's guesses. */
+export function saysTrido(text: string): boolean {
+  return SAYS_TRIDO.test(text);
+}
+
+/** A command said without the wake word, worth telling the teacher why nothing happened. */
+export function isCommandWithoutWake(text: string): boolean {
+  return !hasWakeWord(text) && isClearCommand(text);
 }
 
 function matchBoardAndApp(phrase: string): AmbientCommand {
@@ -240,60 +284,66 @@ export function parseAmbientCommand(text: string, pending: PendingConfirm = null
   const original = (text || '').trim();
   const normalized = normalizeSpokenNumbers(original.toLowerCase());
 
-  // An expired confirmation is simply gone.
+  // An expired confirmation or wait is simply gone.
   const live: PendingConfirm = pending && now <= pending.expiresAt ? pending : null;
+  const waiting = live?.action === 'LISTEN';
+  const confirm = live && !waiting ? live : null;
 
   const restNormalized = stripWakeWord(normalized);
   const restOriginal = stripWakeWord(original);
   const hadWake = restNormalized !== null;
 
   // 1. Awaiting a spoken confirmation: "ya" confirms (wake word optional), "tidak/batal" cancels.
-  if (live) {
+  if (confirm) {
     const candidate = cleanPhraseForConfirm(hadWake ? restNormalized! : normalized);
     if (CONFIRM_YES.test(candidate)) {
-      return { command: { kind: 'confirmed', action: live.action }, pending: null, hadWakeWord: hadWake };
+      return { command: { kind: 'confirmed', action: 'CLEAR_CANVAS' }, pending: null, hadWakeWord: hadWake };
     }
     if (CONFIRM_NO.test(candidate)) {
       return { command: { kind: 'cancelled' }, pending: null, hadWakeWord: hadWake };
     }
     if (!hadWake) {
       // Background chatter neither confirms nor cancels; the confirmation just expires after 8 seconds.
-      return { command: { kind: 'none' }, pending: live, hadWakeWord: false };
+      return { command: { kind: 'none' }, pending: confirm, hadWakeWord: false };
     }
     // A new wake-word command replaces (and thereby cancels) the pending confirmation: fall through.
   }
 
-  // 2. No wake word -> never act (this is the core B4 protection).
-  if (!hadWake) return { command: { kind: 'none' }, pending: live, hadWakeWord: false };
+  // 2. No wake word -> never act (this is the core B4 protection), unless it was just said alone.
+  if (!hadWake && !waiting) return { command: { kind: 'none' }, pending: live, hadWakeWord: false };
 
-  const phrase = cleanPhrase(restNormalized!);
+  const phrase = cleanPhrase(hadWake ? restNormalized! : normalized);
+  const said = hadWake ? restOriginal || '' : original;
+  if (hadWake && !phrase) {
+    return { command: { kind: 'wake' }, pending: { action: 'LISTEN', expiresAt: now + LISTEN_WINDOW_MS }, hadWakeWord: true };
+  }
   const command = matchCommand(phrase);
 
   if (command.kind === 'confirm_request') {
     return {
       command,
       pending: { action: command.action, expiresAt: now + CONFIRM_WINDOW_MS },
-      hadWakeWord: true
+      hadWakeWord: hadWake
     };
   }
   if (command.kind !== 'none') {
     // Targets are looked up in the board's own words, so keep "dua" as "dua", not "2".
     if (command.kind === 'mark' || command.kind === 'move' || command.kind === 'focus') {
-      const spoken = matchCommand(cleanPhrase((restOriginal || '').toLowerCase()));
-      if (spoken.kind === command.kind) return { command: spoken, pending: null, hadWakeWord: true };
+      const spoken = matchCommand(cleanPhrase(said.toLowerCase()));
+      if (spoken.kind === command.kind) return { command: spoken, pending: null, hadWakeWord: hadWake };
     }
-    return { command, pending: null, hadWakeWord: true };
+    return { command, pending: null, hadWakeWord: hadWake };
   }
 
   // 3. Free-form, only after the wake word: a clear request for content goes to the assistant,
   //    anything else to the interpreter.
   if (phrase.length > 2) {
-    const chatText = cleanPhrase(restOriginal || phrase);
+    const chatText = cleanPhrase(said || phrase);
     const kind = AI_VERBS.test(phrase) || AI_KEYWORDS.test(phrase) ? 'ai' : 'unknown';
-    return { command: { kind, prompt: phrase, chatText }, pending: null, hadWakeWord: true };
+    return { command: { kind, prompt: phrase, chatText }, pending: null, hadWakeWord: hadWake };
   }
 
-  return { command: { kind: 'none' }, pending: null, hadWakeWord: true };
+  return { command: { kind: 'none' }, pending: hadWake ? null : live, hadWakeWord: hadWake };
 }
 
 function cleanPhraseForConfirm(phrase: string): string {

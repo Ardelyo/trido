@@ -16,8 +16,8 @@ const hasSpeechRecognition = () =>
  * words it hears, what Trido did, and the next lesson step. Mounted once, so every "Dengar"
  * button switches the same microphone.
  */
-export const VoiceHost: React.FC = () => {
-  const { isAmbientActive, interimCaption, toggleAmbient } = useAmbientListener();
+export const VoiceHost: React.FC<{ planning?: boolean }> = ({ planning }) => {
+  const { isAmbientActive, interimCaption, toggleAmbient, isTalking, startTalk, endTalk, cancelTalk } = useAmbientListener();
   const say = useVoice((s) => s.say);
   const pending = useVoice((s) => s.pending);
   const screen = useScreens((s) => s.screen);
@@ -32,20 +32,59 @@ export const VoiceHost: React.FC = () => {
     useVoice.setState({ active: isAmbientActive, heard: interimCaption, toggle: toggleAmbient });
   }, [isAmbientActive, interimCaption, toggleAmbient]);
 
+  // Hold right Alt to talk. Taken before the page sees it, and kept from opening the browser menu.
+  useEffect(() => {
+    let held = false;
+    const drop = () => {
+      if (!held) return;
+      held = false;
+      cancelTalk();
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'AltRight') {
+        // Another key means AltGr typing or a shortcut. Windows adds a left Ctrl of its own to AltGr.
+        if (e.code !== 'ControlLeft') drop();
+        return;
+      }
+      e.preventDefault();
+      if (held || e.repeat) return;
+      held = true;
+      // Commands act on the board, which the first screen covers.
+      if (planning) announce('Buka papan dulu, lalu tahan Alt kanan.');
+      else startTalk();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'AltRight') return;
+      e.preventDefault();
+      if (!held) return;
+      held = false;
+      endTalk();
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', drop);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', drop);
+    };
+  }, [startTalk, endTalk, cancelTalk, planning]);
+
   useEffect(() => {
     if (isAmbientActive && !hasSpeechRecognition()) {
       announce('Browser ini tidak punya pengenal suara, jadi rekaman dikirim ke server Trido untuk dikenali.');
     }
   }, [isAmbientActive]);
 
-  const text = interimCaption || say || (isAmbientActive ? 'Mendengarkan. Mulai dengan "Trido".' : '');
+  const idle = say || (isAmbientActive ? 'Mendengarkan. Mulai dengan "Trido", atau tahan Alt kanan.' : '');
+  const text = interimCaption || (isTalking ? 'Silakan bicara, lalu lepas Alt kanan.' : idle);
 
   return (
     <div className={`fixed ${teaching ? 'bottom-32' : 'top-24'} inset-x-0 z-[110] flex flex-col items-center gap-2 px-4 pointer-events-none font-sans`}>
       <div role="status" aria-live="polite">
         {text && (
-          <div className="pointer-events-auto flex items-center gap-3 max-w-[min(92vw,36rem)] pl-4 pr-1.5 py-1.5 bg-ink text-white rounded-full shadow-float">
-            {isAmbientActive && <Ear size={18} className="shrink-0 text-sun" />}
+          <div className={`pointer-events-auto flex items-center gap-3 max-w-[min(92vw,36rem)] pl-4 ${pending || isAmbientActive ? 'pr-1.5' : 'pr-5'} py-1.5 bg-ink text-white rounded-full shadow-float`}>
+            {(isAmbientActive || isTalking) && <Ear size={18} className="shrink-0 text-sun" />}
             <span className={`text-sm font-semibold line-clamp-2 py-2 ${interimCaption ? 'italic' : ''}`}>{text}</span>
             {pending && <Button variant="primary" onClick={cancelSend}>Batal</Button>}
             {isAmbientActive && <Button variant="secondary" onClick={() => { cancelSend(); toggleAmbient(); }}>Berhenti</Button>}

@@ -50,7 +50,8 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
       id: 'suara',
       title: 'Bicara dengan Trido',
       steps: [
-        { task: 'Nyalakan pendengar', how: 'Tekan tombol "Hey Trido" di bilah bawah, izinkan mikrofon, lalu selalu awali dengan "Trido".' },
+        { task: 'Tahan untuk bicara', how: 'Tahan Alt kanan, ucapkan perintahnya tanpa "Trido", lalu lepas. Paling tepat di kelas yang ramai.' },
+        { task: 'Nyalakan pendengar', how: 'Tekan tombol "Hey Trido" di bilah bawah, izinkan mikrofon, lalu awali dengan "Trido". Boleh berhenti sebentar sesudahnya.' },
         { task: 'Menunjuk di papan', how: 'Garis bawahi, lingkari, atau sorot kata atau kartu. Sentuh kartu dulu bila ingin bilang "ini".', say: 'Trido, lingkari klorofil' },
         { task: 'Memilih yang lain atau menghapus tanda', how: 'Tanda bisa juga diketuk untuk menghapusnya.', say: 'Trido, yang lain · Trido, hapus tanda' },
         { task: 'Mengikuti alur pelajaran', how: 'Trido menunjukkan langkah berikutnya dan menunggu Anda.', say: 'Trido, lanjut · Trido, kembali' },
@@ -116,7 +117,8 @@ export const GUIDE: Record<'id' | 'en', GuideSection[]> = {
       id: 'suara',
       title: 'Talk to Trido',
       steps: [
-        { task: 'Turn on listening', how: 'Press "Hey Trido" on the bottom bar, allow the microphone, and always start with "Trido".' },
+        { task: 'Hold to talk', how: 'Hold the right Alt key, say the command without "Trido", then let go. The surest way in a noisy room.' },
+        { task: 'Turn on listening', how: 'Press "Hey Trido" on the bottom bar, allow the microphone, and start with "Trido". A short pause after it is fine.' },
         { task: 'Point at the board', how: 'Underline, circle or highlight words or a card. Touch a card first to say "this".', say: 'Trido, circle chlorophyll' },
         { task: 'Pick another match or remove marks', how: 'You can also tap a mark to remove it.', say: 'Trido, the other one · Trido, remove marks' },
         { task: 'Follow the lesson', how: 'Trido shows the next step and waits for you.', say: 'Trido, next · Trido, back' },

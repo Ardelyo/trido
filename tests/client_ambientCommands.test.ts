@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAmbientCommand, stripWakeWord, hasWakeWord, CONFIRM_WINDOW_MS, PendingConfirm } from '../hooks/ambientCommands';
+import { parseAmbientCommand, stripWakeWord, hasWakeWord, CONFIRM_WINDOW_MS, LISTEN_WINDOW_MS, PendingConfirm } from '../hooks/ambientCommands';
 
 const kind = (text: string, pending: PendingConfirm = null, now = 1_000_000) => parseAmbientCommand(text, pending, now).command.kind;
 
@@ -173,5 +173,47 @@ describe('board and app commands (layer 1)', () => {
     for (const t of ['lingkari ini', 'buka pengaturan', 'lanjut', 'hapus tanda']) {
       expect(cmd(t), t).toEqual({ kind: 'none' });
     }
+  });
+});
+
+describe('wake word as speech recognition really writes it', () => {
+  it('accepts mishearings that are not words', () => {
+    for (const t of ['ndro buka kalkulator', 'Ndro, buka kalkulator', 'hadro buka kalkulator', 'hey ndro buka kalkulator', 'nedro buka kalkulator', 'tridu buka kalkulator', 'hai drido, buka kalkulator']) {
+      expect(kind(t), t).toBe('calculator');
+    }
+    expect(kind('Ndro, jelaskan fotosintesis')).toBe('ai');
+  });
+
+  it('accepts names and ordinary words only for an exact command', () => {
+    for (const t of ['Hendro, buka kalkulator', 'indro buka kalkulator', 'Ridho buka kalkulator', 'hidro buka kalkulator']) {
+      expect(kind(t), t).toBe('calculator');
+    }
+    for (const t of ['Hendro, jelaskan jawabanmu', 'hai Ridho, apa kabar', 'Indro maju ke depan', 'hidro artinya air', 'trio itu tiga orang']) {
+      expect(kind(t), t).toBe('none');
+    }
+    // "hai" before a word that is not a student's name means Trido.
+    expect(kind('hai trio, jelaskan gaya gravitasi')).toBe('ai');
+    expect(kind('hai Hendro, jelaskan jawabanmu')).toBe('none');
+    // What a teacher says to a student must not move the lesson or touch the board.
+    for (const t of ['Ridho, lanjut', 'Andro, berhenti', 'Hendro, kembali', 'Ridho, hapus papan']) {
+      expect(kind(t), t).toBe('none');
+    }
+  });
+});
+
+describe('"Hey Trido", a pause, then the command', () => {
+  const NOW = 9_000_000;
+
+  it('the wake word alone waits for the next sentence, once', () => {
+    const wake = parseAmbientCommand('Hey Trido', null, NOW);
+    expect(wake.command).toEqual({ kind: 'wake' });
+    const next = parseAmbientCommand('buka kalkulator', wake.pending, NOW + 3000);
+    expect(next.command).toEqual({ kind: 'calculator' });
+    expect(kind('buka kalkulator', next.pending, NOW + 4000)).toBe('none');
+  });
+
+  it('stops waiting after a few seconds', () => {
+    const wake = parseAmbientCommand('trido', null, NOW);
+    expect(kind('buka kalkulator', wake.pending, NOW + LISTEN_WINDOW_MS + 1)).toBe('none');
   });
 });
