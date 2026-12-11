@@ -178,7 +178,7 @@ function asTarget(raw: string): string | null {
 }
 
 const AI_KEYWORDS = /(?:peta\s+konsep|mindmap|diagram|kuis|quiz)/i;
-const AI_VERBS = /^(?:buat|buatkan|gambar|gambarkan|jelaskan|terangkan|ubah|edit|perbarui|tambahkan|rangkum|ringkas|apa|mengapa|kenapa|bagaimana|siapa|create|draw|explain|modify|update|what|how|why)(?![\p{L}\p{N}])/iu;
+const AI_VERBS = /^(?:siapkan|buat|buatkan|gambar|gambarkan|jelaskan|terangkan|ubah|edit|perbarui|tambahkan|rangkum|ringkas|apa|mengapa|kenapa|bagaimana|siapa|create|draw|explain|modify|update|what|how|why)(?![\p{L}\p{N}])/iu;
 
 const cleanPhrase = (phrase: string): string => {
   let out = phrase.trim();

@@ -62,6 +62,7 @@ describe('ambient anchored command matching (B4)', () => {
     expect(r.command.kind).toBe('ai');
     if (r.command.kind === 'ai') expect(r.command.chatText).toContain('sistem tata surya');
     expect(kind('Trido, buatkan lima soal kuis tentang fotosintesis')).toBe('ai');
+    expect(kind('Trido, siapkan pelajaran siklus air untuk kelas lima')).toBe('ai');
     expect(kind('Trido, ngomong-ngomong tadi malam hujan')).toBe('unknown');
     expect(kind('apa kabar semuanya')).toBe('none');
   });
