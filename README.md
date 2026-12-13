@@ -15,6 +15,10 @@
 - **📚 Documentation Hub:** [`docs/README.md`](./docs/README.md)
 - **🏆 Recognition:** **2nd Place Worldwide** — *Gemma 4 Good Hackathon by Google*
 
+<img src="docs/assets/trido-2-landing.jpg" alt="Halaman depan Trido 2.0 di trido.vercel.app: Ucapkan pelajarannya. Mainkan hasilnya." width="100%">
+
+*Trido 2.0 web landing at [trido.vercel.app](https://trido.vercel.app) — "Ucapkan pelajarannya. Mainkan hasilnya."*
+
 ---
 
 ## 1. The Story Behind Trido
