@@ -12,7 +12,7 @@
 
 - **🌐 Live Web App:** [trido.vercel.app](https://trido.vercel.app)
 - **🧑‍⚖️ Judging Trido 2.0?** Use the live web app: no install, no account, no key. See [`JURY_INSTALL_GUIDE.md`](./JURY_INSTALL_GUIDE.md).
-- **🪟 Windows desktop app (legacy v1):** the `.exe` on the [Releases page](https://github.com/Ardelyo/trido/releases) was built before Trido 2.0 and has no agent network. It is not code-signed, so Windows shows an "unknown publisher" warning.
+- **🪟 Windows desktop app (legacy v1):** no longer offered. It was built before Trido 2.0, had no agent network and was not code-signed, so the download was removed.
 - **📚 Documentation Hub:** [`docs/README.md`](./docs/README.md)
 - **🏆 Recognition:** **2nd Place Worldwide** — *Gemma 4 Good Hackathon by Google*
 
@@ -58,7 +58,7 @@ Open **`http://localhost:3000/?app=true`** for the Smartboard (or **`http://loca
 A local copy has no AI until you add a key: set `ANTHROPIC_API_KEY` in `.env` for the default agent AI, or add your own key in **Pengaturan → Asisten AI**. Never commit `.env`.
 
 ### Legacy — Windows desktop app (v1)
-The `.exe` on the [Releases page](https://github.com/Ardelyo/trido/releases) is Trido v1 (Gemma 4 Good era). It predates the agent network, the default AI and the new teaching flow, and it is not code-signed.
+The old Windows installer was Trido v1 (Gemma 4 Good era). It predated the agent network, the default AI and the new teaching flow, and it was not code-signed, so it is no longer offered. The Electron build scripts are still in the repo for anyone who wants to build a desktop app from source.
 
 ---
 

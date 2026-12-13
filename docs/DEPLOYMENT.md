@@ -49,8 +49,8 @@ Pushing a `v*` tag triggers [`.github/workflows/release.yml`](../.github/workflo
 cp "dist-release/Trido Setup 1.0.0.exe" "dist-release/Trido-Setup-1.0.0.exe"
 gh release upload v1.1.0 "dist-release/Trido-Setup-1.0.0.exe" --clobber
 ```
-Both `vercel.json` (`/download`) and the Landing Page download buttons point directly to:
-`https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe`
+> **Update (Dec 2026):** the `/download` redirect and the landing-page download button were removed.
+> The v1 installer predates Trido 2.0 and is no longer offered; the web app is the supported way to use Trido.
 
 ---
 
@@ -81,7 +81,6 @@ Trido includes serverless API routes under `api/` (`api/health.ts`, `api/ai/stat
 1. Import `Ardelyo/trido` into Vercel.
 2. Build Command: `npm run build` | Output Directory: `dist`.
 3. Configure optional Environment Variables in Vercel Project Settings (`GEMINI_API_KEY` or `GOOGLE_CLOUD_PROJECT`).
-4. Visiting `/download` on Vercel automatically redirects (`302`) to the latest `Trido-Setup-1.0.0.exe` on GitHub Releases.
 
 ---
 

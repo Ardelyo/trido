@@ -199,8 +199,6 @@ const id = {
     title: "Buka papannya. Ucapkan satu pelajaran.",
     sub: "Langsung di browser, tanpa membuat akun.",
     button: "Buka papan",
-    desktop: "Unduh untuk Windows",
-    desktopNote: "Aplikasi desktop masih versi 1.1 dan belum berisi pembaruan 2.0.",
     code: "Lihat kode di GitHub",
   },
   footer: {
@@ -409,8 +407,6 @@ const en: Dict = {
     title: "Open the board. Say one lesson.",
     sub: "Runs in your browser, no account needed.",
     button: "Open the board",
-    desktop: "Download for Windows",
-    desktopNote: "The desktop app is still version 1.1 and does not include the 2.0 changes.",
     code: "See the code on GitHub",
   },
   footer: {
@@ -424,6 +420,5 @@ export const dict = { id, en };
 export type Lang = keyof typeof dict;
 
 export const LINKS = {
-  desktop: "https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe",
   code: "https://github.com/Ardelyo/trido",
 };

@@ -61,7 +61,6 @@ npm run build                               # production build
 
 ## About the Windows .exe
 
-The `.exe` on the [Releases page](https://github.com/Ardelyo/trido/releases) is **Trido v1**, built for the
-Gemma 4 Good Hackathon. It does not include the agent network, the default AI or the new teaching flow,
-so please judge Trido 2.0 on the live site. The installer is not code-signed, so Windows shows an
-"unknown publisher" warning.
+The old Windows installer was **Trido v1**, built for the Gemma 4 Good Hackathon. It did not include the
+agent network, the default AI or the new teaching flow, and it was not code-signed, so it is no longer
+offered. Please judge Trido 2.0 on the live site.

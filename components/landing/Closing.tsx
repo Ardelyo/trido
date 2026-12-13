@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, ArrowUpRight, Download, Plus } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Plus } from "lucide-react";
 import { useI18n } from "./i18n";
 import { LangToggle } from "./Navbar";
 import { Heading, Logo, Magnetic, PressButton, launcher } from "./shared";
@@ -63,15 +63,10 @@ export function Cta({ onLaunchApp }: { onLaunchApp?: () => void }) {
               <ArrowUpRight size={20} className="transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </a>
           </Magnetic>
-          <a href={LINKS.desktop} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary", "group min-h-16 px-7 text-base transition active:scale-95")}>
-            <Download size={18} className="transition-transform duration-200 group-hover:translate-y-0.5" />
-            {c.desktop}
-          </a>
           <a href={LINKS.code} target="_blank" rel="noopener noreferrer" className={buttonClass("ghost", "min-h-16 px-5 text-base underline underline-offset-4")}>
             {c.code}
           </a>
         </div>
-        <p className="mt-4 text-sm text-ink/70">{c.desktopNote}</p>
       </div>
     </section>
   );

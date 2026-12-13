@@ -346,14 +346,6 @@ async function startServer() {
     res.status(200).json({ ok: true });
   });
 
-  app.get("/download", (_req, res) => {
-    const localExe = path.join(process.cwd(), "dist-release", "Trido Setup 1.0.0.exe");
-    if (fs.existsSync(localExe)) {
-      return res.download(localExe, "Trido-Setup-1.0.0.exe");
-    }
-    res.redirect("https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe");
-  });
-
   // Open agentic web: public agent files are readable by other sites (CORS), and the runtime's
   // sandbox worker runs under a locked-down CSP. Mirrors the "headers" block in vercel.json.
   const AGENT_PUBLIC = /^\/(agent-manifest\.json|trido_classroom\.network\.json|links\.json|agent-mcp\.json|\.well-known\/.+|knowledge\/.+)$/;
