@@ -66,3 +66,11 @@ lib/
 *service-account*.json
 *credentials*.json
 application_default_credentials.json
+
+# Release binaries belong on GitHub Releases, not in git
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.blockmap
+*.zip

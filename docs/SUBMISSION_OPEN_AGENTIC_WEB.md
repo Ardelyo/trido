@@ -36,7 +36,7 @@ needs, and a team of agents puts it on the board.
 | --- | --- |
 | Portable network (§2) | Data-only HOCON, published as resolved JSON; checked by the skill's builder |
 | Browser runtime (§3.1) | The reference runtime runs the graph; arguments are validated, an irreversible action asks first |
-| Site actions (§3.1) | 16 typed actions on the board; only the front agent may write |
+| Site actions (§3.1) | 17 typed actions (3 reads, 14 that act on the board); only the front agent may write |
 | Calling a peer (§3.2) | VoiceLoom, for text rewritten as short spoken sentences. A card shows the destination and the exact text before every call |
 | Being called (§3.4) | Public files send CORS headers; the bridge shares one read, the teaching knowledge search |
 | Inference (§4) | Default router on Trido's server, or bring your own key, kept in the browser and deletable |

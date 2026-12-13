@@ -1,69 +1,67 @@
-# 🏆 Trido — Judge & Evaluator Installation Guide
+# Trido 2.0 — Guide for Judges
 
-Welcome to the **Trido** evaluation guide. Trido is a voice-first, AI-powered smartboard designed with **Pak Damar** for inclusive, offline-capable classroom instruction.
+Trido is a voice-first classroom smartboard, built with Pak Damar, a teacher with motor disabilities.
+Its classroom agents plan a lesson and build it on the board, in the teacher's own browser.
 
----
+## Fastest: the live web app (recommended)
 
-## 🚀 Option 1: Standalone Windows Desktop App (`.exe`) *(Fastest — Zero Setup)*
+Open **[trido.vercel.app](https://trido.vercel.app)** in Chrome or Edge.
+No install, account or key is needed. The default AI is funded by the site and has daily limits.
+The interface is in Indonesian.
 
-No Node.js, Python, or terminal knowledge is required:
+1. Open the site and go to the board (**Buka papan**).
+2. Type: `Siapkan pelajaran siklus air untuk kelas 5` (prepare a water cycle lesson for grade 5).
+3. Check the preview, add it to the board, then press **Mulai mengajar** (start teaching).
+4. Type: `Pasang timer 10 menit` (set a 10 minute timer).
+5. Cross-site call, type: `Tanya VoiceLoom: jadikan ini kalimat pendek untuk dibacakan: Air laut menguap, menjadi awan, lalu turun sebagai hujan.`
+   Press **Izinkan sekali** (allow once) on the card that shows where the text goes.
+6. Optional, your own model: menu **...** > **Pengaturan** > **Asisten AI** > **Lanjutan**.
+   Your key stays in your browser and goes only to the provider you choose.
 
-1. **Download Installer:** [**Trido-Setup-1.0.0.exe (168 MB)**](https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe) *(or use `dist-release/Trido Setup 1.0.0.exe` if building locally)*.
-2. **Install & Launch:** Double-click `Trido-Setup-1.0.0.exe` and open **Trido** from your Desktop shortcut.
-3. **Start Teaching:** The tactile intro screen boots the embedded local server on port `3030` and opens the Smartboard workspace automatically.
+Voice (“Hey Trido”) uses the browser's own speech recognition, so it works best in Chrome and Edge.
 
----
+## Open agentic web files
 
-## ⚡ Option 2: 1-Click Localhost Launcher (`start.bat` on Windows)
+| What | Address |
+| --- | --- |
+| Network URL | https://trido.vercel.app/trido_classroom |
+| Manifest | https://trido.vercel.app/agent-manifest.json |
+| Network (JSON) | https://trido.vercel.app/trido_classroom.network.json |
+| Network (HOCON source) | https://trido.vercel.app/trido_classroom.hocon |
+| Peer links | https://trido.vercel.app/links.json |
+| Action bridge for other sites | https://trido.vercel.app/bridge/action-bridge.html |
 
-If you cloned or unzipped the source repository on Windows:
+More detail: [`docs/SUBMISSION_OPEN_AGENTIC_WEB.md`](docs/SUBMISSION_OPEN_AGENTIC_WEB.md).
 
-1. Double-click **`start.bat`** in the project root directory.
-2. `start.bat` automatically verifies Node.js, installs dependencies on first run (skipping redundant installs on subsequent launches), starts the server at `http://localhost:3000`, and opens Chrome/Edge directly to `http://localhost:3000/?app=true`.
+## Run it yourself (optional)
 
----
-
-## 🛠️ Option 3: Cross-Platform Terminal Launch (Windows / macOS / Linux)
+Needs Node.js 22.
 
 ```bash
-npm install
+git clone https://github.com/Ardelyo/trido.git
+cd trido
+npm ci
+cp .env.example .env
 npm run dev
 ```
-Open **`http://localhost:3000/?app=true`** in Chrome or Edge.
 
----
+Open `http://localhost:3000/?app=true`. A local copy has no AI until you add a key:
+set `ANTHROPIC_API_KEY` in `.env` for the default agent AI, or add your own key in the app's settings.
+On Windows, `start.bat` does the install and start for you.
 
-## 🧠 AI Model & API Key Configuration (Important Notice)
+Checks that run on every push (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
-Click the **Settings (⚙️)** icon in the left sidebar to choose your AI mode:
+```bash
+npm run check                               # TypeScript
+npx vitest run --exclude "tests/eval/**"    # 669 unit and integration tests
+npm run eval                                # agent evaluation and adversarial tests, no model or key
+npm run agentic:check && npm run agentic:test   # open agentic web build check and 17 network tests
+npm run build                               # production build
+```
 
-> ⚠️ **Evaluation Notice:** The built-in Cloud Demo (`gemma4good`) is currently enabled so judges can test Trido immediately out of the box, **but it will not be free forever**. For permanent, independent classroom use, we strongly recommend Option A or Option B below:
+## About the Windows .exe
 
-### Option A — Download Trido Local Models via Ollama (100% Free & Offline Forever)
-1. Install [Ollama](https://ollama.com).
-2. In Trido, open **Settings (⚙️) → Kecerdasan AI (AI Configuration)** and select **🏠 Ollama Lokal**.
-3. Choose **`trido-model:latest`** (9B Flagship) or **`trido-gemma:2b`** (Lightweight Edge) and click **"Unduh & Kalibrasi Model Lokal Otomatis (1-Klik)"** — or run in terminal:
-   ```bash
-   ollama pull trido-model:latest
-   ollama pull trido-gemma:2b
-   ```
-
-### Option B — Use Your Personal Google AI Studio API Key
-1. Get a free API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-2. In Trido, open **Settings (⚙️) → Kecerdasan AI**, select **✨ Gemini Cloud**, paste your `AIzaSy...` key, and click **Simpan (Save)**.
-
----
-
-## 🧪 Quick Evaluation Checklist
-
-1. **Instant Voice / Chat Reflex (<15ms Jev-1 Engine):**
-   - Open the **`Asisten`** sidebar (top-right button) or click the **Voice Island Mic** at the bottom.
-   - Type or say: `"Halo Trido, tolong pasang timer sepuluh menit"` -> Watch a 10:00 countdown timer appear immediately on the board.
-2. **Self-Healing Mermaid Mindmap Generation & In-Place Expansion:**
-   - Say or type: `"Buatkan peta konsep tentang sistem peredaran darah manusia"`.
-   - Follow up with: `"Tambahkan cabang gangguan peredaran darah pada peta konsep tadi"` -> Watch Trido update the existing mindmap **in-place** without creating a duplicate widget.
-3. **120 FPS Dragging & Multi-Page Synchronization:**
-   - Drag any widget across the board (zero-lag `translate3d` GPU compositing).
-   - Click **`+`** (bottom-left) to add Page 2, then switch back to Page 1 — all widgets and diagrams on Page 1 are preserved intact.
-4. **Multilingual Switching:**
-   - Open **Settings (⚙️) → Bahasa & Tema** and switch between **Bahasa Indonesia**, **English**, **Arabic**, **Chinese**, **Japanese**, and 6 other languages.
+The `.exe` on the [Releases page](https://github.com/Ardelyo/trido/releases) is **Trido v1**, built for the
+Gemma 4 Good Hackathon. It does not include the agent network, the default AI or the new teaching flow,
+so please judge Trido 2.0 on the live site. The installer is not code-signed, so Windows shows an
+"unknown publisher" warning.
