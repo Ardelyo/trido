@@ -1,51 +1,48 @@
-# Trido — AI-Powered Smartboard for Inclusive Classroom Education
+<p align="center"><a href="https://trido.vercel.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/lukis/banner-diam.webp"><img align="top" width="100%" src="docs/lukis/banner.webp" alt="teach out loud. Trido, an AI whiteboard run by voice, made with a teacher who has a motor disability."></picture></a><a href="https://trido.vercel.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/lukis/cara-kerja-diam.webp"><img align="top" width="100%" src="docs/lukis/cara-kerja.webp" alt="How Trido works. 1, say it: talk, type or drop in a document. 2, sort it: timer, zoom and undo run on the spot with no AI call, lessons go to the agents. 3, plan it: agents write the lesson, the quiz and the help each student needs. 4, show it: preview, add it to the board, teach. One undo takes it all back."></picture></a></p>
 
-[![CI — Typecheck, Test & Build](https://github.com/Ardelyo/trido/actions/workflows/ci.yml/badge.svg)](https://github.com/Ardelyo/trido/actions/workflows/ci.yml)
-[![Release v1.1.0](https://img.shields.io/badge/release-v1.1.0-1550aa?style=flat-square)](https://github.com/Ardelyo/trido/releases/latest)
-[![Live demo](https://img.shields.io/badge/live_demo-trido.vercel.app-ffcc00?style=flat-square&labelColor=0a1a3a)](https://trido.vercel.app)
-[![Tests](https://img.shields.io/badge/tests-669%20unit%20%2B%20157%20agent%20eval-10b981?style=flat-square)](#6-testing--quality-gates)
-[![License: MIT](https://img.shields.io/badge/license-MIT-0a1a3a?style=flat-square)](./LICENSE)
+<p align="center">
+  <a href="https://trido.vercel.app"><b>Open the board</b></a> &nbsp;·&nbsp;
+  <a href="JURY_INSTALL_GUIDE.md"><b>Guide for judges</b></a> &nbsp;·&nbsp;
+  <a href="docs/TEACHER_GUIDE.md"><b>Teacher guide</b></a> &nbsp;·&nbsp;
+  <a href="docs/README.md"><b>All docs</b></a>
+</p>
 
-> *"Technology is abundant. But the people who actually care about inclusion — those are rare."*
+**Trido** is a voice-first AI smartboard for teachers, above all for teachers with physical disabilities whom mouse-and-keyboard software leaves behind. Say what you want to teach. Trido plans it and builds it on the board.
 
-**Trido** (**Tri**: *Teacher, Student, Technology* + **Do**: *Make it work, make it matter*) is a voice-first, AI-powered spatial smartboard built for educators — especially teachers with physical disabilities whom standard mouse-and-keyboard software leaves behind.
+**2nd Place Worldwide**, Gemma 4 Good Hackathon by Google, 2026.
 
-- **🌐 Live Web App:** [trido.vercel.app](https://trido.vercel.app)
-- **🧑‍⚖️ Judging Trido 2.0?** Use the live web app: no install, no account, no key. See [`JURY_INSTALL_GUIDE.md`](./JURY_INSTALL_GUIDE.md).
-- **🪟 Windows desktop app (legacy v1):** no longer offered. It was built before Trido 2.0, had no agent network and was not code-signed, so the download was removed.
-- **📚 Documentation Hub:** [`docs/README.md`](./docs/README.md)
-- **🏆 Recognition:** **2nd Place Worldwide** — *Gemma 4 Good Hackathon by Google*
+[![CI](https://github.com/Ardelyo/trido/actions/workflows/ci.yml/badge.svg)](https://github.com/Ardelyo/trido/actions/workflows/ci.yml) [![Release v1.1.0](https://img.shields.io/badge/release-v1.1.0-1533D1?style=flat-square)](https://github.com/Ardelyo/trido/releases/latest) [![Tests](https://img.shields.io/badge/tests-669%20unit%20%2B%20157%20agent%20eval-1533D1?style=flat-square)](#testing) [![License: MIT](https://img.shields.io/badge/license-MIT-1533D1?style=flat-square)](./LICENSE)
 
-<img src="docs/assets/trido-2-landing.jpg" alt="Halaman depan Trido 2.0 di trido.vercel.app: Ucapkan pelajarannya. Mainkan hasilnya." width="100%">
+## It started with Pak Damar
 
-*Trido 2.0 web landing at [trido.vercel.app](https://trido.vercel.app) — "Ucapkan pelajarannya. Mainkan hasilnya."*
+> *"Technology is abundant. But the people who actually care about inclusion, those are rare."*
 
----
+**Pak Damar** (*Dadan Mochammad Ramdhan*) teaches Bahasa Indonesia in Bandung. He lives with physical disabilities that affect his hands and his legs. Most digital whiteboards expect someone who can click, drag, hold and type across tiny buttons, all at once. He shouldn't have to fight the software. He should just get to teach.
 
-## 1. The Story Behind Trido
+So we designed Trido with him, for his classroom:
 
-This project did not start from a pitch deck. It started from watching a real teacher in a real classroom.
+- **Hands-free.** *"Trido, buat peta konsep tentang fotosintesis."* A concept map appears. *"Pasang timer sepuluh menit."* The timer starts.
+- **It edits what's already there.** *"Tambahkan cabang baru pada peta konsep tadi"* adds a branch to the same diagram instead of making a second one.
+- **It can run without internet.** Local models through Ollama, and speech-to-text through Faster-Whisper, for schools with a weak connection.
 
-**Pak Damar** (*Dadan Mochammad Ramdhan*) is a Bahasa Indonesia teacher in Bandung, Indonesia. He teaches with passion, patience, and depth while living with physical disabilities affecting both his hands and legs. Most digital whiteboards assume a user who can simultaneously click, drag, hold, resize, and type across tiny UI controls. Pak Damar shouldn't have to work around inaccessible software — he should just be able to teach.
+The name is **Tri** (*teacher, student, technology*) + **Do** (*make it work, make it matter*).
 
-We co-designed Trido with Pak Damar for real classroom instruction:
-- **Zero-Touch Hands-Free Voice Control:** Speak naturally (`"Trido, buat peta konsep tentang fotosintesis"`, `"Pasang timer sepuluh menit"`).
-- **Continuous In-Place Board Mutation:** Say `"Tambahkan cabang baru pada peta konsep tadi"` and Trido updates the existing diagram in-place instead of dumping duplicate widgets.
-- **100% Offline Local AI Capability:** Works without internet in Indonesian schools using local Ollama (`trido-model:latest`, `trido-gemma:2b`, `gemma4:e2b`, `ornith-1.5:9b`) and offline Faster-Whisper speech-to-text.
+<img src="docs/assets/trido-2-landing.jpg" alt="The Trido 2.0 landing page: Ucapkan pelajarannya. Mainkan hasilnya." width="100%">
 
----
+## Try it
 
-## 2. Quick Start
+**In the browser, recommended for judges.** Open **[trido.vercel.app](https://trido.vercel.app)** in Chrome or Edge. No install, no account, no key: the site pays for the default AI, with daily limits. Then type or say:
 
-### Option A — Live web app *(recommended for judges)*
-Open **[trido.vercel.app](https://trido.vercel.app)** in Chrome or Edge. No install, account or key is needed: the default AI is funded by the site, with daily limits. Step-by-step test: [`JURY_INSTALL_GUIDE.md`](./JURY_INSTALL_GUIDE.md).
+```text
+Siapkan pelajaran siklus air untuk kelas 5
+```
 
-### Option B — 1-Click Localhost Launcher (`start.bat` on Windows)
-1. Clone or unzip this repository.
-2. Double-click **`start.bat`**.
-3. It checks Node.js, installs dependencies on first run, starts the server on `http://localhost:3000`, and opens the Smartboard in Chrome/Edge.
+The full walkthrough is in [`JURY_INSTALL_GUIDE.md`](./JURY_INSTALL_GUIDE.md).
 
-### Option C — Developer CLI (Windows / macOS / Linux)
+**On Windows.** Clone or unzip this repo and double-click **`start.bat`**. It checks Node.js, installs what it needs on the first run, and opens the board.
+
+**From the command line.**
+
 ```bash
 git clone https://github.com/Ardelyo/trido.git
 cd trido
@@ -53,26 +50,23 @@ npm install
 cp .env.example .env
 npm run dev
 ```
-Open **`http://localhost:3000/?app=true`** for the Smartboard (or **`http://localhost:3000`** for the Landing Page).
 
-A local copy has no AI until you add a key: set `ANTHROPIC_API_KEY` in `.env` for the default agent AI, or add your own key in **Pengaturan → Asisten AI**. Never commit `.env`.
+Open `http://localhost:3000/?app=true` for the board, or `http://localhost:3000` for the landing page. A local copy has no AI until you add a key: set `ANTHROPIC_API_KEY` in `.env`, or add your own key in **Pengaturan → Asisten AI**. Never commit `.env`.
 
-### Legacy — Windows desktop app (v1)
-The old Windows installer was Trido v1 (Gemma 4 Good era). It predated the agent network, the default AI and the new teaching flow, and it was not code-signed, so it is no longer offered. The Electron build scripts are still in the repo for anyone who wants to build a desktop app from source.
+The old Windows desktop app was Trido v1. It came before the agent network and was not code-signed, so it is no longer offered. The Electron build scripts are still in the repo.
 
----
-
-## 3. AI Model & API Key Configuration
-
-Trido supports a **Hybrid Cloud + 100% Offline Local AI** architecture configurable directly from **Settings (⚙️) → AI Configuration**:
+## Pick your AI
 
 | Mode | Model(s) | Requirements | Cost & Privacy |
 |------|----------|--------------|----------------|
-| **🏠 Ollama Local (Offline)** | `gemma4:e2b` (download from Settings), or `trido-model` / `trido-gemma:2b` built from `scripts/` | [Ollama](https://ollama.com) installed locally | Free; the fallback assistant runs offline |
-| **✨ Google Gemini Cloud** | `gemini-3.8-flash` (Default)<br>`gemini-2.5-flash` / `gemini-2.5-pro` | Personal [Google AI Studio API Key](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`) | Free tier available; key stored locally in browser |
-| **🌐 Claude (hosted site)** | `claude-haiku-5-5` for commands, `claude-sonnet-5-5` for writing lessons and questions | `ANTHROPIC_API_KEY` on the server | Funded by the publisher, with daily limits |
+| **Ollama, on your machine** | `gemma4:e2b` (download from Settings), or `trido-model` / `trido-gemma:2b` built from `scripts/` | [Ollama](https://ollama.com) installed locally | Free; the fallback assistant runs offline |
+| **Google Gemini** | `gemini-3.8-flash` (Default)<br>`gemini-2.5-flash` / `gemini-2.5-pro` | Personal [Google AI Studio API Key](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`) | Free tier available; key stored locally in browser |
+| **Claude (the hosted site)** | `claude-haiku-5-5` for commands, `claude-sonnet-5-5` for writing lessons and questions | `ANTHROPIC_API_KEY` on the server | Funded by the publisher, with daily limits |
 
-### Pulling Local Trido Models via Ollama
+<details>
+<summary><b>Pull the local Trido models</b></summary>
+<br>
+
 ```bash
 ollama pull ornith-1.5:9b && ollama create trido-model -f scripts/Modelfile.trido-model
 # or lightweight edge model (2.5 GB):
@@ -80,9 +74,15 @@ ollama pull gemma4:e2b
 ```
 *(Settings can download `gemma4:e2b` for you.)*
 
----
+</details>
 
-## 3a. Open Agentic Web (Agen Kelas)
+## Under the hood
+
+A request takes one of two roads. Things a teacher does all day, like timers, zoom and undo, go through **Jev-1**, a rule-based reflex that answers in under 15 ms without calling a model. Everything else goes to the agents: `trido_assistant` works the board and hands the writing to `lesson_designer`, `assessment_designer` and `inclusion_coach`. Facts are cited with numbered sources, and one request is always one undo.
+
+<details>
+<summary><b>Open agentic web: the network, its actions, and the default AI</b></summary>
+<br>
 
 Trido is an [open agentic website](https://github.com/cognizant-ai-labs/agentic-web). Its classroom agent network is published as data and runs **in the teacher's browser**. Every request typed or spoken in **Asisten** runs through the agent network, on the site's default AI (no key needed) or on the teacher's own key if one is set. A request with an image or document attached goes to Trido's server AI.
 
@@ -126,7 +126,11 @@ npm run agentic:check   # same checks, no writes
 npm run agentic:test    # runtime checks with a scripted model and a Wikipedia fixture (no LLM or network calls)
 ```
 
-## 4. System Architecture
+</details>
+
+<details>
+<summary><b>System architecture</b></summary>
+<br>
 
 ```text
 Teacher Input (Voice / Hands-Free / Chat / Document Upload)
@@ -147,13 +151,15 @@ Teacher Input (Voice / Hands-Free / Chat / Document Upload)
 ```
 
 ### Key Architectural Highlights
-- **120 FPS Tactile Minimalism:** GPU-composited `translate3d(-50%, -50%, 0)` DOM widget overlay (`components/DomOverlay.tsx`) with `transition: none` during `requestAnimationFrame` drag/resize.
-- **5-Layer Zero-Syntax-Error Mermaid Engine (`utils/mermaidSanitizer.ts`):** Deterministically strips unescaped parentheses, brackets, colons, and Markdown bullets in mindmap child nodes, enforces a single `root((Title))` node, quotes special flowchart labels, and self-heals corrupted diagrams automatically.
+- **Smooth dragging:** GPU-composited `translate3d(-50%, -50%, 0)` DOM widget overlay (`components/DomOverlay.tsx`) with `transition: none` during `requestAnimationFrame` drag/resize.
+- **5-layer Mermaid sanitizer (`utils/mermaidSanitizer.ts`):** Deterministically strips unescaped parentheses, brackets, colons, and Markdown bullets in mindmap child nodes, enforces a single `root((Title))` node, quotes special flowchart labels, and self-heals corrupted diagrams automatically.
 - **Multilingual & UN Language Support (`utils/translations.ts`):** Full interface and voice (STT/TTS) localization across **11 languages** (`id`, `en`, `ar`, `zh`, `fr`, `ru`, `es`, `ja`, `ko`, `de`, `pt`) + offline Faster-Whisper (`server/whisperService.py`) for 99+ languages.
 
----
+</details>
 
-## 5. Project Structure
+<details>
+<summary><b>Project structure</b></summary>
+<br>
 
 ```text
 trido/
@@ -206,9 +212,9 @@ trido/
 └── docs/                           # Comprehensive technical, pedagogical & research documentation
 ```
 
----
+</details>
 
-## 6. Testing & Quality Gates
+## Testing
 
 All pull requests and commits to `main` are validated by [`.github/workflows/ci.yml`](./.github/workflows/ci.yml):
 
@@ -221,9 +227,7 @@ npm run build          # Build production frontend & PWA bundle (dist/)
 npm run build:electron:win  # Package Windows installer (dist-release/Trido Setup 1.0.0.exe)
 ```
 
----
-
-## 7. Documentation Hub
+## Documentation
 
 See **[`docs/README.md`](./docs/README.md)** for the full index. Key documents:
 
@@ -236,9 +240,7 @@ See **[`docs/README.md`](./docs/README.md)** for the full index. Key documents:
 | **AI Research & Models** | [`docs/TRIDO_MODEL_FINE_TUNING_RESEARCH_REPORT.md`](./docs/TRIDO_MODEL_FINE_TUNING_RESEARCH_REPORT.md) | Teacher-Student distillation (`trido-model:latest` & `trido-gemma:2b`) & benchmarks |
 | **Governance & Security** | [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`SECURITY.md`](./SECURITY.md) · [`CHANGELOG.md`](./CHANGELOG.md) | Contribution rules, security architecture & release changelog |
 
----
-
-## 8. License & Official Copyright
+## License and copyright
 
 ```text
 TRIDO 2026
@@ -250,3 +252,13 @@ Copyright (c) 2026 TRIDO by Ardellio Satria Anindito
 - **Source Code & Software:** Licensed under the [MIT License](./LICENSE).
 - **Documentation & Research Deliverables:** Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **AI Models:** Gemma models are subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+
+<p align="center"><a href="https://github.com/Ardelyo"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/lukis/penutup-diam.webp"><img align="top" width="100%" src="docs/lukis/penutup.webp" alt="There's more. Other projects by Ardellio are listed below."></picture></a></p>
+
+- [**OurCreativity**](https://github.com/Ardelyo/ourcreativity): bikin bareng. A community of young Indonesian creators.
+- [**Hidro**](https://github.com/Ardelyo/hidro-web): ngomong aja. A voice assistant for Windows, in Indonesian.
+- [**KursorIn**](https://github.com/Ardelyo/kursorin2): mouse pensiun. Move the cursor with your head, eyes and hands.
+- [**repomd**](https://github.com/Ardelyo/repomd): satu repo, satu file. A whole repo in one Markdown file.
+- [**Halio**](https://github.com/Ardelyo/halio): eh, cek dulu. A message checker for families.
+
+<sub>Illustrations painted with Python code, with help from AI. Archive photo (grass): Alfred Stieglitz, Art Institute of Chicago.</sub>
