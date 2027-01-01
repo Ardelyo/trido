@@ -1,3 +1,4 @@
+import { heardUiCommand } from './voiceUi';
 import { useTeaching } from './teaching';
 import { create } from 'zustand';
 import { useStore } from '../store';
@@ -112,7 +113,9 @@ export function nextLessonStep(dir: 'next' | 'prev' = 'next'): Result {
  * Answers Trido is waiting for. "batal" needs no wake word (it only stops things); saying yes to
  * a follow-up does, because a whole class answers "iya".
  */
-export function answerWaiting(text: string): boolean {
+export function answerWaiting(text: string, held = false): boolean {
+  const onScreen = heardUiCommand(text, held);
+  if (onScreen) { announce(onScreen.say); return true; }
   const words = text.trim().toLowerCase().replace(/[.!?]+$/, '');
   if (/^(?:batal|batalkan|cancel)$/.test(words)) return cancelSend();
   if (offerUntil > Date.now() && /^(?:(?:hey|hai|ok)[,\s]+)?trido[,\s]+(?:ya|iya|yes|boleh)$/.test(words)) {

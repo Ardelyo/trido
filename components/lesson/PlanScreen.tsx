@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowRight, FileText } from 'lucide-react';
+import { ArrowRight, Ear, FileText } from 'lucide-react';
 import { useStore } from '../../store';
 import { useAiStatusView } from '../../services/aiStatus';
+import { useVoice } from '../../services/voice';
 import { planPrompt } from '../../services/lesson';
 import { Logo } from '../landing/shared';
 import { Button } from '../ui/Button';
@@ -42,6 +43,8 @@ export const PlanScreen: React.FC<Props> = ({ onRun, onBoard, current, onResume,
   const ai = useAiStatusView((s) => s.status);
   const sessions = useStore((s) => s.sessions);
   const currentSessionId = useStore((s) => s.currentSessionId);
+  const micOn = useVoice((s) => s.active);
+  const toggleMic = useVoice((s) => s.toggle);
   const [topic, setTopic] = useState('');
   const [grade, setGrade] = useState('Kelas 5');
   const [minutes, setMinutes] = useState(70);
@@ -71,6 +74,12 @@ export const PlanScreen: React.FC<Props> = ({ onRun, onBoard, current, onResume,
           <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">
             Mau mengajar <span className="rounded-control bg-sun px-2 box-decoration-clone">apa hari ini?</span>
           </h1>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button variant="secondary" pressed={micOn} onClick={() => toggleMic()} icon={<Ear size={20} />} className="min-h-14 px-5 text-base">
+              {micOn ? 'Mikrofon menyala' : 'Nyalakan “Hey Trido”'}
+            </Button>
+            <span className="text-sm text-ink/65">Lalu ucapkan “Trido, buat pelajaran siklus air untuk kelas 5”.</span>
+          </div>
           <form onSubmit={(e) => { e.preventDefault(); if (topic.trim() && ai.ready) onRun(planPrompt(topic, grade, minutes)); }}>
             <label htmlFor="plan-topic" className="mt-5 block text-sm font-semibold">Topik pelajaran</label>
             <input

@@ -28,6 +28,7 @@ const calculatorOpen = () => useStore.getState().isCalculatorOpen;
 const rec = () => FakeRecognition.instances[0];
 
 beforeEach(() => {
+  localStorage.clear(); // the microphone choice is remembered between visits
   FakeRecognition.instances = [];
   (window as any).SpeechRecognition = FakeRecognition;
   useStore.setState({ isHandsFreeListening: false, isVoiceListening: false, isCalculatorOpen: false });

@@ -127,10 +127,10 @@ const renderContent = (el: DomElementState) => {
         );
       case 'SPIN_WHEEL':
       case 'RODA_ACAK':
-        return <SpinWheelTool config={config as any} />;
+        return <SpinWheelTool config={config as any} onChange={(patch) => patchConfig(el.id, patch)} />;
       case 'SCOREBOARD':
       case 'PAPAN_SKOR':
-        return <ScoreboardTool config={config as any} />;
+        return <ScoreboardTool config={config as any} onChange={(patch) => patchConfig(el.id, patch)} />;
       case 'MATH_GRAPH':
       case 'GRAFIK_MATEMATIKA':
         return <MathGraphTool config={config as any} />;
@@ -456,6 +456,12 @@ const WidgetFrame: React.FC<WidgetFrameProps> = ({
       )}
     </>
   );
+};
+
+/** Merge a widget's own edits into its saved config, reading the newest one at call time. */
+const patchConfig = (id: string, patch: Record<string, unknown>) => {
+  const current = useStore.getState().domElements[id]?.config;
+  useStore.getState().updateDomElement(id, { config: { ...normalizeWidgetConfig(current), ...patch } });
 };
 
 export const DomOverlay: React.FC = () => {

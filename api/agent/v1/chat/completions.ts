@@ -18,6 +18,7 @@ export default async function handler(req: any, res: any) {
     origin: req.headers?.origin,
     host: req.headers?.host,
     cookie: req.headers?.cookie,
+    oidcToken: req.headers?.['x-vercel-oidc-token'],
     body: readBody(req),
     signal: controller.signal,
   });

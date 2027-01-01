@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
@@ -338,6 +339,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             remarkPlugins={[remarkMath, remarkGfm]}
             rehypePlugins={[rehypeKatex]}
             components={{
+              img: SafeImage,
               h1: ({ node, ...props }) => (
                 <h1 className="text-lg font-bold text-ink mt-2 mb-2 pb-1 border-b border-ink/10" {...props} />
               ),

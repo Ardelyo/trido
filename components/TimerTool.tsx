@@ -59,6 +59,8 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
   const cfgIsActive = parsedConfig.isActive;
   const cfgAlarmAt = parsedConfig.alarmAt;
   const cfgVisualPie = parsedConfig.isVisualPie;
+  // A timer started by voice counts from that moment, also after a page change or reload.
+  const startedAt = Number((config as any)?.startedAt) || 0;
 
   const [mode, setMode] = useState<Mode>(cfgMode || 'TIMER');
 
@@ -97,6 +99,14 @@ export const TimerTool: React.FC<TimerToolProps> = ({ config }) => {
     }
     if (cfgVisualPie !== undefined) setIsVisualPie(cfgVisualPie);
   }, [cfgMode, cfgSeconds, cfgIsActive, cfgAlarmAt, cfgVisualPie]);
+
+  useEffect(() => {
+    if (!startedAt || !cfgSeconds) return;
+    const left = cfgSeconds - Math.floor((Date.now() - startedAt) / 1000);
+    setTimeLeft(left > 0 ? left : cfgSeconds);
+    setIsActive(left > 0);
+    setRunId(r => r + 1);
+  }, [startedAt, cfgSeconds]);
 
   // Clock Update + wall-clock alarm
   useEffect(() => {

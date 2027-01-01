@@ -117,7 +117,7 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    loadSessions();
+    void loadSessions().then(() => useStore.getState().restoreLastBoard());
   }, []); // Only run once on mount
 
   useEffect(() => {
@@ -172,6 +172,17 @@ const App: React.FC = () => {
     offeredAssistant.current = true;
     if (window.innerWidth >= 1200 && !useStore.getState().isAiDrawerOpen) toggleAiDrawer();
   }, [teachPhase, isViewer, onLesson]);
+
+  // Said on the first screen: move to the board, where the answer appears.
+  useEffect(() => {
+    const show = () => {
+      if (useTeaching.getState().phase !== 'rencanakan') return;
+      openEditor();
+      if (!useStore.getState().isAiDrawerOpen) toggleAiDrawer();
+    };
+    window.addEventListener('execute-voice-prompt', show);
+    return () => window.removeEventListener('execute-voice-prompt', show);
+  }, [openEditor, toggleAiDrawer]);
 
   const askAssistant = async (prompt: string) => {
     if (useTeaching.getState().phase === 'rencanakan') openEditor();

@@ -4,9 +4,11 @@ import reactHooks from 'eslint-plugin-react-hooks';
 
 // Intentionally lenient: surfaces debt as warnings so CI stays green while we pay it down.
 export default tseslint.config(
-  { ignores: ['dist/**', 'dist-electron/**', 'dist-release/**', 'public/**', 'tools/**', 'node_modules/**', 'scripts/**', 'api/**/*.js'] },
+  { ignores: ['dist/**', 'dist-electron/**', 'dist-release/**', 'dist-server/**', 'public/**', 'tools/**', 'node_modules/**', 'scripts/**', 'api/**/*.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  // Plain Node scripts have no type checker to know their globals.
+  { files: ['tests/**/*.mjs'], languageOptions: { globals: { console: 'readonly', process: 'readonly', fetch: 'readonly', URL: 'readonly', Response: 'readonly', Request: 'readonly', Headers: 'readonly', setTimeout: 'readonly', AbortController: 'readonly', Buffer: 'readonly', TextDecoder: 'readonly', TextEncoder: 'readonly' } } },
   {
     plugins: { 'react-hooks': reactHooks },
     rules: {

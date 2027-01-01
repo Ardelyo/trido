@@ -1,3 +1,5 @@
+> **Catatan lama (v1.1.0, 2026).** Installer Windows di bawah ini lebih tua dari perbaikan keamanan Desember 2026 dan tidak lagi ditawarkan. Pakai [trido.vercel.app](https://trido.vercel.app) atau jalankan dari sumber.
+
 # 🚀 Trido v1.1.0 — Official Desktop (`.exe`), 120 FPS Smartboard & Self-Healing Mermaid Release
 
 Welcome to **Trido v1.1.0**! This release packages the complete voice-first AI Smartboard into a standalone Windows desktop installer (`Trido-Setup-1.0.0.exe`), introduces the 5-Layer Self-Healing Mermaid Mindmap Engine, and completes a comprehensive 54-point security and performance audit.
@@ -8,7 +10,6 @@ Welcome to **Trido v1.1.0**! This release packages the complete voice-first AI S
 
 | Platform | Asset | Description |
 |----------|-------|-------------|
-| **🪟 Windows Desktop Installer** | [**`Trido-Setup-1.0.0.exe`**](https://github.com/Ardelyo/trido/releases/latest/download/Trido-Setup-1.0.0.exe) | **Recommended (168 MB):** 1-click Windows x64 installer. Compatible with Windows 11 Smart App Control. No Node.js or terminal required. |
 | **🪟 Windows 1-Click Localhost** | `start.bat` (in repo) | Fast local launcher for source checkouts — auto-detects running server and opens `http://localhost:3000/?app=true`. |
 
 ---

@@ -218,10 +218,12 @@ function summarize(el: DomElementState): string {
   if (t === 'QUIZ_APP') return `${Array.isArray(c.questions) ? c.questions.length : 0} questions`;
   if (t === 'ATTENDANCE' || t === 'PRESENSI') {
     const list = Array.isArray(c.students) ? c.students : [];
-    return `${list.length} students: ${list.map((s: any) => `${s.name} (${s.status || '-'})`).join(', ')}`.slice(0, 400);
+    // Students' names and health stay on this device: the model sees only the counts.
+    const count = (status: string) => list.filter((s: any) => (s.status || 'H') === status).length;
+    return `${list.length} students: ${count('H')} present, ${count('I')} excused, ${count('S')} sick, ${count('A')} absent`;
   }
   if (t === 'SCOREBOARD') return (Array.isArray(c.teams) ? c.teams : []).map((x: any) => `${x.name}: ${x.score}`).join(', ');
-  if (t === 'SPIN_WHEEL') return (Array.isArray(c.items) ? c.items : []).join(', ').slice(0, 280);
+  if (t === 'SPIN_WHEEL') return `${Array.isArray(c.items) ? c.items.length : 0} entries`;
   if (t === 'TODOLIST') return (Array.isArray(c.tasks) ? c.tasks : []).map((x: any) => `${x.completed ? '[x]' : '[ ]'} ${x.text}`).join('; ').slice(0, 280);
   if (t === 'TIMER') return `${c.mode || 'TIMER'} ${c.seconds ? `${c.seconds}s` : ''}`.trim();
   return '';

@@ -103,7 +103,7 @@ const SharePage: React.FC<ShareDialogProps> = ({ onClose, roomId, canvasRef }) =
             </div>
           ) : (
             <p className="text-sm text-ink/75">
-              Di versi web, papan dikirim sebagai gambar atau PDF. Menonton langsung dari HP siswa tersedia di aplikasi Trido untuk komputer, saat berada di Wi-Fi yang sama.
+              Di versi web, papan dikirim sebagai gambar atau PDF. Menonton langsung dari HP siswa belum tersedia di sini.
             </p>
           )}
         </section>

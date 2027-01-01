@@ -134,7 +134,8 @@ export function consentRequest(info: { peerLabel?: string; peerOrigin?: string; 
     message: `Asisten ingin bertanya ke ${who}. Hanya teks di bawah yang dikirim; papan dan daftar siswa tidak ikut.`,
     details: [
       ['Situs', where],
-      ['Yang dikirim', sent.length > 400 ? `${sent.slice(0, 400)}…` : sent || '(tidak ada teks)'],
+      // Every word that will be sent is shown (the dialog scrolls).
+      ['Yang dikirim', sent || '(tidak ada teks)'],
     ] as Array<[string, string]>,
     confirmLabel: 'Izinkan sekali',
     cancelLabel: 'Jangan',
