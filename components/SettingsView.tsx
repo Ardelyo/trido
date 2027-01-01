@@ -31,7 +31,8 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
   { id: 'data', label: 'Data Anda', icon: <Database size={16} /> },
 ];
 
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'];
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-2.5-pro'];
+const SERVER_MODEL_TIERS = [['hemat', 'Hemat'], ['seimbang', 'Seimbang'], ['pintar', 'Paling pintar']] as const;
 const current = (model?: string) => (!model || model === 'gemini-3.7-flash' ? 'gemini-3.8-flash' : model);
 
 /** Settings take effect as they are changed: there is no Save button to forget. */
@@ -232,15 +233,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               <div className="space-y-5 pb-6">
                 {showSiteModel && (
                   <>
-                    <Field label="Model AI Trido" hint="Otomatis: Haiku untuk perintah, Sonnet untuk menyusun pelajaran dan soal.">
+                    <Field label="Model AI Trido" hint="Otomatis: Flash-Lite untuk perintah, Flash untuk menyusun pelajaran dan soal. Makin pintar modelnya, makin cepat jatah harian habis.">
                       {(id) => (
                         <select id={id} className={inputClass} value={agents.serverModel} onChange={(e) => agents.setConfig({ serverModel: e.target.value })}>
                           <option value="">Otomatis</option>
-                          {SERVER_AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                          {SERVER_MODEL_TIERS.map(([tier, title]) => (
+                            <optgroup key={tier} label={title}>
+                              {SERVER_AI_MODELS.filter((m) => m.tier === tier && !(m.retires && Date.now() >= Date.parse(m.retires))).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                            </optgroup>
+                          ))}
                         </select>
                       )}
                     </Field>
-                    <Choice label="Waktu berpikir" value={agents.serverEffort} options={[['', 'Otomatis'], ['low', 'Cepat'], ['medium', 'Lebih teliti']]} onChange={(serverEffort) => agents.setConfig({ serverEffort })} />
+                    <Choice label="Waktu berpikir" value={agents.serverEffort} options={[['', 'Otomatis'], ['low', 'Cepat'], ['medium', 'Lebih teliti'], ['high', 'Paling teliti']]} onChange={(serverEffort) => agents.setConfig({ serverEffort })} />
                   </>
                 )}
                 {(local || !agents.enabled) && (
@@ -387,6 +392,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose }) => {
               </div>
             </Group>
             )}
+            <Group title="Privasi" hint="Papan, daftar kelas, dan kunci AI disimpan di perangkat ini. Saat AI dipakai, permintaan Anda dan isi papan yang relevan dikirim ke Google (Gemini) atau penyedia yang Anda pilih; presensi hanya dikirim sebagai jumlah, tanpa nama. Suara dikenali oleh layanan pembuat browser. Jangan menulis data pribadi siswa dalam permintaan.">
+              <a href="https://github.com/Ardelyo/trido/blob/main/docs/PRIVASI.md" target="_blank" rel="noreferrer" className={buttonClass('ghost')}>Baca selengkapnya</a>
+            </Group>
             <Group title="Hapus data di perangkat ini" hint="Menghapus semua papan tersimpan dan kunci AI. Tidak bisa dibatalkan.">
               <Button onClick={handleClearAllData} icon={<Trash2 size={16} />} className="border-rose-300 text-rose-700 hover:bg-rose-50">{t('clearAllLocalData', 'Hapus semua data')}</Button>
             </Group>

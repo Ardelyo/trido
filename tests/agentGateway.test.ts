@@ -1,12 +1,13 @@
 // @vitest-environment node
 /**
- * The default-AI gateway. Claude is always a pretend fetch here: no test reaches the real API.
+ * The default-AI gateway. Google is always a pretend fetch here: no test reaches a real API.
  */
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  buildClaudeRequest,
   buildUpstreamPayload,
+  buildVertexRequest,
+  CLASSROOM_RULE,
   gatewayConfig,
   gatewayStatus,
   handleAgentChat,
@@ -15,60 +16,55 @@ import {
   trialChoice,
   WRITER_ROLES,
 } from '../server/agentGateway';
-import { toClaudeMessages, unpackId } from '../server/claudeChat';
+import { cleanMessages, NO_SIGNATURE, usageFrom } from '../server/geminiWire';
+import { SERVER_AI_MODELS } from '../constants';
 
+const NOW = Date.parse('2027-01-05T10:00:00Z');
 const savedEnv = { ...process.env };
 beforeEach(() => {
-  for (const key of Object.keys(process.env)) if (/^(AGENT_|ANTHROPIC_)/.test(key)) delete process.env[key];
-  process.env.ANTHROPIC_API_KEY = 'test-key-not-real';
+  for (const key of Object.keys(process.env)) if (/^(AGENT_|GCP_|GOOGLE_|VERTEX_|VERCEL)/.test(key)) delete process.env[key];
+  process.env.VERTEX_PROJECT_ID = 'demo-project';
+  process.env.GCP_WORKLOAD_PROVIDER = '//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/v';
+  process.env.GCP_SERVICE_ACCOUNT = 'web@demo-project.iam.gserviceaccount.com';
   resetGatewayLimits();
 });
 afterAll(() => { process.env = savedEnv; });
 
 const ask = { messages: [{ role: 'system', content: 'You help.' }, { role: 'user', content: 'hai' }] };
 
-interface Sent { url: string; headers: Headers; body: any }
-const message = (content: unknown[], stop = 'end_turn') => ({
-  id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content, stop_reason: stop,
-  usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 3 },
-});
+interface Sent { url: string; body: any; headers: Headers }
+const completion = (message: object, finish = 'stop', usage = { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1200 }) =>
+  ({ id: 'c1', object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', ...message }, finish_reason: finish }], usage });
 
-/** A pretend Claude that records what it was sent. */
-function claude(reply: (body: any) => Response = () => Response.json(message([{ type: 'text', text: 'Halo!' }]))) {
+const sse = (chunks: object[], end = true) =>
+  new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + (end ? 'data: [DONE]\n\n' : ''), { headers: { 'content-type': 'text/event-stream' } });
+
+/** A pretend Google: sign-in, the model, and the counter database. */
+function google(reply: (body: any) => Response = () => Response.json(completion({ content: 'Halo!' }))) {
   const sent: Sent[] = [];
+  const counters = new Map<string, number>();
   const fetchImpl = (async (url: any, init: any) => {
-    const body = JSON.parse(String(init.body));
-    sent.push({ url: String(url), headers: new Headers(init.headers), body });
+    const u = String(url);
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (u.startsWith('https://sts.googleapis.com')) return Response.json({ access_token: 'federated' });
+    if (u.startsWith('https://iamcredentials.googleapis.com')) return Response.json({ accessToken: 'lent', expireTime: '2099-01-01T00:00:00Z' });
+    if (u.startsWith('https://firestore.googleapis.com')) {
+      return Response.json({ writeResults: body.writes.map((w: any) => {
+        const name = w.update.name as string;
+        const total = (counters.get(name) ?? 0) + Number(w.updateTransforms[0].increment.integerValue);
+        counters.set(name, total);
+        return { transformResults: [{ integerValue: String(total) }] };
+      }) });
+    }
+    sent.push({ url: u, body, headers: new Headers(init.headers) });
     return reply(body);
   }) as typeof fetch;
-  return { sent, fetchImpl };
+  const spent = () => [...counters.entries()].find(([k]) => k.includes('/usage/all-'))?.[1] ?? 0;
+  return { sent, counters, fetchImpl, spent };
 }
 
-const sse = (events: any[]) =>
-  new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
-
-/** The stream events of a reply made of these blocks; stop = null leaves it unfinished. */
-const stream = (blocks: any[], stop: string | null = 'end_turn') => sse([
-  { type: 'message_start', message: { ...message([]), stop_reason: null } },
-  ...blocks.flatMap((block, index) => {
-    const start = block.type === 'text' ? { type: 'text', text: '' }
-      : block.type === 'thinking' ? { type: 'thinking', thinking: '', signature: '' }
-        : block.type === 'tool_use' ? { ...block, input: {} } : block;
-    const deltas = block.type === 'text' ? [{ type: 'text_delta', text: block.text }]
-      : block.type === 'thinking' ? [{ type: 'signature_delta', signature: block.signature }]
-        : block.type === 'tool_use' ? [{ type: 'input_json_delta', partial_json: JSON.stringify(block.input).slice(0, 4) }, { type: 'input_json_delta', partial_json: JSON.stringify(block.input).slice(4) }]
-          : [];
-    return [
-      { type: 'content_block_start', index, content_block: start },
-      ...deltas.map((delta) => ({ type: 'content_block_delta', index, delta })),
-      { type: 'content_block_stop', index },
-    ];
-  }),
-  ...(stop ? [{ type: 'message_delta', delta: { stop_reason: stop }, usage: { output_tokens: 9 } }, { type: 'message_stop' }] : []),
-]);
-
-const run = (input: Partial<Parameters<typeof handleAgentChat>[0]>, f: typeof fetch, now = Date.now()) =>
-  handleAgentChat({ ip: '1.1.1.1', origin: 'https://trido.vercel.app', host: 'trido.vercel.app', body: ask, ...input }, f, now);
+const run = (input: Partial<Parameters<typeof handleAgentChat>[0]>, f: typeof fetch, now = NOW) =>
+  handleAgentChat({ ip: '1.1.1.1', origin: 'https://trido.vercel.app', host: 'trido.vercel.app', oidcToken: 'vercel-jwt', body: ask, ...input }, f, now);
 
 const readStream = async (result: { body: unknown }) => {
   const text = await new Response(result.body as ReadableStream).text();
@@ -78,221 +74,219 @@ const readStream = async (result: { body: unknown }) => {
     text,
     content: deltas.map((d) => d.content ?? '').join(''),
     calls: deltas.flatMap((d) => d.tool_calls ?? []),
-    finish: chunks.flatMap((c) => c.choices.map((x: any) => x.finish_reason)).filter(Boolean),
-    usage: chunks.find((c) => c.usage)?.usage,
   };
 };
 
 const errorOf = (result: { body: unknown }) => JSON.parse(String(result.body)).error;
 
 describe('who may use it', () => {
-  it('is available only with a key and the switch on', () => {
+  it('needs a project and the switch on', () => {
     expect(gatewayStatus()).toEqual({ available: true });
     process.env.AGENT_GATEWAY = 'off';
     expect(gatewayStatus()).toEqual({ available: false, reason: 'disabled' });
     delete process.env.AGENT_GATEWAY;
-    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.VERTEX_PROJECT_ID;
     expect(gatewayStatus()).toEqual({ available: false, reason: 'not_configured' });
+  });
+
+  it('stays off on the hosted site without a shared budget', () => {
+    process.env.VERCEL = '1';
+    expect(gatewayStatus()).toEqual({ available: false, reason: 'not_configured' });
+    process.env.AGENT_BUDGET_DB = 'limits';
+    expect(gatewayStatus()).toEqual({ available: true });
   });
 
   it('accepts its own origin and local development, nothing else', () => {
     expect(originAllowed('https://trido.vercel.app', 'trido.vercel.app')).toBe(true);
     expect(originAllowed('http://localhost:5173', 'localhost:3000')).toBe(true);
     expect(originAllowed('https://evil.example', 'trido.vercel.app')).toBe(false);
+    expect(originAllowed(undefined, 'localhost:3000')).toBe(true);
+    process.env.VERCEL = '1';
+    expect(originAllowed(undefined, 'trido.vercel.app')).toBe(false);
   });
 
   it('sends nothing when off, foreign or malformed', async () => {
-    const { sent, fetchImpl } = claude();
+    const { sent, fetchImpl } = google();
     expect((await run({ origin: 'https://evil.example' }, fetchImpl)).status).toBe(403);
     expect((await run({ body: { messages: [] } }, fetchImpl)).status).toBe(400);
+    expect((await run({ body: { messages: [{ role: 'system', content: 'x' }] } }, fetchImpl)).status).toBe(400);
     process.env.AGENT_GATEWAY = 'off';
     expect((await run({}, fetchImpl)).status).toBe(503);
     expect(sent).toHaveLength(0);
   });
 
-  it('stops at the per-minute, per-day and site-wide limits', async () => {
-    const { sent, fetchImpl } = claude();
+  it('limits calls per minute', async () => {
+    const { fetchImpl } = google();
     process.env.AGENT_RATE_PER_MIN = '2';
-    for (let i = 0; i < 2; i++) expect((await run({}, fetchImpl, 1_000)).status).toBe(200);
-    expect(errorOf(await run({}, fetchImpl, 1_000)).code).toBe('rate_limited');
-
-    resetGatewayLimits();
-    process.env.AGENT_DAILY_PER_IP = '1';
-    await run({}, fetchImpl);
-    expect(errorOf(await run({}, fetchImpl)).code).toBe('daily_limit');
-
-    resetGatewayLimits();
-    process.env.AGENT_DAILY_PER_IP = '9';
-    process.env.AGENT_DAILY_GLOBAL = '1';
-    await run({ ip: '2.2.2.2' }, fetchImpl);
-    expect(errorOf(await run({ ip: '3.3.3.3' }, fetchImpl)).code).toBe('global_daily_limit');
-    expect(sent).toHaveLength(4);
+    for (let i = 0; i < 2; i++) expect((await run({}, fetchImpl)).status).toBe(200);
+    expect(errorOf(await run({}, fetchImpl)).code).toBe('rate_limited');
   });
 
-  it('caps the whole site at 300 calls a day unless told otherwise', () => {
-    expect(gatewayConfig().globalDaily).toBe(300);
+  it('defaults to two dollars a day and an eighth of it per visitor', () => {
+    expect(gatewayConfig()).toMatchObject({ dailyUsd: 2, clientDailyUsd: 0.25 });
   });
 });
 
-describe('what is sent to Claude', () => {
+describe('the daily budget', () => {
+  beforeEach(() => { process.env.AGENT_BUDGET_DB = 'limits'; });
+
+  it('counts what a call really cost, thinking included', async () => {
+    const { fetchImpl, spent } = google();
+    await run({}, fetchImpl);
+    // 1000 input at $0.30/M and 200 output (total minus prompt) at $2.50/M, in millionths.
+    expect(spent()).toBe(800);
+  });
+
+  it('stops one visitor at their share and the site at its cap, before calling the model', async () => {
+    process.env.AGENT_DAILY_USD = '0.05';
+    process.env.AGENT_CLIENT_DAILY_USD = '0.022';
+    const big = () => Response.json(completion({ content: 'x' }, 'stop', { prompt_tokens: 0, completion_tokens: 8000, total_tokens: 8000 }));
+    const { sent, fetchImpl } = google(big); // 8000 out at $2.50/M = $0.02 a call
+    expect((await run({}, fetchImpl)).status).toBe(200);
+    expect(errorOf(await run({}, fetchImpl)).code).toBe('daily_limit');
+    expect((await run({ ip: '2.2.2.2' }, fetchImpl)).status).toBe(200);
+    expect(errorOf(await run({ ip: '3.3.3.3' }, fetchImpl)).code).toBe('global_daily_limit');
+    expect(sent).toHaveLength(2);
+  });
+
+  it('charges more for a dearer model', async () => {
+    const { fetchImpl, spent } = google();
+    await run({ cookie: 'trido_ai=gemini-4-argon:low' }, fetchImpl);
+    expect(spent()).toBe(1000 * 4 + 200 * 20);
+  });
+
+  it('gives the money back when Google refuses, and spends nothing without a counter', async () => {
+    const refused = google(() => new Response('{"error":{}}', { status: 429 }));
+    expect((await run({}, refused.fetchImpl)).status).toBe(429);
+    expect(refused.spent()).toBe(0);
+
+    resetGatewayLimits();
+    const sent: string[] = [];
+    const broken = (async (url: any, init: any) => {
+      const u = String(url);
+      if (u.startsWith('https://firestore.googleapis.com')) return new Response('', { status: 500 });
+      if (u.startsWith('https://sts.')) return Response.json({ access_token: 'a' });
+      if (u.startsWith('https://iamcredentials.')) return Response.json({ accessToken: 'b', expireTime: '2099-01-01T00:00:00Z' });
+      sent.push(u + init);
+      return Response.json(completion({ content: 'x' }));
+    }) as typeof fetch;
+    expect((await run({}, broken)).status).toBe(503);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('does not keep visitor addresses', async () => {
+    const { fetchImpl, counters } = google();
+    await run({ ip: '203.0.113.9' }, fetchImpl);
+    expect([...counters.keys()].join(' ')).not.toContain('203.0.113.9');
+  });
+});
+
+describe('what is sent to Gemini', () => {
   const network = JSON.parse(readFileSync('public/trido_classroom.network.json', 'utf8'));
   const instructions = (name: string): string => network.tools.find((t: any) => t.name === name).instructions;
   const modelFor = (system: string) =>
-    buildClaudeRequest({ messages: [{ role: 'system', content: system }, { role: 'user', content: 'x' }], max_tokens: 100 }).model;
+    buildVertexRequest({ messages: [{ role: 'system', content: system }, { role: 'user', content: 'x' }], tools: [], toolsOff: false, maxTokens: 100 }).model;
 
-  it('uses Sonnet for the agents that write material and Haiku for the rest', () => {
+  it('uses the stronger model for the agents that write material and the cheap one for the rest', () => {
     for (const name of ['lesson_designer', 'assessment_designer']) {
       expect(instructions(name), name).toMatch(WRITER_ROLES);
-      expect(modelFor(instructions(name))).toBe('claude-sonnet-5-5');
+      expect(modelFor(instructions(name))).toBe('google/gemini-3.8-flash');
     }
-    for (const name of ['trido_assistant', 'inclusion_coach']) expect(modelFor(instructions(name))).toBe('claude-haiku-5-5');
+    for (const name of ['trido_assistant', 'inclusion_coach']) expect(modelFor(instructions(name))).toBe('google/gemini-3.5-flash-lite');
   });
 
-  it('asks for medium effort, caching and drop-on-edited-thinking, with the key in its header', async () => {
-    const { sent, fetchImpl } = claude();
-    await run({ body: { ...ask, model: 'someone-elses-model', temperature: 1.5, reasoning_effort: 'max' } }, fetchImpl);
-    const { body, headers, url } = sent[0];
-    expect(url).toContain('/v1/messages');
-    expect(headers.get('authorization')).toBe('Bearer test-key-not-real');
-    expect(headers.get('anthropic-beta')).toBe('thinking-binding-controls-2026-08-01');
-    expect(body).toEqual({
-      model: 'claude-haiku-5-5',
+  it('signs in with the borrowed account and adds the classroom rule', async () => {
+    const { sent, fetchImpl } = google();
+    await run({ body: { ...ask, model: 'someone-elses-model', temperature: 1.5, extra_body: { x: 1 } } }, fetchImpl);
+    expect(sent[0].url).toBe('https://aiplatform.googleapis.com/v1/projects/demo-project/locations/global/endpoints/openapi/chat/completions');
+    expect(sent[0].headers.get('authorization')).toBe('Bearer lent');
+    expect(sent[0].body).toEqual({
+      model: 'google/gemini-3.5-flash-lite',
+      messages: [{ role: 'system', content: CLASSROOM_RULE }, ...ask.messages],
       max_tokens: 8192,
-      system: 'You help.',
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'hai' }] }],
-      thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
-      output_config: { effort: 'medium' },
-      cache_control: { type: 'ephemeral' },
     });
   });
 
-  it('turns on the safety-refusal fallback for Sonnet only', async () => {
-    const { sent, fetchImpl } = claude();
-    await run({ cookie: 'trido_ai=claude-sonnet-5-5:low' }, fetchImpl);
-    expect(sent[0].body).toMatchObject({ model: 'claude-sonnet-5-5', fallbacks: 'default', output_config: { effort: 'low' } });
-    expect(sent[0].headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
+  it('offers every listed model and nothing else', () => {
+    for (const m of SERVER_AI_MODELS) expect(trialChoice(`trido_ai=${m.id}:high`, NOW)).toEqual({ model: m.id, effort: 'high' });
+    expect(trialChoice('trido_ai=gemini-9-secret:max', NOW)).toEqual({ model: undefined, effort: undefined });
+    expect(trialChoice('trido_ai=gemini-3.6-flash:', Date.parse('2027-02-01'))).toEqual({ model: undefined, effort: undefined });
   });
 
-  it('ignores a cookie naming anything the site does not offer', () => {
-    expect(trialChoice('trido_ai=claude-opus-5-5:max')).toEqual({ model: undefined, effort: undefined });
-    expect(trialChoice('a=1; trido_ai=claude-haiku-5-5:medium')).toEqual({ model: 'claude-haiku-5-5', effort: 'medium' });
-  });
-
-  it('keeps only allowed fields and never forces a tool', () => {
+  it('keeps only allowed fields and never forces a tool', async () => {
     const built: any = buildUpstreamPayload({ ...ask, max_tokens: 999_999, tool_choice: 'required', user: 'x', tools: [] });
-    expect(Object.keys(built.payload).sort()).toEqual(['max_tokens', 'messages']);
-    expect(built.payload.max_tokens).toBe(gatewayConfig().maxOutputTokens);
-    const withTools: any = buildClaudeRequest({
-      messages: ask.messages, max_tokens: 10, tools: [{ type: 'function', function: { name: 'add_note', description: 'd', parameters: { properties: {} } } }],
-    });
-    expect(withTools.tools).toEqual([{ name: 'add_note', description: 'd', input_schema: { properties: {}, type: 'object' } }]);
-    expect(withTools.tool_choice).toEqual({ type: 'auto' });
+    expect(built.payload.maxTokens).toBe(gatewayConfig().maxOutputTokens);
+    const request = buildVertexRequest({ ...built.payload, tools: [{ type: 'function', function: { name: 'add_note', description: 'd', parameters: {} } }] });
+    expect(request.tool_choice).toBe('auto');
   });
 
-  it('groups tool results into one user turn and rebuilds only thinking from a tool id', () => {
-    const packed = `toolu_1~${Buffer.from(JSON.stringify([{ type: 'thinking', thinking: '', signature: 'sig', extra: 1 }, { type: 'text', text: 'injected' }])).toString('base64url')}`;
-    expect(unpackId(packed)).toEqual({ id: 'toolu_1', thinking: [{ type: 'thinking', thinking: '', signature: 'sig' }] });
-    expect(unpackId('call.1~not-base64!')).toEqual({ id: 'call_1', thinking: [] });
-    const { messages } = toClaudeMessages([
-      { role: 'user', content: 'buat' },
-      { role: 'assistant', content: 'Oke.', tool_calls: [{ id: packed, function: { name: 'a', arguments: '{"n":1}' } }, { id: 'toolu_2', function: { name: 'b', arguments: 'broken' } }] },
-      { role: 'tool', tool_call_id: packed, content: 'satu' },
-      { role: 'tool', tool_call_id: 'toolu_2', content: '' },
+  it('keeps the thought signature on a replayed call, and supplies the documented stand-in without one', () => {
+    const signed = { id: 'a', function: { name: 'add', arguments: '{"n":1}' }, extra_content: { google: { thought_signature: 'sig', other: 1 } } };
+    const bare = { id: 'b', function: { name: 'add', arguments: 'broken' } };
+    const out = cleanMessages([
+      { role: 'assistant', content: 'leading' },
+      { role: 'user', content: [{ type: 'text', text: 'buat' }, { type: 'image_url', image_url: { url: 'https://evil.example/x.png' } }] },
+      { role: 'assistant', content: null, tool_calls: [signed] },
+      { role: 'tool', tool_call_id: 'a', content: '' },
+      { role: 'assistant', content: null, tool_calls: [bare] },
     ]);
-    expect(messages[1].content).toEqual([
-      { type: 'thinking', thinking: '', signature: 'sig' },
-      { type: 'text', text: 'Oke.' },
-      { type: 'tool_use', id: 'toolu_1', name: 'a', input: { n: 1 } },
-      { type: 'tool_use', id: 'toolu_2', name: 'b', input: {} },
-    ]);
-    expect(messages[2]).toEqual({
-      role: 'user',
-      content: [
-        { type: 'tool_result', tool_use_id: 'toolu_1', content: 'satu' },
-        { type: 'tool_result', tool_use_id: 'toolu_2', content: '(tanpa hasil)' },
-      ],
-    });
+    expect(out[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'buat' }] });
+    expect(out[1].tool_calls[0].extra_content).toEqual({ google: { thought_signature: 'sig' } });
+    expect(out[2].content).toBe('(tanpa hasil)');
+    expect(out[3].tool_calls[0]).toMatchObject({ function: { arguments: '{}' }, extra_content: { google: { thought_signature: NO_SIGNATURE } } });
   });
 });
 
 describe('what comes back to the browser', () => {
+  beforeEach(() => { process.env.AGENT_BUDGET_DB = 'limits'; });
   const streamed = { ...ask, stream: true };
-  const tool = { type: 'tool_use', id: 'toolu_1', name: 'add_note', input: { title: 'Air' } };
+  const call = { index: 0, id: 'call_1', type: 'function', function: { name: 'add_note', arguments: '{"title":"Air"}' }, extra_content: { google: { thought_signature: 'sig' } } };
+  const usage = { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1200 };
 
-  it('answers a plain request as a chat completion', async () => {
-    const result = await run({}, claude().fetchImpl);
-    const body = JSON.parse(String(result.body));
-    expect(body.choices[0]).toMatchObject({ message: { content: 'Halo!' }, finish_reason: 'stop' });
-    expect(body.usage).toEqual({ prompt_tokens: 13, completion_tokens: 5, total_tokens: 18 });
-  });
-
-  it('streams text, then complete tool calls that carry the thinking', async () => {
-    const result = await run({ body: streamed }, claude(() => stream([
-      { type: 'thinking', signature: 'sig-1' }, { type: 'text', text: 'Saya tambahkan.' }, tool,
-    ], 'tool_use')).fetchImpl);
+  it('passes a stream on as it is and settles the cost before closing', async () => {
+    const g = google(() => sse([
+      { choices: [{ index: 0, delta: { content: 'Saya tambahkan.' } }] },
+      { choices: [{ index: 0, delta: { tool_calls: [call] } }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage },
+    ]));
+    const result = await run({ body: streamed }, g.fetchImpl);
     expect(result.headers['Content-Type']).toContain('text/event-stream');
     const out = await readStream(result);
     expect(out.content).toBe('Saya tambahkan.');
-    expect(out.calls).toHaveLength(1);
-    expect(out.calls[0].function).toEqual({ name: 'add_note', arguments: '{"title":"Air"}' });
-    expect(unpackId(out.calls[0].id)).toEqual({ id: 'toolu_1', thinking: [{ type: 'thinking', thinking: '', signature: 'sig-1' }] });
-    expect(out.finish).toEqual(['tool_calls']);
-    expect(out.usage.completion_tokens).toBe(9);
+    expect(out.calls).toEqual([call]);
     expect(out.text.endsWith('data: [DONE]\n\n')).toBe(true);
+    expect(g.sent[0].body.stream_options).toEqual({ include_usage: true });
+    expect(g.spent()).toBe(800);
   });
 
-  it('runs no tool after a refusal or an unfinished reply', async () => {
-    const refused = await readStream(await run({ body: streamed }, claude(() => stream([tool], 'refusal')).fetchImpl));
-    expect(refused.calls).toEqual([]);
-    expect(refused.content).toContain('tidak bisa membantu');
-    expect(refused.finish).toEqual(['content_filter']);
-
-    const cut = await readStream(await run({ body: streamed }, claude(() => stream([tool], null)).fetchImpl));
-    expect(cut.calls).toEqual([]);
-    expect(cut.content).toContain('terputus');
-  });
-
-  it('says so when the answer ran out of room, and runs none of its tools', async () => {
-    for (const blocks of [[{ type: 'thinking', signature: 's' }], [tool]]) {
-      const out = await readStream(await run({ body: streamed }, claude(() => stream(blocks, 'max_tokens')).fetchImpl));
-      expect(out.content).toContain('terpotong');
+  it('says when a reply was cut off or refused, and hands over no half tool call', async () => {
+    for (const [reason, words] of [['length', 'terpotong'], ['content_filter', 'tidak bisa membantu']]) {
+      const out = await readStream(await run({ body: streamed }, google(() => sse([
+        { choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: reason }], usage },
+      ])).fetchImpl));
+      expect(out.content).toContain(words);
       expect(out.calls).toEqual([]);
-      expect(out.finish).toEqual(['length']);
     }
   });
 
-  const refusal = (status: number, message: string) => () =>
-    Response.json({ type: 'error', error: { type: 'x', message } }, { status, headers: { 'retry-after': '0', 'x-should-retry': 'false' } });
-
-  it.each([
-    [401, 'invalid x-api-key SECRET-DETAIL'],
-    [403, 'SECRET-DETAIL'],
-    [400, 'Your credit balance is too low. SECRET-DETAIL'],
-  ])('stops calling for a while after HTTP %i about the key or credit', async (status, text) => {
-    const { sent, fetchImpl } = claude(refusal(status, text));
-    const first = await run({ body: streamed }, fetchImpl, 1_000);
-    expect(first.status).toBe(503);
-    expect(String(first.body)).not.toContain('SECRET-DETAIL');
-    expect(gatewayStatus(2_000)).toEqual({ available: false, reason: 'paused' });
-    expect((await run({}, fetchImpl, 2_000)).status).toBe(503);
-    expect(sent).toHaveLength(1);
-    expect(gatewayStatus(11 * 60_000 + 1_000)).toEqual({ available: true });
+  it('says when the stream broke, and keeps the money held', async () => {
+    const g = google(() => sse([{ choices: [{ index: 0, delta: { content: 'Se' } }] }], false));
+    const out = await readStream(await run({ body: streamed }, g.fetchImpl));
+    expect(out.content).toContain('terputus');
+    expect(g.spent()).toBeGreaterThan(10_000);
   });
 
-  it('writes why Claude rejected a request to the server log, not to the browser', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const result = await run({}, claude(refusal(400, 'thinking.block_binding: Extra inputs are not permitted')).fetchImpl);
-    expect(JSON.stringify(log.mock.calls)).toContain('thinking.block_binding');
-    expect(String(result.body)).not.toContain('block_binding');
-    log.mockRestore();
+  it('never passes the provider\'s own error text on, and pauses after a refused sign-in', async () => {
+    const g = google(() => new Response('{"error":{"message":"secret detail"}}', { status: 403 }));
+    const result = await run({}, g.fetchImpl);
+    expect(result.status).toBe(503);
+    expect(String(result.body)).not.toContain('secret detail');
+    expect(gatewayStatus(NOW)).toEqual({ available: false, reason: 'paused' });
+    expect(gatewayStatus(NOW + 11 * 60_000)).toEqual({ available: true });
   });
 
-  it('hides other provider errors without pausing', async () => {
-    for (const [from, to] of [[429, 429], [400, 400], [500, 502], [529, 502]]) {
-      const result = await run({}, claude(refusal(from, 'SECRET-DETAIL')).fetchImpl);
-      expect(result.status, `${from}`).toBe(to);
-      expect(String(result.body)).not.toContain('SECRET-DETAIL');
-    }
-    expect(gatewayStatus()).toEqual({ available: true });
+  it('reads billed output as total minus prompt', () => {
+    expect(usageFrom(usage)).toEqual({ input: 1000, output: 200 });
+    expect(usageFrom(undefined)).toBeNull();
   });
 });

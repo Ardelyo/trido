@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { SERVER_AI_COOKIE } from '../constants';
+import { SERVER_AI_COOKIE, SERVER_AI_MODELS } from '../constants';
 import { useStore } from '../store';
 
 /**
@@ -44,7 +44,7 @@ export interface AgentConfig {
   lessonPreview: 'ask' | 'always';
   /** Trido's own AI only: which model and how long it thinks. Empty = the site's default. */
   serverModel: string;
-  serverEffort: '' | 'low' | 'medium';
+  serverEffort: '' | 'low' | 'medium' | 'high';
 }
 
 interface AgentConfigState extends AgentConfig {
@@ -67,7 +67,10 @@ function load(): AgentConfig {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
     if (!raw) return withProvider(DEFAULTS, false);
     const parsed = JSON.parse(raw);
-    return withProvider({ ...DEFAULTS, ...(parsed && typeof parsed === 'object' ? parsed : {}) }, true);
+    const config: AgentConfig = { ...DEFAULTS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+    // A model the site no longer offers goes back to automatic.
+    if (!SERVER_AI_MODELS.some((m) => m.id === config.serverModel)) config.serverModel = '';
+    return withProvider(config, true);
   } catch {
     return DEFAULTS;
   }

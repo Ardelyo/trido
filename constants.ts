@@ -69,11 +69,37 @@ export const CONFIG = {
   },
 } as const;
 
-/** Models a visitor may try on Trido's own AI. The server accepts nothing outside these lists. */
-export const SERVER_AI_MODELS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (cepat)' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (teliti)' },
+/**
+ * Gemini models Trido's own AI (Vertex) offers. The server accepts nothing outside this list.
+ * Prices are Google's global list price in USD per million tokens (checked 2027-01-01) and are what
+ * the daily budget is counted with. `retires` is Google's announced shutdown date.
+ */
+export interface ServerAiModel {
+  id: string;
+  label: string;
+  tier: 'hemat' | 'seimbang' | 'pintar';
+  input: number;
+  output: number;
+  retires?: string;
+}
+export const SERVER_AI_MODELS: ReadonlyArray<ServerAiModel> = [
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', tier: 'hemat', input: 0.3, output: 2.5 },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', tier: 'hemat', input: 0.25, output: 1.5 },
+  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (lama)', tier: 'hemat', input: 0.1, output: 0.4 },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (lama)', tier: 'hemat', input: 0.3, output: 2.5 },
+  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash (pratinjau)', tier: 'hemat', input: 0.5, output: 3 },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tier: 'seimbang', input: 1.5, output: 7.5 },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tier: 'seimbang', input: 1.5, output: 7.5 },
+  { id: 'gemini-helium', label: 'Gemini Helium', tier: 'seimbang', input: 1.5, output: 7.5 },
+  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', tier: 'seimbang', input: 1.5, output: 9 },
+  { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash (pensiun 28 Jan)', tier: 'seimbang', input: 1.5, output: 7.5, retires: '2027-01-28' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (pensiun 28 Jan)', tier: 'seimbang', input: 1.5, output: 7.5, retires: '2027-01-28' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (lama)', tier: 'seimbang', input: 1.25, output: 10 },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon', tier: 'pintar', input: 3, output: 15 },
+  { id: 'gemini-4-argon', label: 'Gemini 4 Argon', tier: 'pintar', input: 4, output: 20 },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', tier: 'pintar', input: 4, output: 20 },
+  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (pratinjau)', tier: 'pintar', input: 2, output: 12 },
 ];
-export const SERVER_AI_EFFORTS = ['low', 'medium'] as const;
+export const SERVER_AI_EFFORTS = ['low', 'medium', 'high'] as const;
 /** The trial choice travels as a cookie, so the agent runtime stays unchanged. */
 export const SERVER_AI_COOKIE = 'trido_ai';
