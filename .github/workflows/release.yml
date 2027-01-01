@@ -177,7 +177,7 @@ jobs:
         run: ls -lh release-files/
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: "Trido ${{ github.ref_name }}"
