@@ -51,7 +51,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:3000/?app=true` for the board, or `http://localhost:3000` for the landing page. A local copy has no AI until you add a key: set `ANTHROPIC_API_KEY` in `.env`, or add your own key in **Pengaturan → Asisten AI**. Never commit `.env`.
+Open `http://localhost:3000/?app=true` for the board, or `http://localhost:3000` for the landing page. A local copy has no AI until you give it one: your own key in **Pengaturan → Asisten AI**, or a Google Cloud project for the built-in AI ([docs/AI_BAWAAN.md](docs/AI_BAWAAN.md)). Never commit `.env`.
 
 The old Windows desktop app was Trido v1. It came before the agent network and was not code-signed, so it is no longer offered. The Electron build scripts are still in the repo.
 
@@ -61,7 +61,7 @@ The old Windows desktop app was Trido v1. It came before the agent network and w
 |------|----------|--------------|----------------|
 | **Ollama, on your machine** | `gemma4:e2b` (download from Settings), or `trido-model` / `trido-gemma:2b` built from `scripts/` | [Ollama](https://ollama.com) installed locally | Free; the fallback assistant runs offline |
 | **Google Gemini** | `gemini-3.8-flash` (Default)<br>`gemini-2.5-flash` / `gemini-2.5-pro` | Personal [Google AI Studio API Key](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`) | Free tier available; key stored locally in browser |
-| **Claude (the hosted site)** | `claude-haiku-5-5` for commands, `claude-sonnet-5-5` for writing lessons and questions | `ANTHROPIC_API_KEY` on the server | Funded by the publisher, with daily limits |
+| **Built in (the hosted site)** | Gemini on Vertex AI: 3.5 Flash-Lite for commands, 3.8 Flash for writing lessons and questions; [16 to choose from](docs/AI_BAWAAN.md) | Nothing for the visitor | Funded by the publisher, with a daily budget. [Privacy](docs/PRIVASI.md) |
 
 <details>
 <summary><b>Pull the local Trido models</b></summary>
@@ -112,7 +112,7 @@ Trido is an [open agentic website](https://github.com/cognizant-ai-labs/agentic-
 
 **Board actions:** `get_board_state`, `search_knowledge`, `search_web` (read); `add_lesson`, `add_note`, `add_diagram`, `add_image`, `add_quiz`, `add_interactive_app`, `add_classroom_tool`, `edit_board_item`, `update_classroom`, `manage_pages`, `point_at_board`, `read_aloud`, `undo_last_ai_change` (write, shown live in the chat and undoable); `start_new_board` (irreversible, always confirmed in Trido's dialog with what would be lost).
 
-**Default AI, no key needed:** the manifest declares a publisher-funded router (`llm_router.publisher_funded`, spec §4 "Default inference"): `/api/agent/v1/chat/completions`, an OpenAI-compatible endpoint ([`server/agentGateway.ts`](server/agentGateway.ts)) that translates each request for the Claude API ([`server/claudeChat.ts`](server/claudeChat.ts)) with the server's own key. A visitor needs no key; the browser sends none. Everyday commands go to Claude Haiku 5.5 and the lesson and assessment designers to Claude Sonnet 5.5, both at medium effort; if Sonnet declines a request on safety grounds, Anthropic retries it on another Claude model. The server fixes the model and output size, passes only allowlisted request fields, accepts requests from the site's own origin, and limits calls per minute and per day (per client and for everyone). It stops calling for ten minutes when the key is refused or the credit has run out. The older Vertex routes under `/api/ai` stay off on Vercel unless `HOSTED_VERTEX=on`. Settings (environment variables): `ANTHROPIC_API_KEY` (required), `AGENT_GATEWAY=off` (kill switch), `AGENT_RATE_PER_MIN` (20), `AGENT_DAILY_PER_IP` (100), `AGENT_DAILY_GLOBAL` (300), `AGENT_MODEL`, `AGENT_WRITER_MODEL`, `AGENT_EFFORT` (medium), `AGENT_MAX_TOKENS` (8192), `AGENT_ALLOWED_ORIGINS`. Counters live in memory per server instance, so on serverless hosting they are best effort: the hard stop on spending is the account's credit, so keep automatic reload off. Without a key, `/api/agent/v1/status` reports `available:false` and the app asks for the visitor's own key instead.
+**Default AI, no key needed:** the manifest declares a publisher-funded router (`llm_router.publisher_funded`, spec §4 "Default inference"): `/api/agent/v1/chat/completions`, an OpenAI-compatible endpoint ([`server/agentGateway.ts`](server/agentGateway.ts)) that rebuilds each request and sends it to Gemini on Vertex AI. A visitor needs no key; the browser sends none, and the server stores none (Vercel signs in to Google Cloud with a short-lived identity token). The server keeps the model inside a fixed list, limits output size, and holds every call against a daily budget for the whole site and for each visitor before it is made. Models, prices, limits and setup: [docs/AI_BAWAAN.md](docs/AI_BAWAAN.md).
 
 **Voice:** the browser's own speech recognition turns speech into text, so voice needs no server (Chrome and Edge). That recognition is a service of the browser maker. Browsers without it record audio for the server to transcribe.
 

@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.1.x   | :white_check_mark: |
-| 1.0.x   | :white_check_mark: |
+| The live site and `main` | :white_check_mark: |
+| Desktop releases 1.0 / 1.1 | :x: (older than later security fixes) |
 
 ## Security Architecture & Built-In Safeguards
 
@@ -31,6 +31,14 @@ Trido is designed for classroom and school environments with strict client-side 
 
 5. **Local-First Credential Privacy**
    - Personal Google AI Studio API keys (`GEMINI_API_KEY`) are stored locally in the user's browser (`localStorage`) or desktop `%APPDATA%\Trido\.env` (in the Electron `.exe` build) and are never logged or persisted on shared servers.
+
+6. **The built-in AI (`server/agentGateway.ts`)**
+   - No stored cloud key: the hosted site signs in with Vercel's identity token and a service account limited to Vertex AI and its counter database.
+   - Requests are rebuilt field by field, answered only to the site's own pages, rate limited, and held against a daily budget before they are sent.
+   - A script that fakes browser headers can still spend a visitor's share; the daily budget is the hard limit.
+
+7. **Local server on a network**
+   - AI routes answer only this computer unless `TRIDO_API_TOKEN` is set or `TRIDO_AI_LAN=on`.
 
 ## Reporting a Vulnerability
 

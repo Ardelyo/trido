@@ -36,6 +36,12 @@ jobs:
       - name: TypeScript strict check (tsc --noEmit)
         run: npm run check
 
+      - name: Lint
+        run: npm run lint
+
+      - name: No high-severity advisory in what ships
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Run automated test suite (Vitest)
         # The agent evaluation has its own job below, so a failure there is named as one.
         run: npx vitest run --exclude "tests/eval/**"

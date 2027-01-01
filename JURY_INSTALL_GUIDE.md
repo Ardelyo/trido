@@ -46,7 +46,7 @@ npm run dev
 ```
 
 Open `http://localhost:3000/?app=true`. A local copy has no AI until you add a key:
-set `ANTHROPIC_API_KEY` in `.env` for the default agent AI, or add your own key in the app's settings.
+add your own key in the app's settings (or set up the built-in AI: [docs/AI_BAWAAN.md](docs/AI_BAWAAN.md)).
 On Windows, `start.bat` does the install and start for you.
 
 Checks that run on every push (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
