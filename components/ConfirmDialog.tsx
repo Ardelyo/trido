@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, HelpCircle } from 'lucide-react';
 import { useTranslation } from '../utils/translations';
 import { spring, tween } from '../design/motion';
+import { listenForDialog } from '../services/voiceUi';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -34,6 +35,34 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const resolvedConfirm = confirmLabel || t('confirm', 'Konfirmasi');
   const resolvedCancel = cancelLabel || t('cancel', 'Batal');
 
+  // Newest handlers for the voice and keyboard answers, without re-registering on every render.
+  const answers = useRef({ onConfirm, onCancel });
+  answers.current = { onConfirm, onCancel };
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const before = document.activeElement as HTMLElement | null;
+    const buttons = () => Array.from(box.current?.querySelectorAll('button') ?? []);
+    // Focus starts on the safe answer.
+    buttons()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); answers.current.onCancel(); return; }
+      if (e.key !== 'Tab') return;
+      const all = buttons();
+      if (!all.length) return;
+      e.preventDefault();
+      const at = all.indexOf(document.activeElement as HTMLButtonElement);
+      all[(at + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    const stop = listenForDialog({ yes: () => answers.current.onConfirm(), no: () => answers.current.onCancel() });
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      stop();
+      before?.focus?.();
+    };
+  }, [isOpen]);
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -49,6 +78,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           />
           {/* Dialog */}
           <motion.div
+            ref={box}
             role="alertdialog"
             aria-modal="true"
             aria-label={title}
@@ -56,7 +86,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 10 }}
             transition={spring.snappy}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[151] bg-white rounded-sheet p-6 shadow-2xl shadow-black/10 w-[380px] max-w-[calc(100vw-2rem)] border border-ink/10"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[151] bg-white rounded-sheet p-6 shadow-2xl shadow-black/10 w-[380px] max-w-[calc(100vw-2rem)] max-h-[85vh] overflow-y-auto border border-ink/10"
           >
             <div className="flex items-start gap-4 mb-6">
               <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -82,6 +112,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 )}
               </div>
             </div>
+            <p className="mb-3 text-sm text-ink/65">Bisa dijawab dengan suara: “Trido, ya” atau “batal”.</p>
             <div className="flex flex-wrap gap-2.5 justify-end">
               <button
                 onClick={onCancel}

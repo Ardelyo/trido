@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { ChevronRight, Ear } from 'lucide-react';
 import { useStore } from '../store';
 import { useAmbientListener } from '../hooks/useAmbientListener';
@@ -7,6 +7,8 @@ import { useTeaching } from '../services/teaching';
 import { useScreens } from '../services/screens';
 import { announce, cancelSend, nextLessonStep, useVoice } from '../services/voice';
 import { Button } from './ui/Button';
+
+const MIC_KEY = 'trido_hands_free';
 
 const hasSpeechRecognition = () =>
   typeof window !== 'undefined' && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
@@ -28,9 +30,21 @@ export const VoiceHost: React.FC<{ planning?: boolean }> = ({ planning }) => {
   const teaching = useTeaching((s) => s.phase === 'mengajar');
   const next = screen || teaching || !isAmbientActive ? null : upcomingStep();
 
+  /** The teacher switching the microphone: remembered, so a reload does not need a click. */
+  const toggle = useCallback(() => {
+    try { localStorage.setItem(MIC_KEY, useStore.getState().isHandsFreeListening ? '0' : '1'); } catch { /* storage blocked */ }
+    toggleAmbient();
+  }, [toggleAmbient]);
+
   useEffect(() => {
-    useVoice.setState({ active: isAmbientActive, heard: interimCaption, toggle: toggleAmbient });
-  }, [isAmbientActive, interimCaption, toggleAmbient]);
+    useVoice.setState({ active: isAmbientActive, heard: interimCaption, toggle });
+  }, [isAmbientActive, interimCaption, toggle]);
+
+  useEffect(() => {
+    let wanted = false;
+    try { wanted = localStorage.getItem(MIC_KEY) === '1'; } catch { /* storage blocked */ }
+    if (wanted && hasSpeechRecognition() && !useStore.getState().isHandsFreeListening) toggleAmbient();
+  }, []);
 
   // Hold right Alt to talk. Taken before the page sees it, and kept from opening the browser menu.
   useEffect(() => {
@@ -87,7 +101,7 @@ export const VoiceHost: React.FC<{ planning?: boolean }> = ({ planning }) => {
             {(isAmbientActive || isTalking) && <Ear size={18} className="shrink-0 text-sun" />}
             <span className={`text-sm font-semibold line-clamp-2 py-2 ${interimCaption ? 'italic' : ''}`}>{text}</span>
             {pending && <Button variant="primary" onClick={cancelSend}>Batal</Button>}
-            {isAmbientActive && <Button variant="secondary" onClick={() => { cancelSend(); toggleAmbient(); }}>Berhenti</Button>}
+            {isAmbientActive && <Button variant="secondary" onClick={() => { cancelSend(); toggle(); }}>Berhenti</Button>}
           </div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { requireLoopbackUnlessToken } from './server/apiAuth';
 import "dotenv/config";
 
 // Suppress @google/genai SDK internal warning about non-text function-call parts.
@@ -356,14 +357,18 @@ async function startServer() {
     }
     next();
   });
-  app.use("/api/ai", aiRouter);
+  // Classmates on the same Wi-Fi may watch a shared board; only this computer may use the AI (and its
+  // keys), unless a token is set or the server is deliberately shared (TRIDO_AI_LAN=on).
+  const localAi: express.RequestHandler = (req, res, next) =>
+    process.env.TRIDO_AI_LAN === 'on' ? next() : requireLoopbackUnlessToken(req, res, next);
+  app.use("/api/ai", localAi, aiRouter);
 
   // Default AI for the agent network (OpenAI-compatible; limits in server/agentGateway.ts).
   app.get("/api/agent/v1/status", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json(gatewayStatus());
   });
-  app.post("/api/agent/v1/chat/completions", express.json({ limit: "400kb" }), async (req, res) => {
+  app.post("/api/agent/v1/chat/completions", localAi, express.json({ limit: "400kb" }), async (req, res) => {
     const controller = new AbortController();
     res.on("close", () => { if (!res.writableEnded) controller.abort(); });
     const result = await handleAgentChat({

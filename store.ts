@@ -185,6 +185,8 @@ interface AppStore extends AgentState {
   sessions: BoardSession[];
   
   loadSessions: () => Promise<void>;
+  /** After a reload, open the board that was being worked on. */
+  restoreLastBoard: () => Promise<void>;
   saveCurrentSession: (title?: string) => Promise<void>;
   createNewSession: () => void;
   loadSessionData: (id: string) => Promise<void>;
@@ -238,6 +240,7 @@ const prepareMessages = (msgs: ChatMessage[]): ChatMessage[] => capMessages(with
 
 let autoSaveTimeout: ReturnType<typeof setTimeout> | undefined;
 let autoSaveFailures = 0;
+const LAST_BOARD_KEY = 'trido_last_board';
 let saveChain: Promise<void> = Promise.resolve();
 /** True while saveCurrentSession is asking the canvas to snapshot itself (must not re-arm autosave). */
 let snapshotInProgress = false;
@@ -263,7 +266,7 @@ const handleAutoSaveFailure = (err: unknown) => {
     toast.error(`${msg}. Trido akan mencoba lagi; unduh cadangan (.trido) agar karya aman.`);
   }
   // Keep retry state: back off 5s, 10s, 20s, 40s, 60s and then wait for the next edit to re-arm.
-  if (autoSaveFailures <= 5 && useStore.getState().currentSessionId) {
+  if (autoSaveFailures <= 5) {
     scheduleAutoSave(Math.min(60000, 5000 * Math.pow(2, autoSaveFailures - 1)));
   }
 };
@@ -272,18 +275,24 @@ function scheduleAutoSave(delayMs: number = CONFIG.ui.autoSaveDebounceMs) {
   clearPendingAutoSave();
   autoSaveTimeout = setTimeout(() => {
     autoSaveTimeout = undefined;
-    if (!useStore.getState().currentSessionId) return;
-    useStore.getState().saveCurrentSession().catch(handleAutoSaveFailure);
+    autoSave();
   }, delayMs);
+}
+
+/** A board someone else is sharing is not ours to keep. */
+const viewingSharedBoard = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('room');
+
+/** Save without being asked. A board nobody has touched is not kept (see prepareSave). */
+function autoSave() {
+  if (viewingSharedBoard()) return;
+  useStore.getState().saveCurrentSession().catch(handleAutoSaveFailure);
 }
 
 /** Persist unsaved edits of the board we are about to leave (synchronous snapshot, async write). */
 const flushPendingAutoSave = () => {
   if (autoSaveTimeout === undefined) return;
   clearPendingAutoSave();
-  if (useStore.getState().currentSessionId) {
-    useStore.getState().saveCurrentSession().catch(handleAutoSaveFailure);
-  }
+  autoSave();
 };
 
 const isBlankBoard = (pages: PageState[], currentPageIndex: number, domElements: Record<string, DomElementState>, messages: ChatMessage[]): boolean => {
@@ -1063,7 +1072,7 @@ export const useStore = create<AppStore>((set, get) => ({
       return { pages: newPages };
     });
     // Auto-save logic (a snapshot requested by the save itself must not re-arm the timer: endless save loop)
-    if (get().currentSessionId && !snapshotInProgress) {
+    if (!snapshotInProgress) {
       scheduleAutoSave();
     }
   },
@@ -1170,9 +1179,19 @@ export const useStore = create<AppStore>((set, get) => ({
 
   setViewport: (zoom, transform) => set({ zoom, viewportTransform: transform }),
 
-  touchBoard: () => { if (get().currentSessionId) scheduleAutoSave(); },
+  touchBoard: () => { scheduleAutoSave(); },
+
+  restoreLastBoard: async () => {
+    void navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear boards
+    const { pages, currentPageIndex, domElements, messages, currentSessionId } = get();
+    if (viewingSharedBoard() || currentSessionId || !isBlankBoard(pages, currentPageIndex, domElements, messages)) return;
+    let id: string | null = null;
+    try { id = localStorage.getItem(LAST_BOARD_KEY); } catch { /* storage blocked */ }
+    if (id) await get().loadSessionData(id);
+  },
 
   updateDomElement: (id, newState) => set((state) => {
+    if ('config' in newState) scheduleAutoSave();
     const existing = state.domElements[id] || {};
     const newDomElements = {
       ...state.domElements,
@@ -1192,6 +1211,7 @@ export const useStore = create<AppStore>((set, get) => ({
   }),
 
   removeDomElement: (id) => set((state) => {
+    scheduleAutoSave();
     const newElements = { ...state.domElements };
     delete newElements[id];
     const newPages = [...state.pages];
@@ -1209,3 +1229,18 @@ export const useStore = create<AppStore>((set, get) => ({
   redoCanvas: () => {},
   setUndoRedoFunctions: (undo, redo) => set({ undoCanvas: undo, redoCanvas: redo }),
 }));
+
+// Which board was open, so a reload (or a crashed tab) can come back to it.
+useStore.subscribe((state, prev) => {
+  if (state.currentSessionId === prev.currentSessionId) return;
+  try {
+    if (state.currentSessionId) localStorage.setItem(LAST_BOARD_KEY, state.currentSessionId);
+    else localStorage.removeItem(LAST_BOARD_KEY);
+  } catch { /* storage blocked */ }
+});
+
+// Closing or leaving the tab must not lose what was just drawn.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', autoSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoSave(); });
+}

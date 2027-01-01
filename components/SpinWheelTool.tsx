@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { loadRoster } from '../utils/classRoster';
 import confetti from 'canvas-confetti';
 import { Play, RotateCcw, Volume2, Sparkles, Trophy, Plus, Trash2 } from 'lucide-react';
 import { toast } from '../utils/toast';
@@ -7,28 +8,21 @@ interface SpinWheelProps {
   config?: {
     title?: string;
     items?: string[];
+    /** When a voice command asked for a spin (epoch ms); old values are ignored. */
+    spinAt?: number;
   };
+  /** Keep the teacher's names with the board. */
+  onChange?: (patch: { items: string[] }) => void;
 }
-
-const DEFAULT_ITEMS = [
-  'Budi Santoso',
-  'Siti Aminah',
-  'Andi Pratama',
-  'Dewi Lestari',
-  'Yoga Permana',
-  'Rina Kusuma',
-  'Fajar Nugraha',
-  'Nadia Putri'
-];
 
 const COLORS = [
   '#3b82f6', '#10b981', '#f59e0b', '#ef4444',
   '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6'
 ];
 
-export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
+export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config, onChange }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [items, setItems] = useState<string[]>(config?.items || DEFAULT_ITEMS);
+  const [items, setItems] = useState<string[]>(() => config?.items?.length ? config.items : loadRoster().students.map((s) => s.name));
   const [newItemName, setNewItemName] = useState('');
   const [isSpinning, setIsSpinning] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
@@ -150,6 +144,11 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
     drawWheel();
   }, [items]);
 
+  // The wheel may be given new names (AI, reopened board) after it is on screen.
+  useEffect(() => {
+    if (config?.items?.length) setItems(config.items);
+  }, [config?.items]);
+
   const spin = () => {
     if (isSpinning || items.length === 0) return;
 
@@ -194,15 +193,24 @@ export const SpinWheelTool: React.FC<SpinWheelProps> = ({ config }) => {
     animFrameRef.current = requestAnimationFrame(animate);
   };
 
+  const commitItems = (next: string[]) => {
+    setItems(next);
+    onChange?.({ items: next });
+  };
+
   const addItem = () => {
     if (!newItemName.trim()) return;
-    setItems(prev => [...prev, newItemName.trim()]);
+    commitItems([...items, newItemName.trim()]);
     setNewItemName('');
   };
 
   const removeItem = (idx: number) => {
-    setItems(prev => prev.filter((_, i) => i !== idx));
+    commitItems(items.filter((_, i) => i !== idx));
   };
+
+  useEffect(() => {
+    if (config?.spinAt && Date.now() - config.spinAt < 3000) spin();
+  }, [config?.spinAt]);
 
   return (
     <div className="flex flex-col h-full bg-ink/3 font-sans select-none text-ink overflow-hidden">

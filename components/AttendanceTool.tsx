@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
 import confetti from 'canvas-confetti';
 import {
   UserCheck, UserX, UserMinus, Users, Plus, CheckCheck, RotateCcw,
-  Copy, Check, QrCode, Dices, Download, Upload, Trophy, X
+  Copy, Check, Dices, Download, Upload, Trophy, X
 } from 'lucide-react';
 import { useTranslation } from '../utils/translations';
 import { toast } from '../utils/toast';
 import { downloadFile, slugify } from '../utils/smartExport';
 import { buildRosterCsv, parseRoster } from '../utils/attendanceCsv';
+import { loadRoster, saveRoster } from '../utils/classRoster';
 
 export interface StudentRecord {
   id: string | number;
@@ -24,17 +24,6 @@ export interface AttendanceConfig {
   date?: string;
   students?: StudentRecord[];
 }
-
-const DEFAULT_STUDENTS: StudentRecord[] = [
-  { id: 1, nis: '1001', name: 'Budi Santoso', status: 'H' },
-  { id: 2, nis: '1002', name: 'Siti Aminah', status: 'H' },
-  { id: 3, nis: '1003', name: 'Andi Pratama', status: 'H' },
-  { id: 4, nis: '1004', name: 'Dewi Lestari', status: 'I' },
-  { id: 5, nis: '1005', name: 'Yoga Permana', status: 'H' },
-  { id: 6, nis: '1006', name: 'Rina Kusuma', status: 'H' },
-  { id: 7, nis: '1007', name: 'Fajar Nugraha', status: 'S' },
-  { id: 8, nis: '1008', name: 'Nadia Putri', status: 'H' }
-];
 
 interface AttendanceToolProps {
   config?: any;
@@ -59,17 +48,17 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
 
   const initialCfg = parseConfig(config);
 
+  const [saved] = useState(loadRoster);
   const [title, setTitle] = useState(initialCfg.title || 'Presensi Kelas');
-  const [className, setClassName] = useState(initialCfg.className || 'Kelas XII');
+  const [className, setClassName] = useState(initialCfg.className || saved.className || 'Kelas');
   const [students, setStudents] = useState<StudentRecord[]>(() => {
     if (initialCfg.students && Array.isArray(initialCfg.students) && initialCfg.students.length > 0) {
       return initialCfg.students;
     }
-    return DEFAULT_STUDENTS;
+    return saved.students;
   });
   const [newStudentName, setNewStudentName] = useState('');
   const [isCopied, setIsCopied] = useState(false);
-  const [showQr, setShowQr] = useState(false);
   const [selectedRandomStudent, setSelectedRandomStudent] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -88,6 +77,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
   // Persist user edits into the component config so they survive page switches, reloads and sync
   const commitStudents = (next: StudentRecord[]) => {
     setStudents(next);
+    saveRoster({ className, students: next });
     onChange?.({ students: next });
   };
 
@@ -204,10 +194,6 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
     setTimeout(() => setIsCopied(false), 2000);
   };
 
-  const checkinUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/?attend=true&class=${encodeURIComponent(className)}`
-    : 'https://trido.vercel.app';
-
   return (
     <div className="flex flex-col h-full bg-ink/3 font-sans select-none text-ink overflow-hidden">
       {/* Header */}
@@ -235,13 +221,6 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
             {presentRate}% Hadir
           </span>
           <button
-            onClick={() => setShowQr(!showQr)}
-            className={`p-1.5 rounded-lg transition cursor-pointer ${showQr ? 'bg-trido text-white' : 'text-ink/60 hover:text-trido hover:bg-trido/5'}`}
-            title="Tampilkan QR Check-in Mandiri Siswa"
-          >
-            <QrCode size={14} />
-          </button>
-          <button
             onClick={pickRandomStudent}
             className="p-1.5 text-ink/60 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition cursor-pointer"
             title="Pilih Siswa Acak (Fair Turn)"
@@ -257,21 +236,6 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
           </button>
         </div>
       </div>
-
-      {/* QR Self-Check-in Slide-Down Banner */}
-      {showQr && (
-        <div className="p-4 bg-white border-b border-ink/15 flex flex-col items-center justify-center gap-2 animate-in slide-in-from-top-2 duration-200">
-          <div className="text-xs font-bold text-ink/85">
-            Pindai QR untuk Check-in Siswa
-          </div>
-          <div className="p-2.5 bg-white border border-ink/15 rounded-2xl shadow-xs">
-            <QRCodeSVG value={checkinUrl} size={130} />
-          </div>
-          <span className="text-xs text-ink/60 font-mono text-center">
-            {checkinUrl.slice(0, 36)}...
-          </span>
-        </div>
-      )}
 
       {/* Random Winner Spotlight */}
       {selectedRandomStudent && (
@@ -372,6 +336,11 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
 
       {/* Student List */}
       <div className="flex-1 overflow-auto p-3 custom-scrollbar space-y-1.5">
+        {students.length === 0 && (
+          <p className="p-4 text-center text-sm font-semibold text-ink/65">
+            Belum ada siswa. Ketik nama di atas atau impor daftar CSV; daftarnya diingat di perangkat ini.
+          </p>
+        )}
         {students.map((s, idx) => (
           <div
             key={s.id}
@@ -389,7 +358,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
             <div className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => updateStatus(s.id, 'H')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                className={`w-11 h-11 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'H' || !s.status
                     ? 'bg-emerald-500 text-white shadow-xs'
                     : 'text-ink/60 hover:bg-ink/5'
@@ -400,7 +369,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               </button>
               <button
                 onClick={() => updateStatus(s.id, 'I')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                className={`w-11 h-11 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'I'
                     ? 'bg-amber-500 text-white shadow-xs'
                     : 'text-ink/60 hover:bg-ink/5'
@@ -411,7 +380,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               </button>
               <button
                 onClick={() => updateStatus(s.id, 'S')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                className={`w-11 h-11 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'S'
                     ? 'bg-sky-500 text-white shadow-xs'
                     : 'text-ink/60 hover:bg-ink/5'
@@ -422,7 +391,7 @@ export const AttendanceTool: React.FC<AttendanceToolProps> = ({ config, onChange
               </button>
               <button
                 onClick={() => updateStatus(s.id, 'A')}
-                className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                className={`w-11 h-11 rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                   s.status === 'A'
                     ? 'bg-rose-500 text-white shadow-xs'
                     : 'text-ink/60 hover:bg-ink/5'

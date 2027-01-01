@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy, Plus, Minus, RotateCcw, Sparkles } from 'lucide-react';
 import { toast } from '../utils/toast';
@@ -15,7 +15,18 @@ interface ScoreboardProps {
     title?: string;
     teams?: { name: string; score?: number }[];
   };
+  /** Keep the scores with the board. Without it (the floating tool) they are kept on this device. */
+  onChange?: (patch: { teams: { name: string; score: number }[] }) => void;
 }
+
+const SAVED_KEY = 'trido_scoreboard';
+const savedTeams = (): { name: string; score?: number }[] | undefined => {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY) || 'null') || undefined; } catch { return undefined; }
+};
+
+const TEAM_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
+const toRecords = (teams: { name: string; score?: number }[]): TeamRecord[] =>
+  teams.map((t, idx) => ({ id: idx + 1, name: t.name, score: t.score || 0, color: TEAM_COLORS[idx % TEAM_COLORS.length] }));
 
 const DEFAULT_TEAMS: TeamRecord[] = [
   { id: 1, name: 'Kelompok 1 (Garuda)', score: 0, color: '#3b82f6' },
@@ -24,19 +35,28 @@ const DEFAULT_TEAMS: TeamRecord[] = [
   { id: 4, name: 'Kelompok 4 (Kancil)', score: 0, color: '#8b5cf6' }
 ];
 
-export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config }) => {
+export const ScoreboardTool: React.FC<ScoreboardProps> = ({ config, onChange }) => {
   const [teams, setTeams] = useState<TeamRecord[]>(() => {
-    if (config?.teams && Array.isArray(config.teams) && config.teams.length > 0) {
-      const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
-      return config.teams.map((t, idx) => ({
-        id: idx + 1,
-        name: t.name,
-        score: t.score || 0,
-        color: colors[idx % colors.length]
-      }));
-    }
-    return DEFAULT_TEAMS;
+    const source = config?.teams?.length ? config.teams : onChange ? undefined : savedTeams();
+    return source?.length ? toRecords(source) : DEFAULT_TEAMS;
   });
+
+  // A score changed elsewhere (AI, voice) shows here too.
+  useEffect(() => {
+    if (config?.teams?.length) setTeams(toRecords(config.teams));
+  }, [config?.teams]);
+
+  // Keep every change the teacher makes, but not the starting values.
+  const started = useRef(teams);
+  useEffect(() => {
+    if (teams === started.current) return;
+    const plain = teams.map(({ name, score }) => ({ name, score }));
+    if (!onChange) {
+      try { localStorage.setItem(SAVED_KEY, JSON.stringify(plain)); } catch { /* storage blocked */ }
+    } else if (JSON.stringify(plain) !== JSON.stringify(config?.teams)) {
+      onChange({ teams: plain });
+    }
+  }, [teams]);
 
   const title = config?.title || 'Papan Skor & Poin Kelompok';
 

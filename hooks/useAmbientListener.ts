@@ -70,7 +70,7 @@ export function matchAndExecuteHandsFreeCommand(
   held = false
 ): HandsFreeCommandResult {
   // Trido may be waiting for a bare "ya" or "batal".
-  if (pendingRef.current?.action !== 'CLEAR_CANVAS' && answerWaiting(rawText)) return { matched: true, action: 'ANSWER' };
+  if (pendingRef.current?.action !== 'CLEAR_CANVAS' && answerWaiting(rawText, held)) return { matched: true, action: 'ANSWER' };
 
   const { command, pending } = parseAmbientCommand(rawText, pendingRef.current);
   pendingRef.current = pending;
@@ -87,7 +87,7 @@ function runCommand(command: AmbientCommand, held = false): HandsFreeCommandResu
       return { matched: true, action: 'WAKE' };
     }
     case 'timer': {
-      placeWidget(`timer_${Date.now()}`, 'TIMER', { seconds: command.seconds, mode: 'TIMER' }, 320, 380);
+      placeWidget(`timer_${Date.now()}`, 'TIMER', { seconds: command.seconds, mode: 'TIMER', startedAt: Date.now() }, 320, 380);
       sounds.play('success');
       toast.success(`⏱️ Hands-Free: Timer ${command.label} aktif di papan!`);
       return { matched: true, action: 'TIMER', detail: command.label };
@@ -99,7 +99,9 @@ function runCommand(command: AmbientCommand, held = false): HandsFreeCommandResu
       return { matched: true, action: 'ATTENDANCE' };
     }
     case 'spin_wheel': {
-      placeWidget(`wheel_${Date.now()}`, 'SPIN_WHEEL', { title: 'Giliran Menjawab Siswa' }, 440, 480);
+      const wheel = Object.values(store.domElements).find((el) => el.componentType === 'SPIN_WHEEL');
+      if (wheel) store.updateDomElement(wheel.id, { config: { ...(wheel.config as object), spinAt: Date.now() } });
+      else placeWidget(`wheel_${Date.now()}`, 'SPIN_WHEEL', { title: 'Giliran Menjawab Siswa', spinAt: Date.now() }, 440, 480);
       sounds.play('success');
       toast.success('🎲 Hands-Free: Roda Acak Siswa aktif!');
       return { matched: true, action: 'SPIN_WHEEL' };

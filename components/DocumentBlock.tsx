@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
@@ -114,6 +115,7 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({ config, variant = 
             remarkPlugins={[remarkMath, remarkGfm]}
             rehypePlugins={[rehypeKatex]}
             components={{
+              img: SafeImage,
               h1: ({node, ...props}) => <h1 className="text-3xl font-bold tracking-tight text-ink mb-6 border-b-2 border-trido/10 pb-3 font-sans print:border-b print:border-ink/20" {...props} />,
               h2: ({node, ...props}) => <h2 className={`${isNote ? 'text-[22px]' : 'text-xl'} font-bold tracking-tight text-ink mt-7 first:mt-0 mb-3 font-sans flex items-center gap-2.5 before:content-[''] before:w-1.5 before:h-[1.1em] before:rounded-full before:bg-trido before:shrink-0`} {...props} />,
               h3: ({node, ...props}) => <h3 className="text-lg font-bold text-trido-deep mt-5 mb-2 font-sans" {...props} />,
