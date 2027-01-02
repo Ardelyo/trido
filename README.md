@@ -256,7 +256,6 @@ Copyright (c) 2026 TRIDO by Ardellio Satria Anindito
 <p align="center"><a href="https://github.com/Ardelyo"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/lukis/penutup-diam.webp"><img align="top" width="100%" src="docs/lukis/penutup.webp" alt="There's more. Other projects by Ardellio are listed below."></picture></a></p>
 
 - [**OurCreativity**](https://github.com/Ardelyo/ourcreativity): bikin bareng. A community of young Indonesian creators.
-- [**Hidro**](https://github.com/Ardelyo/hidro-web): ngomong aja. A voice assistant for Windows, in Indonesian.
 - [**KursorIn**](https://github.com/Ardelyo/kursorin2): mouse pensiun. Move the cursor with your head, eyes and hands.
 - [**repomd**](https://github.com/Ardelyo/repomd): satu repo, satu file. A whole repo in one Markdown file.
 - [**Halio**](https://github.com/Ardelyo/halio): eh, cek dulu. A message checker for families.
